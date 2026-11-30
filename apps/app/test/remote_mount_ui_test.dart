@@ -276,4 +276,150 @@ void main() {
     expect(find.byKey(Key('root-edit-${roots.single.id}')), findsOneWidget);
     expect(find.byKey(Key('root-nomedia-${roots.single.id}')), findsNothing);
   });
+
+  testWidgets('RM-07 挂载 SMB 目录：切换 SMB 协议 → 浏览子目录 → 保存并扫描', (
+    WidgetTester tester,
+  ) async {
+    final cbz = _buildCbz();
+    final fakeSmb = _UiFakeSmbBridge(cbz);
+    final tempDir = Directory.systemTemp.createTempSync('yomu_rm07_ui_');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final db = ProgressDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final storage = LocalComicsStorage(rootResolver: () async => tempDir);
+    final creds = MountCredentialStore.inMemory();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          progressDatabaseProvider.overrideWithValue(db),
+          localComicsStorageProvider.overrideWithValue(storage),
+          mountCredentialStoreProvider.overrideWithValue(creds),
+          smbBridgeProvider.overrideWithValue(fakeSmb),
+          externalDirectoryScannerProvider.overrideWith(
+            (Ref ref) => ExternalDirectoryScanner(
+              db: db,
+              storage: storage,
+              bridge: ref.watch(externalRootsBridgeProvider),
+              coverEncoder: (bytes, {required direction}) async => bytes,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const LocalLibraryCenterScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> pumpUntilFound(Finder finder) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (finder.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const Key('local-center-mount-remote')));
+    await tester.pumpAndSettle();
+
+    // 切换到 SMB 协议
+    await tester.tap(find.text('SMB'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('remote-mount-smb-host')),
+      '192.168.1.50',
+    );
+    await tester.enterText(
+      find.byKey(const Key('remote-mount-smb-share')),
+      'Media',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('remote-mount-browse-btn')),
+    );
+    await tester.tap(find.byKey(const Key('remote-mount-browse-btn')));
+    await pumpUntilFound(find.byKey(const Key('remote-dir-item-Comics')));
+
+    await tester.tap(find.byKey(const Key('remote-dir-item-Comics')));
+    await pumpUntilFound(find.byKey(const Key('remote-dir-up')));
+
+    await tester.tap(find.byKey(const Key('remote-dir-select-current')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('remote-mount-save-btn')));
+    await tester.tap(find.byKey(const Key('remote-mount-save-btn')));
+    await pumpUntilFound(find.byKey(const Key('local-center-scan-summary')));
+
+    final roots = await tester.runAsync(db.allMountedRoots);
+    expect(roots, hasLength(1));
+    expect(roots!.single.kind, ExternalRootKind.smb.name);
+    expect(roots.single.displayName, 'Comics');
+    expect(roots.single.booksCount, 1);
+  });
+}
+
+final class _UiFakeSmbBridge implements SmbBridge {
+  _UiFakeSmbBridge(this._cbz);
+
+  final Uint8List _cbz;
+
+  @override
+  Future<bool> testConnection(
+    SmbConnectionParams params, {
+    String remotePath = '/',
+  }) async => true;
+
+  @override
+  Future<List<SmbShareInfo>> listShares(SmbConnectionParams params) async =>
+      const <SmbShareInfo>[SmbShareInfo(name: 'Media')];
+
+  @override
+  Future<List<SmbEntryInfo>> listDirectory(
+    SmbConnectionParams params, {
+    String remotePath = '/',
+    bool recursive = false,
+  }) async {
+    if (!recursive && remotePath == '/') {
+      return const <SmbEntryInfo>[
+        SmbEntryInfo(relativePath: 'Comics', name: 'Comics', isDirectory: true),
+      ];
+    }
+    return <SmbEntryInfo>[
+      SmbEntryInfo(
+        relativePath: 'Vol.01.cbz',
+        name: 'Vol.01.cbz',
+        isDirectory: false,
+        sizeBytes: _cbz.length,
+        lastModifiedMs: 1700000000000,
+      ),
+    ];
+  }
+
+  @override
+  Future<int?> fileLength(
+    SmbConnectionParams params,
+    String relativePath,
+  ) async => _cbz.length;
+
+  @override
+  Future<Uint8List?> readFileRange(
+    SmbConnectionParams params,
+    String relativePath,
+    int offset,
+    int length,
+  ) async {
+    if (offset >= _cbz.length) return Uint8List(0);
+    final end = (offset + length).clamp(offset, _cbz.length);
+    return Uint8List.fromList(Uint8List.sublistView(_cbz, offset, end));
+  }
+
+  @override
+  Future<void> closeSession(String rootId) async {}
 }

@@ -41,16 +41,9 @@ class _RemoteMountSetupSheetState
       ? ExternalRootKind.smb
       : ExternalRootKind.webdav;
 
-  final TextEditingController _nameCtrl = TextEditingController();
-  final TextEditingController _primaryUrlCtrl = TextEditingController();
-  final TextEditingController _fallbackUrlCtrl = TextEditingController();
-  final TextEditingController _remotePathCtrl = TextEditingController(
-    text: '/',
+  late final RemoteMountFormDraft _draft = RemoteMountFormDraft(
+    existing: widget.existing,
   );
-  final TextEditingController _userCtrl = TextEditingController();
-  final TextEditingController _passCtrl = TextEditingController();
-
-  String? _pinnedFingerprint;
   bool _busy = false;
   String? _statusMessage;
   bool _statusIsError = false;
@@ -59,22 +52,7 @@ class _RemoteMountSetupSheetState
   void initState() {
     super.initState();
     final existing = widget.existing;
-    if (existing != null) {
-      _nameCtrl.text = existing.displayName;
-      if (existing.kind == ExternalRootKind.webdav) {
-        final cfg = WebDavMountConfig.tryParse(
-          existing.configJson,
-          fallbackUri: existing.uriOrBookmark,
-        );
-        if (cfg != null) {
-          _primaryUrlCtrl.text = cfg.primaryUrl;
-          _fallbackUrlCtrl.text = cfg.fallbackUrl ?? '';
-          _remotePathCtrl.text = cfg.remotePath;
-          _pinnedFingerprint = cfg.certificateFingerprint;
-        }
-      }
-      unawaited(_prefillCredentials(existing.id));
-    }
+    if (existing != null) unawaited(_prefillCredentials(existing.id));
   }
 
   Future<void> _prefillCredentials(String rootId) async {
@@ -82,60 +60,64 @@ class _RemoteMountSetupSheetState
         .read(remoteMountActionsProvider)
         .loadCredentials(rootId);
     if (!mounted) return;
-    _userCtrl.text = creds.username;
-    _passCtrl.text = creds.password;
+    _draft.user.text = creds.username;
+    _draft.pass.text = creds.password;
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _primaryUrlCtrl.dispose();
-    _fallbackUrlCtrl.dispose();
-    _remotePathCtrl.dispose();
-    _userCtrl.dispose();
-    _passCtrl.dispose();
+    _draft.dispose();
     super.dispose();
   }
 
-  MountCredentials _currentCredentials() => MountCredentials(
-    username: _userCtrl.text.trim(),
-    password: _passCtrl.text,
-  );
-
-  Future<bool> _probeWebDav() async {
+  Future<bool> _probeConnection() async {
     final l10n = AppLocalizations.of(context);
-    final baseUrl = _primaryUrlCtrl.text.trim();
-    if (baseUrl.isEmpty) return false;
+    final actions = ref.read(remoteMountActionsProvider);
     setState(() {
       _busy = true;
       _statusMessage = null;
       _statusIsError = false;
     });
-    final actions = ref.read(remoteMountActionsProvider);
-    var res = await actions.testWebDav(
-      baseUrl: baseUrl,
-      remotePath: normalizeRemoteMountPath(_remotePathCtrl.text),
-      credentials: _currentCredentials(),
-      pinnedFingerprint: _pinnedFingerprint,
-    );
-    if (!mounted) return false;
-
-    if (!res.ok &&
-        res.certificatePrompt != null &&
-        res.certificateSha256 != null) {
-      final trusted = await confirmRemoteCertificateTrust(
-        context,
-        res.certificatePrompt!,
+    RemoteProbeViewResult res;
+    if (_protocol == ExternalRootKind.smb) {
+      final cfg = _draft.smbConfig();
+      if (cfg == null) {
+        setState(() => _busy = false);
+        return false;
+      }
+      res = await actions.testSmb(
+        config: cfg,
+        credentials: _draft.credentials(),
       );
-      if (!mounted) return false;
-      if (trusted) {
-        _pinnedFingerprint = res.certificateSha256;
-        res = await actions.testWebDav(
-          baseUrl: baseUrl,
-          remotePath: normalizeRemoteMountPath(_remotePathCtrl.text),
-          credentials: _currentCredentials(),
-          pinnedFingerprint: _pinnedFingerprint,
+    } else {
+      final baseUrl = _draft.primaryUrl.text.trim();
+      if (baseUrl.isEmpty) {
+        setState(() => _busy = false);
+        return false;
+      }
+      res = await actions.testWebDav(
+        baseUrl: baseUrl,
+        remotePath: normalizeRemoteMountPath(_draft.remotePath.text),
+        credentials: _draft.credentials(),
+        pinnedFingerprint: _draft.pinnedFingerprint,
+      );
+      if (mounted &&
+          !res.ok &&
+          res.certificatePrompt != null &&
+          res.certificateSha256 != null) {
+        final trusted = await confirmRemoteCertificateTrust(
+          context,
+          res.certificatePrompt!,
         );
+        if (mounted && trusted) {
+          _draft.pinnedFingerprint = res.certificateSha256;
+          res = await actions.testWebDav(
+            baseUrl: baseUrl,
+            remotePath: normalizeRemoteMountPath(_draft.remotePath.text),
+            credentials: _draft.credentials(),
+            pinnedFingerprint: _draft.pinnedFingerprint,
+          );
+        }
       }
     }
     if (!mounted) return false;
@@ -153,73 +135,53 @@ class _RemoteMountSetupSheetState
   }
 
   Future<void> _browseRemoteFolder() async {
-    final baseUrl = _primaryUrlCtrl.text.trim();
-    if (baseUrl.isEmpty) return;
-    final ok = await _probeWebDav();
-    if (!ok || !mounted) return;
+    if (!await _probeConnection() || !mounted) return;
     final actions = ref.read(remoteMountActionsProvider);
-    final selected = await showRemoteDirectoryPickerSheet(
-      context,
-      initialPath: _remotePathCtrl.text,
-      loader: (String path) => actions.listWebDavChildren(
+    final creds = _draft.credentials();
+    final RemoteDirectoryLoader loader;
+    if (_protocol == ExternalRootKind.smb) {
+      final cfg = _draft.smbConfig();
+      if (cfg == null) return;
+      loader = (String path) => actions.listSmbChildren(
+        config: cfg,
+        credentials: creds,
+        remotePath: path,
+      );
+    } else {
+      final baseUrl = _draft.primaryUrl.text.trim();
+      loader = (String path) => actions.listWebDavChildren(
         baseUrl: baseUrl,
         remotePath: path,
-        credentials: _currentCredentials(),
-        pinnedFingerprint: _pinnedFingerprint,
-      ),
+        credentials: creds,
+        pinnedFingerprint: _draft.pinnedFingerprint,
+      );
+    }
+    final selected = await showRemoteDirectoryPickerSheet(
+      context,
+      initialPath: _draft.remotePath.text,
+      loader: loader,
     );
     if (selected != null && mounted) {
       setState(() {
-        _remotePathCtrl.text = selected;
-        if (_nameCtrl.text.trim().isEmpty && selected != '/') {
-          _nameCtrl.text = selected.split('/').last;
+        _draft.remotePath.text = selected;
+        if (_draft.name.text.trim().isEmpty && selected != '/') {
+          _draft.name.text = selected.split('/').last;
         }
       });
     }
   }
 
   Future<void> _saveAndMount() async {
-    if (_protocol == ExternalRootKind.smb) {
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _statusMessage = l10n.remoteMountErrorUnsupported;
-        _statusIsError = true;
-      });
-      return;
-    }
-    final baseUrl = _primaryUrlCtrl.text.trim();
-    if (baseUrl.isEmpty) return;
-    final normPath = normalizeRemoteMountPath(_remotePathCtrl.text);
-    final fb = _fallbackUrlCtrl.text.trim();
-    final cfg = WebDavMountConfig(
-      primaryUrl: baseUrl,
-      fallbackUrl: fb.isEmpty ? null : fb,
-      remotePath: normPath,
-      certificateFingerprint: _pinnedFingerprint,
+    final root = _draft.buildRoot(
+      protocol: _protocol,
+      existingId: widget.existing?.id,
     );
-    final fallbackName = normPath != '/'
-        ? normPath.split('/').last
-        : (Uri.tryParse(baseUrl)?.host ?? 'WebDAV');
-    final displayName = _nameCtrl.text.trim().isEmpty
-        ? fallbackName
-        : _nameCtrl.text.trim();
-    final rootId =
-        widget.existing?.id ??
-        'root_wd_${DateTime.now().microsecondsSinceEpoch}';
-    final root = MountedExternalRoot(
-      id: rootId,
-      displayName: displayName,
-      uriOrBookmark: cfg.toCanonicalUri(),
-      kind: ExternalRootKind.webdav,
-      configJson: cfg.toJsonString(),
-    );
-
+    if (root == null) return;
     final scanController = ref.read(localLibraryScanProvider.notifier);
-    final nav = Navigator.of(context);
-    nav.pop();
+    Navigator.of(context).pop();
     await scanController.saveRemoteMountedRoot(
       root,
-      credentials: _currentCredentials(),
+      credentials: _draft.credentials(),
       scanNow: true,
     );
   }
@@ -274,13 +236,9 @@ class _RemoteMountSetupSheetState
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
-              WebDavMountFormFields(
-                primaryUrlCtrl: _primaryUrlCtrl,
-                fallbackUrlCtrl: _fallbackUrlCtrl,
-                userCtrl: _userCtrl,
-                passCtrl: _passCtrl,
-                remotePathCtrl: _remotePathCtrl,
-                nameCtrl: _nameCtrl,
+              RemoteMountProtocolFields(
+                protocol: _protocol,
+                draft: _draft,
                 busy: _busy,
                 onBrowseFolder: () => unawaited(_browseRemoteFolder()),
               ),
@@ -301,7 +259,9 @@ class _RemoteMountSetupSheetState
                 children: <Widget>[
                   OutlinedButton(
                     key: const Key('remote-mount-test-btn'),
-                    onPressed: _busy ? null : () => unawaited(_probeWebDav()),
+                    onPressed: _busy
+                        ? null
+                        : () => unawaited(_probeConnection()),
                     child: Text(l10n.remoteMountTestConnection),
                   ),
                   const SizedBox(width: AppSpacing.sm),

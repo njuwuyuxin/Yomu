@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
+import 'package:yomu/src/data/remote_mount/smb/smb_mount_bridge.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_mount_bridge.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/session/certificate_prompt.dart';
@@ -53,11 +54,14 @@ final class RemoteProbeViewResult {
 final class RemoteMountActions {
   RemoteMountActions({
     required WebDavMountBridge webdav,
+    required SmbMountBridge smb,
     required MountCredentialStore credentials,
   }) : _webdav = webdav,
+       _smb = smb,
        _credentials = credentials;
 
   final WebDavMountBridge _webdav;
+  final SmbMountBridge _smb;
   final MountCredentialStore _credentials;
 
   Future<MountCredentials> loadCredentials(String rootId) =>
@@ -99,7 +103,7 @@ final class RemoteMountActions {
       credentials: credentials,
       pinnedFingerprint: pinnedFingerprint,
     );
-    final items = <RemoteDirectoryEntryView>[
+    return _sortDirectoryViews(<RemoteDirectoryEntryView>[
       for (final item in raw)
         RemoteDirectoryEntryView(
           name: item.displayName,
@@ -111,7 +115,59 @@ final class RemoteMountActions {
               !item.isDirectory &&
               isExternalScannableComicFile(item.displayName),
         ),
-    ];
+    ]);
+  }
+
+  Future<RemoteProbeViewResult> testSmb({
+    required SmbMountConfig config,
+    required MountCredentials credentials,
+  }) async {
+    try {
+      final ok = await _smb.testEndpoint(
+        config: config,
+        credentials: credentials,
+      );
+      return RemoteProbeViewResult(
+        ok: ok,
+        errorKind: ok ? null : ExternalRootErrorKind.networkUnreachable,
+      );
+    } on ExternalRootException catch (e) {
+      return RemoteProbeViewResult(
+        ok: false,
+        errorKind: e.kind,
+        errorMessage: e.message,
+      );
+    }
+  }
+
+  Future<List<RemoteDirectoryEntryView>> listSmbChildren({
+    required SmbMountConfig config,
+    required MountCredentials credentials,
+    required String remotePath,
+  }) async {
+    final normParent = normalizeRemoteMountPath(remotePath);
+    final raw = await _smb.listDirectoryChildren(
+      config: config,
+      credentials: credentials,
+      remotePath: normParent,
+    );
+    return _sortDirectoryViews(<RemoteDirectoryEntryView>[
+      for (final item in raw)
+        RemoteDirectoryEntryView(
+          name: item.name,
+          fullPath: normParent == '/'
+              ? '/${item.name}'
+              : '$normParent/${item.name}',
+          isDirectory: item.isDirectory,
+          isComicFile:
+              !item.isDirectory && isExternalScannableComicFile(item.name),
+        ),
+    ]);
+  }
+
+  List<RemoteDirectoryEntryView> _sortDirectoryViews(
+    List<RemoteDirectoryEntryView> items,
+  ) {
     items.sort((a, b) {
       if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
       return naturalCompare(a.name, b.name);
@@ -124,6 +180,7 @@ final Provider<RemoteMountActions> remoteMountActionsProvider =
     Provider<RemoteMountActions>(
       (Ref ref) => RemoteMountActions(
         webdav: ref.watch(webDavMountBridgeProvider),
+        smb: ref.watch(smbMountBridgeProvider),
         credentials: ref.watch(mountCredentialStoreProvider),
       ),
     );

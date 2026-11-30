@@ -429,3 +429,27 @@ final class NativeArchiveBridgePlugin: NSObject {
     }
   }
 }
+
+/// iOS 原生 SMB (v2/v3) 通道注册（LMB-18，ADR 0012）：零 CocoaPods 依赖保 macOS CI 稳定；
+/// iOS 端可通过系统「文件」App 原生连接 SMB 服务器再经 Security-Scoped Bookmark 挂载，或后续接入 SwiftPM SMB2 模块。
+final class SmbBridgePlugin: NSObject {
+  func register(with messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "yomu/smb",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { call, result in
+      if call.method == "closeSession" {
+        result(nil)
+      } else {
+        result(
+          FlutterError(
+            code: "UNSUPPORTED",
+            message: "Direct SMB client is currently Android-only; on iOS mount via Files.app or WebDAV",
+            details: nil
+          )
+        )
+      }
+    }
+  }
+}

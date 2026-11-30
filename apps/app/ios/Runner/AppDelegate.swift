@@ -7,6 +7,7 @@ import UIKit
   private let externalRootsPlugin = ExternalRootsBridgePlugin()
   private let nativePdfPlugin = NativePdfBridgePlugin()
   private let nativeArchivePlugin = NativeArchiveBridgePlugin()
+  private let smbPlugin = SmbBridgePlugin()
 
   override func application(
     _ application: UIApplication,
@@ -20,6 +21,7 @@ import UIKit
     externalRootsPlugin.register(with: engineBridge.applicationRegistrar.messenger())
     nativePdfPlugin.register(with: engineBridge.applicationRegistrar.messenger())
     nativeArchivePlugin.register(with: engineBridge.applicationRegistrar.messenger())
+    smbPlugin.register(with: engineBridge.applicationRegistrar.messenger())
     let channel = FlutterMethodChannel(
       name: "komganative/device",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
