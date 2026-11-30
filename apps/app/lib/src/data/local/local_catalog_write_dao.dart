@@ -56,9 +56,12 @@ final class LocalBookImportDraft {
   final bool isCloudPlaceholder;
 }
 
-/// 生成规范化排序标题（去除英文冠词前缀并转小写）。
+/// 生成规范化排序标题（统一全半角与空白、去除英文冠词前缀并转小写）。
 String normalizeTitleSort(String raw) {
-  final trimmed = raw.trim().toLowerCase();
+  final trimmed = normalizeFullWidthAscii(raw)
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
   for (final prefix in const <String>['the ', 'a ', 'an ']) {
     if (trimmed.startsWith(prefix) && trimmed.length > prefix.length) {
       return trimmed.substring(prefix.length).trimLeft();
@@ -117,9 +120,16 @@ extension LocalCatalogWriteDao on ProgressDatabase {
         final candidates = await (select(
           localSeriesRows,
         )..where((t) => t.titleSort.equals(normSort))).get();
+        final normDraftTitle = normalizeFullWidthAscii(draft.seriesTitle)
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim()
+            .toLowerCase();
         for (final row in candidates) {
-          if (row.title.trim().toLowerCase() ==
-              draft.seriesTitle.trim().toLowerCase()) {
+          final normRowTitle = normalizeFullWidthAscii(row.title)
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim()
+              .toLowerCase();
+          if (normRowTitle == normDraftTitle) {
             existingSeries = row;
             break;
           }

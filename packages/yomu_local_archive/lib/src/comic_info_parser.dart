@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:yomu_domain/yomu_domain.dart';
+import 'package:yomu_local_archive/src/comic_title_parser.dart';
 
 /// 解析自 `ComicInfo.xml`（Anansi Project v2.0/v2.1）的漫画元数据。
 final class ComicInfoMetadata {
@@ -212,60 +213,61 @@ String _unescapeXml(String input) {
   );
 }
 
-/// 当压缩包不含 `ComicInfo.xml` 时，从文件名与可选父目录推导系列名、书名与卷号。
+/// 当压缩包不含 `ComicInfo.xml`（或缺少 `<Series>` / EPUB `belongs-to-collection`）时，
+/// 综合文件名、可选父目录与内嵌标题（如 EPUB `dc:title`）推导系列名、书名与卷号。
 ({String seriesTitle, String bookTitle, String number, double numberSort})
-inferTitlesFromFileName(String rawFileName, {String? parentFolderName}) {
-  var stem = rawFileName.replaceAll(r'\', '/').split('/').last.trim();
-  final dot = stem.lastIndexOf('.');
-  if (dot > 0) stem = stem.substring(0, dot).trim();
-
-  // 剥离常见的压制组/作者前置方括号（如 `[Kmoe][Author] 迷宫饭 Vol.01`）。
-  final strippedBrackets = stem
-      .replaceFirst(RegExp(r'^(?:\[[^\]]+\]\s*)+'), '')
-      .replaceFirst(RegExp(r'^(?:\([^)]+\)\s*)+'), '')
-      .trim();
-  final cleanStem = strippedBrackets.isEmpty ? stem : strippedBrackets;
-
-  final volPatterns = <RegExp>[
-    RegExp(
-      r'^(.*?)\s*(?:vol\.?|volume|v|ch\.?|chapter|#)\s*0*(\d+(?:\.\d+)?)\b.*$',
-      caseSensitive: false,
-    ),
-    RegExp(r'^(.*?)\s*第\s*0*(\d+(?:\.\d+)?)\s*[卷話话集册回].*$'),
-    RegExp(r'^(.+?)[_\s-]+0*(\d+(?:\.\d+)?)$'),
-  ];
-
-  String? extractedSeries;
-  String number = '';
-  for (var i = 0; i < volPatterns.length; i++) {
-    final m = volPatterns[i].firstMatch(cleanStem);
-    if (m != null) {
-      final candidateSeries = (m.group(1) ?? '')
-          .replaceAll(RegExp(r'[-_.\s]+$'), '')
-          .trim();
-      final candidateNum = (m.group(2) ?? '').trim();
-      // 末尾裸数字（无 Vol./Ch./#/第...卷 前缀）若落在 1900–2099 的四位年份区间，
-      // 通常是出版年份（如 `Bobby_Make_Believe_1915`），不应误判为第 1915 卷。
-      if (i == volPatterns.length - 1 &&
-          _looksLikeFourDigitYear(candidateNum)) {
-        continue;
-      }
-      if (candidateNum.isNotEmpty) {
-        number = candidateNum;
-        if (candidateSeries.isNotEmpty) {
-          extractedSeries = candidateSeries;
-        }
-        break;
-      }
-    }
-  }
+inferTitlesFromFileName(
+  String rawFileName, {
+  String? parentFolderName,
+  String? embeddedTitle,
+}) {
+  final fileParsed = parseComicTitleAndVolume(rawFileName);
+  final cleanEmbedded = embeddedTitle?.trim() ?? '';
+  final embeddedParsed = cleanEmbedded.isEmpty
+      ? null
+      : parseComicTitleAndVolume(cleanEmbedded);
 
   final cleanParent = parentFolderName?.trim() ?? '';
-  final seriesTitle = cleanParent.isNotEmpty
-      ? cleanParent
-      : (extractedSeries ?? (cleanStem.isEmpty ? 'Untitled' : cleanStem));
-  final bookTitle = cleanStem.isEmpty ? seriesTitle : cleanStem;
-  final numberSort = double.tryParse(number) ?? 0;
+  String? folderSeries;
+  if (cleanParent.isNotEmpty && !isGenericComicFolderName(cleanParent)) {
+    final parentParsed = parseComicTitleAndVolume(cleanParent);
+    folderSeries =
+        (parentParsed.hasExplicitVolume && parentParsed.seriesTitle.isNotEmpty)
+        ? parentParsed.seriesTitle
+        : cleanParent;
+  }
+
+  final String seriesTitle;
+  if (folderSeries != null && folderSeries.isNotEmpty) {
+    seriesTitle = folderSeries;
+  } else if (embeddedParsed != null &&
+      embeddedParsed.seriesTitle.isNotEmpty &&
+      (embeddedParsed.hasVolumeToken ||
+          fileParsed.seriesTitle.isEmpty ||
+          !fileParsed.hasVolumeToken)) {
+    seriesTitle = embeddedParsed.seriesTitle;
+  } else if (fileParsed.seriesTitle.isNotEmpty) {
+    seriesTitle = fileParsed.seriesTitle;
+  } else if (embeddedParsed != null && embeddedParsed.bookTitle.isNotEmpty) {
+    seriesTitle = embeddedParsed.bookTitle;
+  } else if (fileParsed.bookTitle.isNotEmpty) {
+    seriesTitle = fileParsed.bookTitle;
+  } else {
+    seriesTitle = 'Untitled';
+  }
+
+  final bool preferEmbeddedNum =
+      embeddedParsed != null &&
+      embeddedParsed.number.isNotEmpty &&
+      ((embeddedParsed.hasExplicitVolume && !fileParsed.hasExplicitVolume) ||
+          fileParsed.number.isEmpty);
+  final number = preferEmbeddedNum ? embeddedParsed.number : fileParsed.number;
+  final numberSort = preferEmbeddedNum
+      ? embeddedParsed.numberSort
+      : fileParsed.numberSort;
+  final bookTitle = fileParsed.bookTitle.isEmpty
+      ? seriesTitle
+      : fileParsed.bookTitle;
 
   return (
     seriesTitle: seriesTitle,
@@ -273,10 +275,4 @@ inferTitlesFromFileName(String rawFileName, {String? parentFolderName}) {
     number: number,
     numberSort: numberSort,
   );
-}
-
-bool _looksLikeFourDigitYear(String candidate) {
-  if (candidate.length != 4 || candidate.contains('.')) return false;
-  final year = int.tryParse(candidate);
-  return year != null && year >= 1900 && year <= 2099;
 }

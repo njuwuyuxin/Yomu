@@ -166,10 +166,20 @@ final bookCoverForEntityProvider = FutureProvider.family<Uint8List?, Book>((
       .bookCover(book.id);
 });
 
+/// 本机全部本地系列快照（供「移至其他系列 / 合并到其他系列」目标选择器使用）。
+final FutureProvider<List<Series>> allLocalSeriesProvider =
+    FutureProvider<List<Series>>((Ref ref) async {
+      final page = await ref
+          .watch(localLibraryRepositoryProvider)
+          .series(size: 10000);
+      return page.items;
+    });
+
 /// 本机书库发生导入、扫描、传书或元数据/分卷增删改后，统一失效相关缓存并原地刷新本机书架，
 /// 确保已缓存的系列详情与分卷列表立即反映新卷而无需手动下拉刷新。
 void invalidateLocalCatalogProviders(Ref ref, {bool includeCuration = false}) {
   ref.read(localLibraryRepositoryProvider).evictCoverCache();
+  ref.invalidate(allLocalSeriesProvider);
   ref.invalidate(seriesCoverProvider);
   ref.invalidate(bookCoverProvider);
   ref.invalidate(seriesDetailProvider);

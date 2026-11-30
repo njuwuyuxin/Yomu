@@ -8,6 +8,7 @@ import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/local_folder_tree_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/widgets/archive_password_dialog.dart';
+import 'package:yomu/src/widgets/local_auto_organize_sheet.dart';
 import 'package:yomu/src/widgets/wifi_transfer_sheet.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -160,6 +161,12 @@ class LocalImportMenuOrb extends ConsumerWidget {
           icon: Icons.wifi_tethering,
           label: l10n.wifiTransferMenu,
           onPressed: () => unawaited(showWifiTransferSheet(context)),
+        ),
+        GlassMenuItemButton(
+          key: const Key('import-menu-auto-organize'),
+          icon: Icons.auto_fix_high_outlined,
+          label: l10n.autoOrganizeSeries,
+          onPressed: () => unawaited(showLocalAutoOrganizeSheet(context, ref)),
         ),
         if (GoRouter.maybeOf(context) != null)
           GlassMenuItemButton(

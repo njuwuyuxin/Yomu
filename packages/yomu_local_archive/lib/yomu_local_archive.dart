@@ -15,6 +15,7 @@ export 'src/archive_isolate.dart'
 export 'src/byte_source.dart';
 export 'src/chapter_extractor.dart';
 export 'src/comic_info_parser.dart';
+export 'src/comic_title_parser.dart';
 export 'src/epub_opf_parser.dart';
 export 'src/epub_page_reader.dart';
 export 'src/epub_toc_parser.dart';
@@ -24,6 +25,7 @@ export 'src/legacy_charset.dart';
 export 'src/natural_sort.dart';
 export 'src/nested_archive_inspector.dart';
 export 'src/rar_header_parser.dart';
+export 'src/series_organizer.dart';
 export 'src/solid_window_cache.dart';
 export 'src/tar_page_reader.dart';
 export 'src/zip_crypto.dart';

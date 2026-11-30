@@ -73,6 +73,10 @@ class ShelfBatchBar extends StatelessWidget {
     this.extraIcon,
     this.extraKey,
     this.onExtraAction,
+    this.secondaryExtraLabel,
+    this.secondaryExtraIcon,
+    this.secondaryExtraKey,
+    this.onSecondaryExtraAction,
     super.key,
   });
 
@@ -84,6 +88,10 @@ class ShelfBatchBar extends StatelessWidget {
   final IconData? extraIcon;
   final Key? extraKey;
   final Future<void> Function()? onExtraAction;
+  final String? secondaryExtraLabel;
+  final IconData? secondaryExtraIcon;
+  final Key? secondaryExtraKey;
+  final Future<void> Function()? onSecondaryExtraAction;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +99,10 @@ class ShelfBatchBar extends StatelessWidget {
     final disabled = busy || count == 0;
     final hasExtra =
         onExtraAction != null && extraLabel != null && extraIcon != null;
+    final hasSecondaryExtra =
+        onSecondaryExtraAction != null &&
+        secondaryExtraLabel != null &&
+        secondaryExtraIcon != null;
 
     return GlassSurface(
       key: const Key('shelf-batch-bar'),
@@ -120,6 +132,17 @@ class ShelfBatchBar extends StatelessWidget {
                 icon: extraIcon!,
                 label: extraLabel!,
                 onPressed: disabled ? null : () => unawaited(onExtraAction!()),
+              ),
+            ),
+          if (hasSecondaryExtra)
+            Expanded(
+              child: _BatchAction(
+                key: secondaryExtraKey,
+                icon: secondaryExtraIcon!,
+                label: secondaryExtraLabel!,
+                onPressed: disabled
+                    ? null
+                    : () => unawaited(onSecondaryExtraAction!()),
               ),
             ),
         ],

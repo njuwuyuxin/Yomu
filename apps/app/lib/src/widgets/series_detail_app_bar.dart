@@ -7,6 +7,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
+import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu/src/widgets/series_download_menu.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
@@ -64,13 +65,28 @@ PreferredSizeWidget buildSeriesDetailAppBar(
             icon: Icons.more_horiz,
             label: l10n.moreActions,
             menuChildren: <Widget>[
-              if (series != null && caps.canMutateCatalog)
+              if (series != null && caps.canMutateCatalog) ...<Widget>[
+                GlassMenuItemButton(
+                  key: const Key('series-merge-into-other'),
+                  label: l10n.mergeIntoAnotherSeries,
+                  onPressed: () => unawaited(() async {
+                    final merged = await pickAndMergeLocalSeries(
+                      context,
+                      ref,
+                      series,
+                    );
+                    if (merged && context.mounted) {
+                      Navigator.of(context).maybePop();
+                    }
+                  }()),
+                ),
                 GlassMenuItemButton(
                   key: const Key('series-edit-metadata'),
                   label: l10n.editMetadata,
                   onPressed: () =>
                       unawaited(showEditLocalSeriesSheet(context, ref, series)),
                 ),
+              ],
               GlassMenuItemButton(
                 key: const Key('series-add-to-collection'),
                 label: l10n.addToCollection,

@@ -806,5 +806,71 @@
   "updateErrorNoAsset": "未找到适配本机架构的 Android 安装包。",
   "updateErrorChecksum": "安装包 SHA-256 校验未通过，已自动删除以确保安全。",
   "updateErrorInstall": "未能唤起系统安装器，请改用浏览器下载安装。",
-  "updateErrorUnsupported": "当前平台不支持应用内直接安装。"
+  "updateErrorUnsupported": "当前平台不支持应用内直接安装。",
+  "mergeIntoAnotherSeries": "合并到其他系列",
+  "mergeSeriesIntoSuccess": "已合并到「{title}」",
+  "@mergeSeriesIntoSuccess": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "moveBookToSeries": "移至其他系列",
+  "batchMoveToSeries": "移至系列",
+  "moveToSeriesSubtitle": "将移动 {count} 本漫画",
+  "@moveToSeriesSubtitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "mergeSeriesPickerSubtitle": "将「{title}」的全部书籍合并到所选系列",
+  "@mergeSeriesPickerSubtitle": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "createNewSeriesAndMove": "新建系列并移入",
+  "createNewSeriesTitleHint": "新系列名称",
+  "noOtherLocalSeries": "暂无其他本地系列",
+  "movedBooksToSeries": "已将 {count} 本漫画移至「{title}」",
+  "@movedBooksToSeries": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "title": {"type": "String"}
+    }
+  },
+  "autoOrganizeSeries": "智能整理零散系列",
+  "autoOrganizeSeriesHint": "自动识别分散的 EPUB/单卷并预览合并为同一系列",
+  "autoOrganizeSheetTitle": "智能整理",
+  "autoOrganizeEmptyTitle": "本机书库已经很整齐",
+  "autoOrganizeEmptyBody": "暂未发现可自动合并的零散单卷或重复系列。",
+  "autoOrganizeSummary": "发现 {count} 组疑似同系列的零散漫画",
+  "@autoOrganizeSummary": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeGroupMeta": "{seriesCount} 个系列 · 共 {booksCount} 本",
+  "@autoOrganizeGroupMeta": {
+    "placeholders": {
+      "seriesCount": {"type": "int"},
+      "booksCount": {"type": "int"}
+    }
+  },
+  "autoOrganizeReasonTitle": "规范化书名一致",
+  "autoOrganizeReasonBook": "跨目录单卷书名一致",
+  "autoOrganizeReasonAuthor": "同作者主标题前缀一致",
+  "autoOrganizeApplyAction": "合并选中的 {count} 组",
+  "@autoOrganizeApplyAction": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeDone": "已合并 {count} 组系列",
+  "@autoOrganizeDone": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeEditTitle": "修改合并后系列名",
+  "deselectAll": "取消全选"
 }

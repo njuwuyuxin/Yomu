@@ -6,6 +6,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/widgets/archive_password_dialog.dart';
+import 'package:yomu/src/widgets/local_auto_organize_sheet.dart';
 import 'package:yomu/src/widgets/local_mounted_root_tile.dart';
 import 'package:yomu/src/widgets/source_group_bar.dart';
 import 'package:yomu/src/widgets/wifi_transfer_sheet.dart';
@@ -94,6 +95,16 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
                         subtitle: Text(l10n.localCenterScanAllHint),
                         enabled: !scanState.scanning,
                         onTap: () => unawaited(scanController.scanAllRoots()),
+                      ),
+                      ListTile(
+                        key: const Key('local-center-auto-organize'),
+                        leading: const Icon(Icons.auto_fix_high_outlined),
+                        title: Text(l10n.autoOrganizeSeries),
+                        subtitle: Text(l10n.autoOrganizeSeriesHint),
+                        trailing: const Icon(Icons.chevron_right),
+                        enabled: !scanState.scanning,
+                        onTap: () =>
+                            unawaited(showLocalAutoOrganizeSheet(context, ref)),
                       ),
                       ListTile(
                         key: const Key('local-center-wifi'),

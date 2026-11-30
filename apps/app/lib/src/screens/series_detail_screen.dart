@@ -11,9 +11,11 @@ import 'package:yomu/src/providers/book_read_provider.dart';
 import 'package:yomu/src/providers/book_selection_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/series_read_provider.dart';
+import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/screens/reader_screen.dart';
 import 'package:yomu/src/widgets/collection_picker_sheet.dart';
 import 'package:yomu/src/widgets/edge_swipe_back.dart';
+import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu/src/widgets/offline_banner.dart';
 import 'package:yomu/src/widgets/readlist_picker_sheet.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
@@ -23,6 +25,8 @@ import 'package:yomu/src/widgets/series_hero_tag.dart';
 import 'package:yomu/src/widgets/series_two_pane.dart';
 import 'package:yomu/src/widgets/shelf_selection_bar.dart';
 import 'package:material_ui/material_ui.dart';
+
+part 'series_detail_screen_batch.dart';
 
 /// 系列详情：头部（封面/进度）+ 书列表，点一本书进阅读器。
 ///
@@ -49,12 +53,15 @@ class SeriesDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<SeriesDetailScreen> createState() => _SeriesDetailScreenState();
 }
 
-class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
+class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen>
+    with _SeriesDetailBatch {
+  @override
   String get seriesId => widget.seriesId;
 
   String? get _sourceKey =>
       widget.sourceKey ?? ScopedSourceScope.maybeOf(context);
 
+  @override
   String? get _readSourceKey =>
       widget.sourceKey ?? ScopedSourceScope.readOf(context);
 
@@ -74,9 +81,11 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
     }
   }
 
+  @override
   SeriesQuery _seriesQuery(String? sourceKey) =>
       (sourceKey: sourceKey, seriesId: seriesId);
 
+  @override
   SeriesBooksQuery _booksQuery(String? sourceKey) => (
     sourceKey: sourceKey,
     seriesId: seriesId,
@@ -116,80 +125,6 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
     ref.invalidate(seriesBooksProvider);
   }
 
-  bool _batchBusy = false;
-
-  Future<void> _markSelectedBooks({required bool read}) async {
-    final ids = ref.read(bookSelectionProvider).ids.toList();
-    await _markBooks(ids, read: read);
-    ref.read(bookSelectionProvider.notifier).exit();
-  }
-
-  Future<void> _addSelectedBooksToReadList() async {
-    final ids = ref.read(bookSelectionProvider).ids.toList();
-    if (ids.isEmpty || _batchBusy) return;
-    final changed = await showReadListPickerSheet(
-      context,
-      bookIds: ids,
-      sourceKey: _readSourceKey,
-    );
-    if (changed && mounted) {
-      ref.read(bookSelectionProvider.notifier).exit();
-    }
-  }
-
-  Future<void> _markManyBooks(List<String> bookIds, {required bool read}) =>
-      _markBooks(bookIds, read: read);
-
-  Future<void> _markBooks(List<String> bookIds, {required bool read}) async {
-    if (bookIds.isEmpty || _batchBusy || !mounted) return;
-    final sourceKey = _readSourceKey;
-    setState(() => _batchBusy = true);
-    final byId = <String, Book>{
-      for (final book
-          in ref
-                  .read(seriesBooksProvider(_booksQuery(sourceKey)))
-                  .value
-                  ?.items ??
-              const <Book>[])
-        book.id: book,
-    };
-    final reader = ref.read(bookReadProvider.notifier);
-    var failed = 0;
-    for (final id in bookIds) {
-      final book = byId[id];
-      if (book == null) continue;
-      try {
-        await reader.setRead(
-          id,
-          read: read,
-          pagesCount: book.pagesCount,
-          seriesId: seriesId,
-          sourceKey: sourceKey,
-        );
-      } on ShelfFailure {
-        failed++;
-      }
-    }
-    if (!mounted) return;
-    setState(() => _batchBusy = false);
-    ref.invalidate(seriesBooksProvider);
-    ref.invalidate(seriesDetailProvider(_seriesQuery(sourceKey)));
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            failed == 0
-                ? (read
-                      ? l10n.batchMarkedRead(bookIds.length - failed)
-                      : l10n.batchMarkedUnread(bookIds.length - failed))
-                : l10n.batchPartialDone(bookIds.length - failed, failed),
-          ),
-        ),
-      );
-  }
-
   Future<void> _openCollectionsPicker() => showCollectionPickerSheet(
     context,
     seriesIds: <String>[seriesId],
@@ -224,6 +159,16 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
         ref.watch(seriesCollectionsProvider(seriesQuery)).value?.isNotEmpty ??
         false;
     final series = detail.value;
+    final canMove =
+        series != null &&
+        ref
+            .watch(
+              sourceCapabilitiesForItemProvider((
+                scopedSourceKey: sourceKey,
+                entitySourceKey: series.sourceKey,
+              )),
+            )
+            .canMutateCatalog;
     final page = books.value;
     final failure = books.error;
     final metadataLoading = !detail.hasValue && !detail.hasError;
@@ -275,6 +220,14 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
                     extraIcon: Icons.playlist_add,
                     extraKey: const Key('books-batch-readlist'),
                     onExtraAction: _addSelectedBooksToReadList,
+                    secondaryExtraLabel: canMove
+                        ? l10n.batchMoveToSeries
+                        : null,
+                    secondaryExtraIcon: Icons.drive_file_move_outlined,
+                    secondaryExtraKey: const Key('books-batch-move-series'),
+                    onSecondaryExtraAction: canMove
+                        ? _moveSelectedBooksToSeries
+                        : null,
                   ),
                 ]
               : null,

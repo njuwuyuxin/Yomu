@@ -967,5 +967,71 @@
   "updateErrorNoAsset": "No compatible Android package was found for this device.",
   "updateErrorChecksum": "Downloaded package failed SHA-256 verification and was discarded.",
   "updateErrorInstall": "Could not launch the system installer.",
-  "updateErrorUnsupported": "In-app installation is not available on this platform."
+  "updateErrorUnsupported": "In-app installation is not available on this platform.",
+  "mergeIntoAnotherSeries": "Merge into another series",
+  "mergeSeriesIntoSuccess": "Merged into \"{title}\"",
+  "@mergeSeriesIntoSuccess": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "moveBookToSeries": "Move to another series",
+  "batchMoveToSeries": "Move to series",
+  "moveToSeriesSubtitle": "{count, plural, =1{Moving 1 book} other{Moving {count} books}}",
+  "@moveToSeriesSubtitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "mergeSeriesPickerSubtitle": "Merge all books from \"{title}\" into the selected series",
+  "@mergeSeriesPickerSubtitle": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "createNewSeriesAndMove": "Create new series",
+  "createNewSeriesTitleHint": "New series title",
+  "noOtherLocalSeries": "No other local series available",
+  "movedBooksToSeries": "{count, plural, =1{Moved 1 book to \"{title}\"} other{Moved {count} books to \"{title}\"}}",
+  "@movedBooksToSeries": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "title": {"type": "String"}
+    }
+  },
+  "autoOrganizeSeries": "Smart organize series",
+  "autoOrganizeSeriesHint": "Detect scattered EPUB/comic volumes and merge them into series",
+  "autoOrganizeSheetTitle": "Smart organize",
+  "autoOrganizeEmptyTitle": "Your local library looks tidy",
+  "autoOrganizeEmptyBody": "No scattered series candidates were found to merge.",
+  "autoOrganizeSummary": "{count, plural, =1{Found 1 merge group to review} other{Found {count} merge groups to review}}",
+  "@autoOrganizeSummary": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeGroupMeta": "{seriesCount} series · {booksCount} books",
+  "@autoOrganizeGroupMeta": {
+    "placeholders": {
+      "seriesCount": {"type": "int"},
+      "booksCount": {"type": "int"}
+    }
+  },
+  "autoOrganizeReasonTitle": "Matched by normalized title",
+  "autoOrganizeReasonBook": "Matched by book/EPUB titles across folders",
+  "autoOrganizeReasonAuthor": "Matched by same author & title prefix",
+  "autoOrganizeApplyAction": "{count, plural, =1{Merge 1 group} other{Merge {count} groups}}",
+  "@autoOrganizeApplyAction": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeDone": "{count, plural, =1{Merged 1 series group} other{Merged {count} series groups}}",
+  "@autoOrganizeDone": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "autoOrganizeEditTitle": "Rename merged series",
+  "deselectAll": "Deselect all"
 }

@@ -15,6 +15,7 @@ import 'package:yomu/src/screens/series_detail_args.dart';
 import 'package:yomu/src/widgets/collection_picker_sheet.dart';
 import 'package:yomu/src/widgets/context_menu.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
+import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +29,7 @@ enum SeriesMenuAction {
   pin,
   unpin,
   editMetadata,
+  mergeIntoOtherSeries,
   deleteFromDevice,
 }
 
@@ -92,6 +94,11 @@ Future<void> showSeriesMenu(
       ),
       if (caps.canMutateCatalog) ...<ContextMenuEntry<SeriesMenuAction>>[
         ContextMenuEntry(
+          value: SeriesMenuAction.mergeIntoOtherSeries,
+          label: l10n.mergeIntoAnotherSeries,
+          icon: Icons.merge_type,
+        ),
+        ContextMenuEntry(
           value: SeriesMenuAction.editMetadata,
           label: l10n.editMetadata,
           icon: Icons.edit_outlined,
@@ -145,6 +152,8 @@ Future<void> showSeriesMenu(
           .toggle(series.id, pinned: false, sourceKey: series.sourceKey);
     case SeriesMenuAction.editMetadata:
       await showEditLocalSeriesSheet(context, ref, series);
+    case SeriesMenuAction.mergeIntoOtherSeries:
+      await pickAndMergeLocalSeries(context, ref, series);
     case SeriesMenuAction.deleteFromDevice:
       final confirmed = await confirmDeleteLocalItems(context, count: 1);
       if (!confirmed) return;

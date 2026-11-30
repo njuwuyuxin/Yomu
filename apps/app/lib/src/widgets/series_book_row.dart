@@ -17,6 +17,7 @@ import 'package:yomu/src/widgets/context_menu.dart';
 import 'package:yomu/src/widgets/cover_image.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
+import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu/src/widgets/readlist_picker_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -200,6 +201,11 @@ class SeriesBookRow extends ConsumerWidget {
         ],
         if (caps.canMutateCatalog) ...<ContextMenuEntry<BookMenuAction>>[
           ContextMenuEntry(
+            value: BookMenuAction.moveToSeries,
+            label: l10n.moveBookToSeries,
+            icon: Icons.drive_file_move_outlined,
+          ),
+          ContextMenuEntry(
             value: BookMenuAction.editMetadata,
             label: l10n.editMetadata,
             icon: Icons.edit_outlined,
@@ -232,6 +238,18 @@ class SeriesBookRow extends ConsumerWidget {
         await onMarkPrevious?.call(read: true);
       case BookMenuAction.markPreviousUnread:
         await onMarkPrevious?.call(read: false);
+      case BookMenuAction.moveToSeries:
+        final res = await pickAndMoveLocalBooks(
+          context,
+          ref,
+          bookIds: <String>[book.id],
+          currentSeriesId: book.seriesId,
+        );
+        if (res.moved &&
+            res.emptiedSeriesIds.contains(book.seriesId) &&
+            context.mounted) {
+          Navigator.of(context).maybePop();
+        }
       case BookMenuAction.editMetadata:
         await showEditLocalBookDialog(context, ref, book);
       case BookMenuAction.splitSeries:
@@ -281,6 +299,7 @@ enum BookMenuAction {
   markUnread,
   markPreviousRead,
   markPreviousUnread,
+  moveToSeries,
   editMetadata,
   splitSeries,
   deleteFromDevice,

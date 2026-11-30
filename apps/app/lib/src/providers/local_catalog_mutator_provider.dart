@@ -7,11 +7,13 @@ import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_ids.dart';
+import 'package:yomu/src/data/local/local_catalog_organize_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_domain/yomu_domain.dart';
+import 'package:yomu_local_archive/yomu_local_archive.dart';
 
 /// 本地书库删除与变更控制器（协调句柄释放、SQLite 事务、沙盒物理文件清理与 UI 刷新）。
 final Provider<LocalCatalogMutator> localCatalogMutatorProvider =
@@ -90,6 +92,57 @@ class LocalCatalogMutator {
       _invalidateAfterMutation();
     }
     return newSeriesId;
+  }
+
+  /// 将一本或多本本地书籍移入已有目标系列，返回因移空而被清理的原系列 ID 集合。
+  Future<Set<String>> moveBooksToSeries({
+    required List<String> bookIds,
+    required String targetSeriesId,
+  }) async {
+    final emptied = await _ref
+        .read(progressDatabaseProvider)
+        .moveLocalBooksToSeries(
+          bookIds: bookIds,
+          targetSeriesId: targetSeriesId,
+        );
+    _invalidateAfterMutation();
+    return emptied;
+  }
+
+  /// 新建本地系列并将指定书籍迁入其中。
+  Future<({String newSeriesId, Set<String> emptiedSeriesIds})?>
+  moveBooksToNewSeries({
+    required List<String> bookIds,
+    required String title,
+  }) async {
+    final result = await _ref
+        .read(progressDatabaseProvider)
+        .moveLocalBooksToNewSeries(
+          bookIds: bookIds,
+          title: title,
+          generateSeriesId: _nextSeriesId,
+        );
+    if (result != null) {
+      _invalidateAfterMutation();
+    }
+    return result;
+  }
+
+  /// 分析本地书库，产出零散系列「智能整理」建议（只读不改库）。
+  Future<List<SeriesMergeSuggestion>> analyzeAutoOrganizeSuggestions() =>
+      _ref.read(progressDatabaseProvider).analyzeLocalAutoOrganizeSuggestions();
+
+  /// 应用用户勾选确认后的「智能整理」建议列表，返回成功合并的组数。
+  Future<int> applyAutoOrganizeSuggestions(
+    List<SeriesMergeSuggestion> suggestions,
+  ) async {
+    final applied = await _ref
+        .read(progressDatabaseProvider)
+        .applyAutoOrganizeSuggestions(suggestions);
+    if (applied > 0) {
+      _invalidateAfterMutation();
+    }
+    return applied;
   }
 
   /// 将阅读器当前页图像字节设为本地书籍及所属系列的封面（LMA-11）。

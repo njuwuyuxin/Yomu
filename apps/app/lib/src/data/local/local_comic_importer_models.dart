@@ -96,6 +96,7 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
   final inferred = inferTitlesFromFileName(
     displayName,
     parentFolderName: parentFolderName,
+    embeddedTitle: meta.title,
   );
 
   final seriesTitle = _nonEmpty(meta.series) ?? inferred.seriesTitle;
