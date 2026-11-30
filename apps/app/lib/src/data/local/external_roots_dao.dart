@@ -30,6 +30,7 @@ extension ExternalRootsDao on ProgressDatabase {
         displayName: root.displayName,
         uriOrBookmark: root.uriOrBookmark,
         kind: root.kind.name,
+        configJson: Value<String?>(root.configJson),
         hasNomedia: Value<bool>(root.hasNomedia),
         createdAt: now,
       ),
@@ -85,5 +86,6 @@ MountedExternalRoot mountedRootFromRow(LocalMountedRootsRow row) {
     uriOrBookmark: row.uriOrBookmark,
     kind: ExternalRootKind.parse(row.kind),
     hasNomedia: row.hasNomedia,
+    configJson: row.configJson,
   );
 }

@@ -13,6 +13,17 @@ import 'package:yomu_platform/yomu_platform.dart';
 /// iOS `Files.app`（App Documents 目录）自发现挂载根的固定 ID（LMB-09）。
 const String kIosFilesRootId = 'root_ios_files_documents';
 
+/// 外部目录扫描取消令牌（供用户手动中止慢速网络挂载目录扫描，保留已扫描入库的断点进度）。
+final class ScanCancellationToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    _cancelled = true;
+  }
+}
+
 /// 单次增量扫描进度快照。
 final class ExternalScanProgress {
   const ExternalScanProgress({
@@ -37,6 +48,7 @@ final class ExternalScanSummary {
     this.removed = 0,
     this.failed = 0,
     this.cloudPlaceholders = 0,
+    this.cancelled = false,
   });
 
   final int added;
@@ -45,6 +57,7 @@ final class ExternalScanSummary {
   final int removed;
   final int failed;
   final int cloudPlaceholders;
+  final bool cancelled;
 
   ExternalScanSummary operator +(ExternalScanSummary other) =>
       ExternalScanSummary(
@@ -54,6 +67,7 @@ final class ExternalScanSummary {
         removed: removed + other.removed,
         failed: failed + other.failed,
         cloudPlaceholders: cloudPlaceholders + other.cloudPlaceholders,
+        cancelled: cancelled || other.cancelled,
       );
 }
 
@@ -198,7 +212,7 @@ Future<ComicArchiveReader> openExternalEntryReaderForScan({
     return NativePdfComicReader.open(pdfBridge, entry.uri);
   }
   final useBridge = root.kind != ExternalRootKind.localDirectory;
-  final RandomAccessByteSource source = useBridge
+  final RandomAccessByteSource rawSource = useBridge
       ? ExternalRangeByteSource(
           bridge: bridge,
           uri: entry.uri,
@@ -206,6 +220,12 @@ Future<ComicArchiveReader> openExternalEntryReaderForScan({
           knownLength: entry.sizeBytes > 0 ? entry.sizeBytes : null,
         )
       : await FileByteSource.open(File(entry.uri));
+  final RandomAccessByteSource source = root.kind.isRemote
+      ? BufferedRangeByteSource(
+          rawSource,
+          knownLength: entry.sizeBytes > 0 ? entry.sizeBytes : null,
+        )
+      : rawSource;
   return openComicArchive(source, sniffDimensions: false);
 }
 

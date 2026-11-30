@@ -29,6 +29,7 @@ final class LocalBookImportDraft {
     this.mountRootId,
     this.sourceRelativePath,
     this.sourceModifiedMs,
+    this.sourceEtag,
     this.isCloudPlaceholder = false,
   });
 
@@ -53,6 +54,7 @@ final class LocalBookImportDraft {
   final String? mountRootId;
   final String? sourceRelativePath;
   final int? sourceModifiedMs;
+  final String? sourceEtag;
   final bool isCloudPlaceholder;
 }
 
@@ -219,6 +221,7 @@ extension LocalCatalogWriteDao on ProgressDatabase {
           mountRootId: Value<String?>(draft.mountRootId),
           sourceRelativePath: Value<String?>(draft.sourceRelativePath),
           sourceModifiedMs: Value<int?>(draft.sourceModifiedMs),
+          sourceEtag: Value<String?>(draft.sourceEtag),
           isCloudPlaceholder: Value<bool>(draft.isCloudPlaceholder),
           releaseDate: Value<DateTime?>(draft.releaseDate),
           createdAt: now,

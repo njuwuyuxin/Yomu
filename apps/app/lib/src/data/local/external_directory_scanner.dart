@@ -1,30 +1,30 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:flutter/services.dart' show PlatformException;
-import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/external_scan_indexer.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
-import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 export 'package:yomu/src/data/local/external_byte_source.dart'
-    show ExternalScanProgress, ExternalScanSummary, kIosFilesRootId;
+    show
+        ExternalScanProgress,
+        ExternalScanSummary,
+        ScanCancellationToken,
+        kIosFilesRootId;
 
-/// 外部挂载目录增量扫描器（LMB-09）。
+/// 外部挂载目录增量扫描器（LMB-09 / ADR 0012）。
 ///
-/// 按 `(mountRootId, sourceRelativePath, sizeBytes, sourceModifiedMs)` 做差量比对：
-/// - 未变更文件直接跳过（零解包、零磁盘 I/O）；
+/// 按 `(mountRootId, sourceRelativePath, sizeBytes, sourceModifiedMs, sourceEtag)` 做差量比对：
+/// - 未变更文件直接跳过（零解包、零网络/磁盘 I/O）；
 /// - 新增/修改文件原位索引（保留已有 `bookId` 不丢阅读进度与书签）；
-/// - 外部已删除文件仅清理数据库索引与缩略图缓存；
-/// - iCloud 未下载占位文件记录为 `isCloudPlaceholder = true`，绝不强制全量拉取流量。
+/// - `listTree` 抛 [ExternalRootException] 或用户取消时，**绝不清理已有旧索引**；
+/// - 远程挂载支持有界并发（默认 3）与逐本落库断点续扫。
 final class ExternalDirectoryScanner {
   ExternalDirectoryScanner({
     required ProgressDatabase db,
@@ -55,16 +55,22 @@ final class ExternalDirectoryScanner {
   Future<ExternalScanSummary> scanRoot(
     MountedExternalRoot root, {
     void Function(ExternalScanProgress progress)? onProgress,
+    ScanCancellationToken? cancelToken,
+    int? concurrency,
     DateTime? nowOverride,
   }) async {
+    if (cancelToken?.isCancelled == true) {
+      return const ExternalScanSummary(cancelled: true);
+    }
     final entries = await _bridge.listTree(root);
+    if (cancelToken?.isCancelled == true) {
+      return const ExternalScanSummary(cancelled: true);
+    }
+
     final archiveCandidates = <ExternalTreeEntry>[
       for (final e in entries)
         if (!e.isDirectory && isExternalScannableComicFile(e.relativePath)) e,
-    ];
-    archiveCandidates.sort(
-      (a, b) => naturalCompare(a.relativePath, b.relativePath),
-    );
+    ]..sort((a, b) => naturalCompare(a.relativePath, b.relativePath));
 
     final existingRows = await _db.booksForMountedRoot(root.id);
     final existingByRel = <String, LocalBooksRow>{
@@ -80,110 +86,106 @@ final class ExternalDirectoryScanner {
     var removed = 0;
     var failed = 0;
     var cloudPlaceholders = 0;
+    var processedCount = 0;
 
-    for (var i = 0; i < archiveCandidates.length; i++) {
-      final entry = archiveCandidates[i];
-      seenRelPaths.add(entry.relativePath);
-      final dirKey = externalParentDirKey(entry.relativePath);
-      onProgress?.call(
-        ExternalScanProgress(
-          rootId: root.id,
-          scanned: i,
-          total: archiveCandidates.length,
-          currentName: entry.name,
-        ),
-      );
+    final workerCount = (concurrency ?? (root.kind.isRemote ? 3 : 1)).clamp(
+      1,
+      8,
+    );
+    var nextIndex = 0;
 
-      final existing = existingByRel[entry.relativePath];
-      final unchanged =
-          existing != null &&
-          existing.sizeBytes == entry.sizeBytes &&
-          existing.sourceModifiedMs == entry.lastModifiedMs &&
-          existing.isCloudPlaceholder == entry.isCloudPlaceholder &&
-          existing.relativePath == entry.uri;
+    Future<void> runWorker() async {
+      while (true) {
+        if (cancelToken?.isCancelled == true) return;
+        if (nextIndex >= archiveCandidates.length) return;
+        final idx = nextIndex++;
+        final entry = archiveCandidates[idx];
+        seenRelPaths.add(entry.relativePath);
+        final dirKey = externalParentDirKey(entry.relativePath);
 
-      if (unchanged) {
-        skipped++;
-        if (entry.isCloudPlaceholder) cloudPlaceholders++;
-        dirToSeriesIds
-            .putIfAbsent(dirKey, () => <String>{})
-            .add(existing.seriesId);
-        continue;
-      }
+        final existing = existingByRel[entry.relativePath];
+        final etagMatches =
+            entry.etag == null || existing?.sourceEtag == entry.etag;
+        final unchanged =
+            existing != null &&
+            existing.sizeBytes == entry.sizeBytes &&
+            existing.sourceModifiedMs == entry.lastModifiedMs &&
+            etagMatches &&
+            existing.isCloudPlaceholder == entry.isCloudPlaceholder &&
+            existing.relativePath == entry.uri;
 
-      try {
-        final seriesId = await _indexArchiveEntry(
-          root: root,
-          entry: entry,
-          existing: existing,
-          nowOverride: nowOverride,
-        );
-        dirToSeriesIds.putIfAbsent(dirKey, () => <String>{}).add(seriesId);
-        if (entry.isCloudPlaceholder) cloudPlaceholders++;
-        if (existing == null) {
-          added++;
+        if (unchanged) {
+          skipped++;
+          if (entry.isCloudPlaceholder) cloudPlaceholders++;
+          dirToSeriesIds
+              .putIfAbsent(dirKey, () => <String>{})
+              .add(existing.seriesId);
         } else {
-          updated++;
+          final outcome = await scanExternalArchiveCandidate(
+            db: _db,
+            storage: _storage,
+            bridge: _bridge,
+            pdfBridge: _pdfBridge,
+            coverEncoder: _coverEncoder,
+            nextId: _nextId,
+            root: root,
+            entry: entry,
+            existing: existing,
+            nowOverride: nowOverride,
+          );
+          if (outcome.seriesId != null) {
+            dirToSeriesIds
+                .putIfAbsent(dirKey, () => <String>{})
+                .add(outcome.seriesId!);
+            if (entry.isCloudPlaceholder) cloudPlaceholders++;
+            if (existing == null) {
+              added++;
+            } else {
+              updated++;
+            }
+          } else {
+            failed++;
+          }
         }
-      } on ArchiveException catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: skip ${entry.relativePath} ($error)',
+        processedCount++;
+        onProgress?.call(
+          ExternalScanProgress(
+            rootId: root.id,
+            scanned: processedCount,
+            total: archiveCandidates.length,
+            currentName: entry.name,
+          ),
         );
-        failed++;
-      } on FileSystemException catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: io error ${entry.relativePath} ($error)',
-        );
-        failed++;
-      } on TimeoutException catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: timeout ${entry.relativePath} ($error)',
-        );
-        failed++;
-      } on PlatformException catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: platform error ${entry.relativePath} ($error)',
-        );
-        failed++;
-      } on FormatException catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: format error ${entry.relativePath} ($error)',
-        );
-        failed++;
-      } on RangeError catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: range error ${entry.relativePath} ($error)',
-        );
-        failed++;
-      } on StateError catch (error) {
-        debugPrint(
-          'ExternalDirectoryScanner: state error ${entry.relativePath} ($error)',
-        );
-        failed++;
       }
     }
 
-    await applyExternalSidecarCovers(
-      db: _db,
-      storage: _storage,
-      bridge: _bridge,
-      coverEncoder: _coverEncoder,
-      root: root,
-      allEntries: entries,
-      dirToSeriesIds: dirToSeriesIds,
+    await Future.wait<void>(
+      List<Future<void>>.generate(workerCount, (_) => runWorker()),
     );
 
-    // 清理外部已删除文件的索引行与缩略图缓存（绝不删外部源文件）。
-    for (final row in existingRows) {
-      final rel = row.sourceRelativePath;
-      if (rel != null && !seenRelPaths.contains(rel)) {
-        final deleted = await _db.deleteLocalBookFromDb(row.id);
-        if (deleted != null) {
-          for (final cover in deleted.coverRelativePaths) {
-            await _tryDeleteCover(cover);
+    final wasCancelled = cancelToken?.isCancelled == true;
+    if (!wasCancelled) {
+      await applyExternalSidecarCovers(
+        db: _db,
+        storage: _storage,
+        bridge: _bridge,
+        coverEncoder: _coverEncoder,
+        root: root,
+        allEntries: entries,
+        dirToSeriesIds: dirToSeriesIds,
+      );
+
+      for (final row in existingRows) {
+        final rel = row.sourceRelativePath;
+        if (rel != null && !seenRelPaths.contains(rel)) {
+          final deleted = await _db.deleteLocalBookFromDb(row.id);
+          if (deleted != null) {
+            for (final cover in deleted.coverRelativePaths) {
+              await tryDeleteExternalCoverThumb(_storage, cover);
+            }
           }
+          removed++;
         }
-        removed++;
       }
     }
 
@@ -197,7 +199,7 @@ final class ExternalDirectoryScanner {
     onProgress?.call(
       ExternalScanProgress(
         rootId: root.id,
-        scanned: archiveCandidates.length,
+        scanned: wasCancelled ? processedCount : archiveCandidates.length,
         total: archiveCandidates.length,
         currentName: '',
       ),
@@ -210,6 +212,7 @@ final class ExternalDirectoryScanner {
       removed: removed,
       failed: failed,
       cloudPlaceholders: cloudPlaceholders,
+      cancelled: wasCancelled,
     );
   }
 
@@ -219,9 +222,7 @@ final class ExternalDirectoryScanner {
     String displayName = 'Files · Yomu',
     DateTime? nowOverride,
   }) async {
-    if (!await documentsDir.exists()) {
-      return const ExternalScanSummary();
-    }
+    if (!await documentsDir.exists()) return const ExternalScanSummary();
     final root = MountedExternalRoot(
       id: kIosFilesRootId,
       displayName: displayName,
@@ -231,93 +232,5 @@ final class ExternalDirectoryScanner {
     );
     await _db.upsertMountedRoot(root, nowOverride: nowOverride);
     return scanRoot(root, nowOverride: nowOverride);
-  }
-
-  Future<String> _indexArchiveEntry({
-    required MountedExternalRoot root,
-    required ExternalTreeEntry entry,
-    required LocalBooksRow? existing,
-    required DateTime? nowOverride,
-  }) async {
-    final bookId = existing?.id ?? _nextId('b');
-    final safeFolder = bookId.replaceAll(':', '_');
-    final parentFolder = parentFolderFromRelativePath(entry.relativePath);
-    final isPdf = isExternalPdfPath(entry.name);
-    final useBridge = root.kind != ExternalRootKind.localDirectory;
-    final inferred = inferTitlesFromFileName(
-      entry.name,
-      parentFolderName: parentFolder,
-    );
-
-    if (entry.isCloudPlaceholder) {
-      final placeholderKind = isPdf
-          ? (useBridge ? LocalStorageKind.safPdf : LocalStorageKind.extPdf)
-          : (useBridge ? LocalStorageKind.safZip : LocalStorageKind.extZip);
-      final inserted = await _db.insertImportedLocalBook(
-        LocalBookImportDraft(
-          bookId: bookId,
-          seriesIdOverride: existing?.seriesId,
-          seriesTitle: inferred.seriesTitle,
-          bookName: inferred.bookTitle,
-          number: inferred.number,
-          numberSort: inferred.numberSort,
-          storageKind: placeholderKind.wireValue,
-          relativePath: entry.uri,
-          sizeBytes: entry.sizeBytes,
-          pages: const <ArchivePageEntry>[],
-          mountRootId: root.id,
-          sourceRelativePath: entry.relativePath,
-          sourceModifiedMs: entry.lastModifiedMs,
-          isCloudPlaceholder: true,
-        ),
-        generateSeriesId: () => _nextId('s'),
-        nowOverride: nowOverride,
-      );
-      return inserted.seriesId;
-    }
-
-    final reader = await openExternalEntryReaderForScan(
-      bridge: _bridge,
-      pdfBridge: _pdfBridge,
-      root: root,
-      entry: entry,
-    );
-    try {
-      final storageKind = LocalStorageKind.forExternalReader(
-        reader,
-        useBridge: useBridge,
-      ).wireValue;
-      final committed = await commitComicReaderToDatabase(
-        db: _db,
-        storage: _storage,
-        coverEncoder: _coverEncoder,
-        bookId: bookId,
-        safeFolder: safeFolder,
-        storageKind: storageKind,
-        relativePath: entry.uri,
-        sizeBytes: entry.sizeBytes,
-        displayName: entry.name,
-        parentFolderName: parentFolder,
-        reader: reader,
-        generateSeriesId: () => _nextId('s'),
-        seriesIdOverride: existing?.seriesId,
-        mountRootId: root.id,
-        sourceRelativePath: entry.relativePath,
-        sourceModifiedMs: entry.lastModifiedMs,
-        nowOverride: nowOverride,
-      );
-      return committed.seriesId;
-    } finally {
-      await reader.close();
-    }
-  }
-
-  Future<void> _tryDeleteCover(String relPath) async {
-    try {
-      final f = await _storage.resolveFile(relPath);
-      if (await f.exists()) await f.delete();
-    } on FileSystemException {
-      // 忽略缩略图清理失败。
-    }
   }
 }

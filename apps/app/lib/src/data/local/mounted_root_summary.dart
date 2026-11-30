@@ -1,6 +1,6 @@
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// 已挂载外部本地漫画根目录的展示快照（与 Drift `LocalMountedRootsRow` 解耦，供 UI 层消费）。
+/// 已挂载外部漫画根目录的展示快照（与 Drift `LocalMountedRootsRow` 解耦，供 UI 层消费）。
 final class MountedRootSummary {
   const MountedRootSummary({
     required this.id,
@@ -11,6 +11,7 @@ final class MountedRootSummary {
     required this.hasNomedia,
     required this.booksCount,
     required this.createdAt,
+    this.configJson,
   });
 
   final String id;
@@ -21,6 +22,7 @@ final class MountedRootSummary {
   final bool hasNomedia;
   final int booksCount;
   final DateTime createdAt;
+  final String? configJson;
 
   MountedExternalRoot toExternalRoot() => MountedExternalRoot(
     id: id,
@@ -28,5 +30,6 @@ final class MountedRootSummary {
     uriOrBookmark: uriOrBookmark,
     kind: kind,
     hasNomedia: hasNomedia,
+    configJson: configJson,
   );
 }

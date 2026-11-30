@@ -41,7 +41,7 @@ class ProgressDatabase extends _$ProgressDatabase {
   final FutureOr<String> Function()? defaultLegacyScope;
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -90,6 +90,17 @@ class ProgressDatabase extends _$ProgressDatabase {
       }
       if (from < 7) {
         await _backfillEmptyScopesToV7();
+      }
+      if (from < 8) {
+        if (from >= 4) {
+          await m.addColumn(localBooksRows, localBooksRows.sourceEtag);
+        }
+        if (from >= 6) {
+          await m.addColumn(
+            localMountedRootsRows,
+            localMountedRootsRows.configJson,
+          );
+        }
       }
     },
     beforeOpen: (OpeningDetails details) async {

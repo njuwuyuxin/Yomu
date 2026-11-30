@@ -13,6 +13,7 @@ import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/komga_session_provider.dart';
+import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
@@ -215,6 +216,7 @@ final Provider<LocalLibraryRepository> localLibraryRepositoryProvider =
       return LocalLibraryRepository(
         ref.watch(progressDatabaseProvider),
         ref.watch(localComicsStorageProvider),
+        externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
       );
     });
@@ -224,6 +226,7 @@ final Provider<LocalReaderRepository> localReaderRepositoryProvider =
       final repo = LocalReaderRepository(
         ref.watch(progressDatabaseProvider),
         ref.watch(localComicsStorageProvider),
+        externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
       );
       ref.onDispose(repo.dispose);

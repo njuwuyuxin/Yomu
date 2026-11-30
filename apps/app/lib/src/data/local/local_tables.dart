@@ -78,6 +78,9 @@ class LocalBooksRows extends Table {
   /// 源文件最后修改时间戳（毫秒），用于增量扫描跳过未变更文件。
   IntColumn get sourceModifiedMs => integer().nullable()();
 
+  /// 远程协议（如 WebDAV）返回的实体标签，用于精确增量差量判重（ADR 0012）。
+  TextColumn get sourceEtag => text().nullable()();
+
   /// 是否为尚未下载到本地的云盘占位文件（如 iOS iCloud `.icloud` 占位）。
   BoolColumn get isCloudPlaceholder =>
       boolean().withDefault(const Constant(false))();
@@ -180,8 +183,11 @@ class LocalMountedRootsRows extends Table {
   /// Android SAF `content://` 树 URI、iOS Base64 Bookmark 或绝对目录路径。
   TextColumn get uriOrBookmark => text()();
 
-  /// `'androidSaf'` / `'iosBookmark'` / `'localDirectory'`。
+  /// `'androidSaf'` / `'iosBookmark'` / `'localDirectory'` / `'webdav'` / `'smb'`。
   TextColumn get kind => text()();
+
+  /// 可选非敏感连接配置 JSON（主备地址、TOFU 证书指纹、SMB 共享名/端口/域等；绝不含密码）。
+  TextColumn get configJson => text().nullable()();
 
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
 

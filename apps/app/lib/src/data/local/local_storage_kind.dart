@@ -3,9 +3,9 @@ import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// 本地受管沙盒与外部挂载书籍的存储格式枚举（P1-6）。
+/// 本地受管沙盒与外部挂载书籍的存储格式枚举（P1-6 / ADR 0012）。
 ///
-/// 收敛所有散落的 `storageKind == 'pdf' / 'cb7' / 'ext_*'` 字符串分支，
+/// 收敛所有散落的 `storageKind == 'pdf' / 'cb7' / 'ext_*' / 'remote_*'` 字符串分支，
 /// 新增格式时由 `switch (kind)` 编译期保证阅读器与封面提取同步覆盖。
 enum LocalStorageKind {
   zip('zip'),
@@ -25,7 +25,14 @@ enum LocalStorageKind {
   safZip('saf_zip'),
   safEpub('saf_epub'),
   safTar('saf_tar'),
-  safPdf('saf_pdf');
+  safPdf('saf_pdf'),
+  remoteZip('remote_zip'),
+  remoteEpub('remote_epub'),
+  remoteTar('remote_tar'),
+  remoteFolder('remote_folder'),
+  remotePdf('remote_pdf'),
+  remoteCb7('remote_cb7'),
+  remoteCbr('remote_cbr');
 
   const LocalStorageKind(this.wireValue);
 
@@ -56,18 +63,42 @@ enum LocalStorageKind {
   static LocalStorageKind forExternalReader(
     ComicArchiveReader reader, {
     required bool useBridge,
-  }) => switch (reader) {
-    NativePdfComicReader() => useBridge ? safPdf : extPdf,
-    NativeArchiveComicReader(:final format) =>
-      format == NativeArchiveFormat.sevenZip ? extCb7 : extCbr,
-    EpubComicReader() => useBridge ? safEpub : extEpub,
-    TarComicReader() => useBridge ? safTar : extTar,
-    FolderComicReader() => extFolder,
-    _ => useBridge ? safZip : extZip,
-  };
+    bool isRemote = false,
+  }) {
+    if (isRemote) {
+      return switch (reader) {
+        NativePdfComicReader() => remotePdf,
+        NativeArchiveComicReader(:final format) =>
+          format == NativeArchiveFormat.sevenZip ? remoteCb7 : remoteCbr,
+        EpubComicReader() => remoteEpub,
+        TarComicReader() => remoteTar,
+        FolderComicReader() => remoteFolder,
+        _ => remoteZip,
+      };
+    }
+    return switch (reader) {
+      NativePdfComicReader() => useBridge ? safPdf : extPdf,
+      NativeArchiveComicReader(:final format) =>
+        format == NativeArchiveFormat.sevenZip ? extCb7 : extCbr,
+      EpubComicReader() => useBridge ? safEpub : extEpub,
+      TarComicReader() => useBridge ? safTar : extTar,
+      FolderComicReader() => extFolder,
+      _ => useBridge ? safZip : extZip,
+    };
+  }
 
-  bool get isPdf => this == pdf || this == extPdf || this == safPdf;
+  bool get isPdf =>
+      this == pdf || this == extPdf || this == safPdf || this == remotePdf;
 
   bool get isSaf =>
       this == safZip || this == safEpub || this == safTar || this == safPdf;
+
+  bool get isRemote =>
+      this == remoteZip ||
+      this == remoteEpub ||
+      this == remoteTar ||
+      this == remoteFolder ||
+      this == remotePdf ||
+      this == remoteCb7 ||
+      this == remoteCbr;
 }

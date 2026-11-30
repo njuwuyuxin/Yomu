@@ -87,6 +87,7 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
   String? mountRootId,
   String? sourceRelativePath,
   int? sourceModifiedMs,
+  String? sourceEtag,
   DateTime? nowOverride,
 }) async {
   final xmlBytes = reader.comicInfoBytes;
@@ -156,6 +157,7 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
       mountRootId: mountRootId,
       sourceRelativePath: sourceRelativePath,
       sourceModifiedMs: sourceModifiedMs,
+      sourceEtag: sourceEtag,
     ),
     generateSeriesId: generateSeriesId,
     nowOverride: nowOverride,

@@ -260,6 +260,33 @@ void _seedV5(File dbFile) {
   raw.close();
 }
 
+void _seedV7(File dbFile) {
+  _seedV5(dbFile);
+  final raw = sqlite.sqlite3.open(dbFile.path);
+  raw.execute('''
+    ALTER TABLE local_books_rows ADD COLUMN mount_root_id TEXT NULL;
+    ALTER TABLE local_books_rows ADD COLUMN source_relative_path TEXT NULL;
+    ALTER TABLE local_books_rows ADD COLUMN source_modified_ms INTEGER NULL;
+    ALTER TABLE local_books_rows ADD COLUMN is_cloud_placeholder INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE local_mounted_roots_rows (
+      id TEXT NOT NULL PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      uri_or_bookmark TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      has_nomedia INTEGER NOT NULL DEFAULT 0,
+      last_scanned_at INTEGER NULL,
+      books_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    INSERT INTO local_mounted_roots_rows
+      (id, display_name, uri_or_bookmark, kind, created_at)
+    VALUES ('root-v7', 'SD', '/sdcard/comics', 'localDirectory', 1700000700);
+    PRAGMA user_version = 7;
+  ''');
+  raw.close();
+}
+
 void main() {
   group('P2-3 ProgressDatabase 全链路迁移（v1/v2/v3/v4/v5 → v6）与 Schema 快照校验', () {
     late Directory tempDir;
@@ -392,6 +419,25 @@ void main() {
         _inspectSchema(dbFile),
         freshSchema,
         label: 'v5→v6',
+      );
+    });
+
+    test('v7 → v8 升级：保留已有挂载根与本地书并补齐 configJson 与 sourceEtag，表列完全一致', () async {
+      final dbFile = File('${tempDir.path}/v7.sqlite');
+      _seedV7(dbFile);
+
+      final db = ProgressDatabase(NativeDatabase(dbFile));
+      final root = await db.mountedRootById('root-v7');
+      expect(root?.displayName, 'SD');
+      expect(root?.configJson, isNull);
+      final book = await db.localBookRowById('local:b-v4');
+      expect(book?.sourceEtag, isNull);
+      await db.close();
+
+      _assertSchemaMatchesFresh(
+        _inspectSchema(dbFile),
+        freshSchema,
+        label: 'v7→v8',
       );
     });
 
