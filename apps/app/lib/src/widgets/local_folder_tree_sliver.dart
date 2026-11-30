@@ -169,6 +169,8 @@ class _FolderBookTile extends StatelessWidget {
       leading: Icon(
         item.isCloudPlaceholder
             ? Icons.cloud_download_outlined
+            : item.isRemoteMounted
+            ? Icons.cloud_outlined
             : Icons.menu_book_outlined,
       ),
       title: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis),

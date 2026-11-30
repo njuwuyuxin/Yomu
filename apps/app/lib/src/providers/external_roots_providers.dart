@@ -1,8 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
+import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/remote_mount/composite_external_roots_bridge.dart';
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
+import 'package:yomu/src/data/remote_mount/remote_book_offline_saver.dart';
 import 'package:yomu/src/data/remote_mount/smb/smb_mount_bridge.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_mount_bridge.dart';
+import 'package:yomu/src/providers/library_providers.dart';
+import 'package:yomu/src/providers/progress_providers.dart';
+import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 export 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
@@ -43,3 +49,42 @@ final Provider<ExternalRootsBridge> externalRootsBridgeProvider =
         smb: ref.watch(smbMountBridgeProvider),
       ),
     );
+
+/// 将远程挂载书籍流式保存到本机受管沙盒（RM-10）。
+final Provider<RemoteBookOfflineSaver> remoteBookOfflineSaverProvider =
+    Provider<RemoteBookOfflineSaver>(
+      (Ref ref) => RemoteBookOfflineSaver(
+        db: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        bridge: ref.watch(externalRootsBridgeProvider),
+      ),
+    );
+
+/// 供 UI 派发的「将远程挂载书籍保存到本机离线阅读」动作（保存后自动关句柄并刷新本地编目）。
+final Provider<Future<bool> Function(String bookId)>
+saveRemoteBookOfflineActionProvider =
+    Provider<Future<bool> Function(String bookId)>((Ref ref) {
+      return (String bookId) async {
+        final saved = await ref
+            .read(remoteBookOfflineSaverProvider)
+            .saveBookToLocalSandbox(bookId);
+        if (saved) {
+          await ref.read(localReaderRepositoryProvider).closeBookHandle(bookId);
+          invalidateLocalCatalogProviders(ref);
+          ref.invalidate(isRemoteMountedBookProvider(bookId));
+        }
+        return saved;
+      };
+    });
+
+/// 查询某本书当前是否属于 WebDAV / SMB 远程原位挂载书。
+final FutureProvider<bool> Function(String bookId) isRemoteMountedBookProvider =
+    FutureProvider.autoDispose.family<bool, String>((
+      Ref ref,
+      String bookId,
+    ) async {
+      final db = ref.watch(progressDatabaseProvider);
+      final row = await db.localBookRowById(bookId);
+      if (row == null || row.mountRootId == null) return false;
+      return LocalStorageKind.parse(row.storageKind).isRemote;
+    });

@@ -1104,5 +1104,8 @@
   "remoteMountEditTooltip": "Edit connection",
   "localCenterCancelScan": "Cancel",
   "localCenterCancelling": "Cancelling…",
-  "localCenterScanCancelled": "Scan cancelled. Indexed books were kept."
+  "localCenterScanCancelled": "Scan cancelled. Indexed books were kept.",
+  "saveRemoteBookOffline": "Save to device for offline reading",
+  "saveRemoteBookOfflineDone": "Saved to device",
+  "saveRemoteBookOfflineFailed": "Failed to save to device"
 }

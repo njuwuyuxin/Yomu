@@ -57,7 +57,8 @@
 
 ## 容量与淘汰
 
-- **被动浏览图片（页图 + 封面，`pinned = false`）**：总字节预算 256 MB，按 `lastUsedSeq` LRU 淘汰，分批（32 行）删除。
+- **被动浏览图片（页图 + 封面，`pinned = false`）**：总字节预算 256 MB，按 `lastUsedSeq` LRU 淘汰，分批（32 行）删除。WebDAV / SMB 远程挂载书籍阅读期缓存的页图同样归属本分区（`scope = remote_mount:<rootId>`），支持断网回看已读页、设置页一键清空及卸载挂载根时按根清理（ADR 0012）。
+- **远程非 Range 归档暂存区（`RemoteStagingCache`）**：远程挂载的 `PDF / CBR / CB7` 扫描期零下载，首次翻开时按需流式暂存至 `<ApplicationCaches>/remote_staging/`（默认 512 MB LRU 上限），卸载挂载根时同步清理；单册亦可经长按菜单「保存到本机离线阅读」转存至受管沙盒。
 - **已整本下载页图（`pinned = true`）**：由 `KomgaDownloadService` 在下载期间与完成时钉住，**不计入 256 MB 被动预算、永不被 LRU 静默驱逐**；仅在删除该书下载时一并清理（ARC-08）。
 - **JSON（列表/详情/页列表）**：每服务器最多 400 条，按最久未用裁剪；**不参与字节预算**，
   因为它是"书能不能打开"的前提，而体积很小。

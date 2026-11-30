@@ -9,6 +9,7 @@ import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/l10n/failure_text.dart';
 import 'package:yomu/src/providers/book_read_provider.dart';
 import 'package:yomu/src/providers/download_policy_gate.dart';
+import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
@@ -159,6 +160,10 @@ class SeriesBookRow extends ConsumerWidget {
         entitySourceKey: book.sourceKey,
       )),
     );
+    final isRemoteMounted = caps.canMutateCatalog
+        ? await ref.read(isRemoteMountedBookProvider(book.id).future)
+        : false;
+    if (!context.mounted) return;
     unawaited(AppHaptics.light());
     // 用枚举而不是 bool：单本和"之前所有"是两组不同的动作，
     // 以前两组共用一个 true/false，点"之前所有"会被当成"标记这一本"（踩过）。
@@ -200,6 +205,12 @@ class SeriesBookRow extends ConsumerWidget {
           ),
         ],
         if (caps.canMutateCatalog) ...<ContextMenuEntry<BookMenuAction>>[
+          if (isRemoteMounted)
+            ContextMenuEntry(
+              value: BookMenuAction.saveOfflineToDevice,
+              label: l10n.saveRemoteBookOffline,
+              icon: Icons.download_for_offline_outlined,
+            ),
           ContextMenuEntry(
             value: BookMenuAction.moveToSeries,
             label: l10n.moveBookToSeries,
@@ -238,6 +249,21 @@ class SeriesBookRow extends ConsumerWidget {
         await onMarkPrevious?.call(read: true);
       case BookMenuAction.markPreviousUnread:
         await onMarkPrevious?.call(read: false);
+      case BookMenuAction.saveOfflineToDevice:
+        try {
+          final saved = await ref.read(saveRemoteBookOfflineActionProvider)(
+            book.id,
+          );
+          if (saved) {
+            messenger?.showSnackBar(
+              SnackBar(content: Text(l10n.saveRemoteBookOfflineDone)),
+            );
+          }
+        } on Exception {
+          messenger?.showSnackBar(
+            SnackBar(content: Text(l10n.saveRemoteBookOfflineFailed)),
+          );
+        }
       case BookMenuAction.moveToSeries:
         final res = await pickAndMoveLocalBooks(
           context,
@@ -299,6 +325,7 @@ enum BookMenuAction {
   markUnread,
   markPreviousRead,
   markPreviousUnread,
+  saveOfflineToDevice,
   moveToSeries,
   editMetadata,
   splitSeries,

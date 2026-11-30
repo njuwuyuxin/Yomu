@@ -27,8 +27,8 @@
 | **Phase D** | `LMB-14` | `ComicInfo.xml` 页级指令完善（`DoublePage` / `Delete` / `Translator`）+ 手动屏蔽插播广告页 | P2 | S-M | [ ] |
 | **Phase D** | `LMB-15` | 墨水屏每 N 页全刷防残影控制 | P2 | S-M | [ ] |
 | **Phase D** | `LMB-16` | 编辑面板相册选图换封面 + 宽封裁半开关 + SQLite FTS5 大库搜索 + AVIF/HEIC/JXL 嗅探 | P2 | M | [ ] |
-| **Phase D** | `LMB-17` | `WebDAV` 远程目录挂载与 ZIP Range 流式直读（内外网双地址切换） | P2 | L | [ ] |
-| **Phase D** | `LMB-18` | `SMB (v2/v3)` 局域网共享浏览与导入/流式阅读 | P2 | L | [ ] |
+| **Phase D** | `LMB-17` | `WebDAV` 远程目录挂载与 ZIP Range 流式直读（内外网双地址切换） | P2 | L | [x] |
+| **Phase D** | `LMB-18` | `SMB (v2/v3)` 局域网共享浏览与导入/流式阅读 | P2 | L | [x] |
 | **Phase D** | `LMB-19` | 元数据导出写回 `ComicInfo.xml`、备份协议 v2 与 iPadOS 拖拽导入 | P2 | M | [ ] |
 
 ---

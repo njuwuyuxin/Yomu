@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_folder_tree.dart';
+import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -140,6 +141,7 @@ final localFolderTreeProvider = FutureProvider.autoDispose
             folderSegments: segments,
             numberSort: b.numberSort,
             isCloudPlaceholder: b.isCloudPlaceholder,
+            isRemoteMounted: LocalStorageKind.parse(b.storageKind).isRemote,
           ),
         );
       }

@@ -943,5 +943,8 @@
   "remoteMountEditTooltip": "编辑连接配置",
   "localCenterCancelScan": "取消",
   "localCenterCancelling": "正在取消…",
-  "localCenterScanCancelled": "扫描已取消，已扫描的书籍已保留。"
+  "localCenterScanCancelled": "扫描已取消，已扫描的书籍已保留。",
+  "saveRemoteBookOffline": "保存到本机离线阅读",
+  "saveRemoteBookOfflineDone": "已保存到本机",
+  "saveRemoteBookOfflineFailed": "保存到本机失败"
 }

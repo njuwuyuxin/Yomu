@@ -1,7 +1,7 @@
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
-/// 文件夹树视图中的单册漫画节点项（LMB-10）。
+/// 文件夹树视图中的单册漫画节点项（LMB-10 / RM-10）。
 final class LocalFolderBookItem {
   const LocalFolderBookItem({
     required this.book,
@@ -9,6 +9,7 @@ final class LocalFolderBookItem {
     required this.folderSegments,
     this.numberSort = 0,
     this.isCloudPlaceholder = false,
+    this.isRemoteMounted = false,
   });
 
   final Book book;
@@ -18,6 +19,9 @@ final class LocalFolderBookItem {
   final List<String> folderSegments;
   final double numberSort;
   final bool isCloudPlaceholder;
+
+  /// 是否来自 WebDAV / SMB 远程挂载目录（展示低调云端图标）。
+  final bool isRemoteMounted;
 }
 
 /// 不可变文件夹树节点（任意层级，天然排序，含递归册数统计）。
