@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/cache/drift_http_cache.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
+import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -48,6 +49,13 @@ final Provider<DriftHttpCache> httpCacheProvider = Provider<DriftHttpCache>((
   ref.onDispose(cache.dispose);
   return cache;
 });
+
+/// 远程挂载书籍页图可再生磁盘缓存（复用 `komga_cache.sqlite` 的 256 MB LRU 预算与清理入口）。
+final Provider<RemotePageDiskCache> remotePageDiskCacheProvider =
+    Provider<RemotePageDiskCache>(
+      (Ref ref) =>
+          DriftRemotePageDiskCache(ref.watch(httpCacheDatabaseProvider)),
+    );
 
 /// 缓存占用（设置页，ARC-10 监听 Drift 表更新流自动刷新）。
 final cacheUsageProvider = FutureProvider<CacheUsage>((Ref ref) {

@@ -11,12 +11,14 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/reader_repository.dart';
+import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 /// 本机漫画阅读器仓库：复用已打开的归档文件句柄与 64 页内存 [ByteLruCache]，单页随机提取。
+/// 对网盘挂载书籍额外叠加可再生磁盘页缓存 [RemotePageDiskCache]。
 final class LocalReaderRepository implements ReaderRepository {
   static const int defaultPageCacheCapacity = 64;
   static const int _maxOpenArchives = 4;
@@ -29,7 +31,9 @@ final class LocalReaderRepository implements ReaderRepository {
     NativePdfBridge? pdfBridge,
     NativeArchiveBridge? archiveBridge,
     ArchivePasswordStore? passwordStore,
+    RemotePageDiskCache? remotePageCache,
   }) : _pages = ByteLruCache(capacity: pageCacheCapacity),
+       _remotePageCache = remotePageCache,
        _readerFactory = ComicReaderFactory(
          db: _db,
          storage: storage,
@@ -41,6 +45,7 @@ final class LocalReaderRepository implements ReaderRepository {
 
   final ProgressDatabase _db;
   final ComicReaderFactory _readerFactory;
+  final RemotePageDiskCache? _remotePageCache;
   final ByteLruCache _pages;
   final Map<String, Future<Uint8List>> _inFlight =
       <String, Future<Uint8List>>{};
@@ -103,6 +108,8 @@ final class LocalReaderRepository implements ReaderRepository {
       return reader.pages.map((e) => e.toPageInfo()).toList(growable: false);
     } on ArchiveException catch (e) {
       throw shelfFailureFromArchive(e);
+    } on ExternalRootException catch (e) {
+      throw _shelfFailureFromExternalRoot(e);
     }
   }
 
@@ -163,15 +170,39 @@ final class LocalReaderRepository implements ReaderRepository {
     try {
       final bookRow = await _db.localBookRowById(bookId);
       if (bookRow == null) throw const NotFoundFailure();
+      final kind = LocalStorageKind.parse(bookRow.storageKind);
+      final rootId = bookRow.mountRootId;
+      final diskCache = _remotePageCache;
+      if (kind.isRemote && rootId != null && diskCache != null) {
+        final diskHit = await diskCache.read(rootId, bookId, page);
+        if (diskHit != null && diskHit.isNotEmpty) {
+          _pages.put(key, diskHit);
+          return diskHit;
+        }
+      }
       final reader = await _acquireReader(bookId, bookRow);
       final bytes = await reader.readPage(page);
       _pages.put(key, bytes);
+      if (kind.isRemote && rootId != null && diskCache != null) {
+        unawaited(
+          diskCache.write(rootId, bookId, page, bytes).catchError((
+            Object error,
+          ) {
+            debugPrint(
+              'LocalReaderRepository: disk cache write($bookId#$page) failed: $error',
+            );
+          }),
+        );
+      }
       return bytes;
     } on ShelfFailure {
       rethrow;
     } on ArchiveException catch (e) {
       _openReaders.remove(bookId)?.ignore();
       throw shelfFailureFromArchive(e);
+    } on ExternalRootException catch (e) {
+      _openReaders.remove(bookId)?.ignore();
+      throw _shelfFailureFromExternalRoot(e);
     } finally {
       _inFlight.remove(key)?.ignore();
     }
@@ -226,3 +257,15 @@ final class LocalReaderRepository implements ReaderRepository {
     return _readerFactory.open(row, entries: entries);
   }
 }
+
+ShelfFailure _shelfFailureFromExternalRoot(ExternalRootException e) =>
+    switch (e.kind) {
+      ExternalRootErrorKind.authFailed => const AuthFailure(),
+      ExternalRootErrorKind.certificateUntrusted => const CertificateFailure(),
+      ExternalRootErrorKind.notFound => const NotFoundFailure(),
+      ExternalRootErrorKind.networkUnreachable ||
+      ExternalRootErrorKind.cancelled => const NetworkFailure(),
+      ExternalRootErrorKind.permissionRevoked ||
+      ExternalRootErrorKind.unsupported ||
+      ExternalRootErrorKind.ioError => UnexpectedFailure(e.message),
+    };

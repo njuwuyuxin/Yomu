@@ -228,6 +228,7 @@ final Provider<LocalReaderRepository> localReaderRepositoryProvider =
         ref.watch(localComicsStorageProvider),
         externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
+        remotePageCache: ref.watch(remotePageDiskCacheProvider),
       );
       ref.onDispose(repo.dispose);
       return repo;

@@ -11,6 +11,7 @@ import 'package:yomu/src/data/remote_mount/composite_external_roots_bridge.dart'
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_mount_bridge.dart';
+import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
@@ -325,6 +326,9 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       }
     }
     await ref.read(mountCredentialStoreProvider).delete(summary.id);
+    if (root.kind.isRemote) {
+      await ref.read(remotePageDiskCacheProvider).clearRoot(summary.id);
+    }
     await ref.read(externalRootsBridgeProvider).releasePermission(root);
     _refreshShelf();
   }
