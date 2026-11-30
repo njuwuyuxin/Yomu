@@ -208,6 +208,7 @@ class _CollectionsTabState extends ConsumerState<CollectionsTab> {
   Future<void> _pickSort(BuildContext context, AppLocalizations l10n) async {
     final picked = await showModalBottomSheet<CollectionSort>(
       context: context,
+      useRootNavigator: true,
       builder: (BuildContext context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -269,6 +270,7 @@ Future<String?> _promptManageAction(
   AppLocalizations l10n,
 ) => showModalBottomSheet<String>(
   context: context,
+  useRootNavigator: true,
   builder: (BuildContext context) => SafeArea(
     child: Column(
       mainAxisSize: MainAxisSize.min,

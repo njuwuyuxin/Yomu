@@ -22,6 +22,7 @@ Future<bool> showReadListPickerSheet(
   final resolvedSource = sourceKey ?? ScopedSourceScope.readOf(context);
   final changed = await showModalBottomSheet<bool>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,

@@ -13,7 +13,10 @@ Future<bool> showEditLocalSeriesSheet(
 ) async {
   final saved = await showModalBottomSheet<bool>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
     builder: (BuildContext context) => _EditSeriesSheet(series: series),
   );
   return saved ?? false;
@@ -197,74 +200,79 @@ class _EditSeriesSheetState extends ConsumerState<_EditSeriesSheet> {
       ReadingDirection.vertical,
     ];
 
-    return Padding(
-      key: const Key('edit-local-series-sheet'),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        bottomInset + AppSpacing.lg,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text(
-              l10n.editMetadata,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              key: const Key('edit-series-title-field'),
-              controller: _title,
-              decoration: InputDecoration(labelText: l10n.editSeriesTitleLabel),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              key: const Key('edit-series-authors-field'),
-              controller: _authors,
-              decoration: InputDecoration(labelText: l10n.editAuthorsLabel),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              key: const Key('edit-series-tags-field'),
-              controller: _tags,
-              decoration: InputDecoration(labelText: l10n.editTagsLabel),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              key: const Key('edit-series-summary-field'),
-              controller: _summary,
-              maxLines: 3,
-              decoration: InputDecoration(labelText: l10n.editSummaryLabel),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: <Widget>[
-                for (final dir in directions)
-                  ChoiceChip(
-                    key: Key('edit-series-dir-${dir.name}'),
-                    label: Text(_dirLabel(l10n, dir)),
-                    selected: _direction == dir,
-                    onSelected: (bool ok) {
-                      if (ok) setState(() => _direction = dir);
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            GlassPillButton(
-              key: const Key('edit-series-save'),
-              expanded: true,
-              busy: _saving,
-              icon: Icons.check,
-              label: MaterialLocalizations.of(context).okButtonLabel,
-              onPressed: _saving ? null : _save,
-            ),
-          ],
+    return SafeArea(
+      top: false,
+      child: Padding(
+        key: const Key('edit-local-series-sheet'),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          AppSpacing.md,
+          bottomInset + AppSpacing.lg,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                l10n.editMetadata,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                key: const Key('edit-series-title-field'),
+                controller: _title,
+                decoration: InputDecoration(
+                  labelText: l10n.editSeriesTitleLabel,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('edit-series-authors-field'),
+                controller: _authors,
+                decoration: InputDecoration(labelText: l10n.editAuthorsLabel),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('edit-series-tags-field'),
+                controller: _tags,
+                decoration: InputDecoration(labelText: l10n.editTagsLabel),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('edit-series-summary-field'),
+                controller: _summary,
+                maxLines: 3,
+                decoration: InputDecoration(labelText: l10n.editSummaryLabel),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: <Widget>[
+                  for (final dir in directions)
+                    ChoiceChip(
+                      key: Key('edit-series-dir-${dir.name}'),
+                      label: Text(_dirLabel(l10n, dir)),
+                      selected: _direction == dir,
+                      onSelected: (bool ok) {
+                        if (ok) setState(() => _direction = dir);
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              GlassPillButton(
+                key: const Key('edit-series-save'),
+                expanded: true,
+                busy: _saving,
+                icon: Icons.check,
+                label: MaterialLocalizations.of(context).okButtonLabel,
+                onPressed: _saving ? null : _save,
+              ),
+            ],
+          ),
         ),
       ),
     );

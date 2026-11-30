@@ -12,7 +12,9 @@ Future<void> showWifiTransferSheet(BuildContext context) async {
   final container = ProviderScope.containerOf(context);
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
     builder: (BuildContext context) {

@@ -29,7 +29,10 @@ Future<T?> showContextMenu<T>({
   required List<ContextMenuEntry<T>> entries,
 }) {
   final box = anchor.findRenderObject();
-  final overlay = Overlay.of(context).context.findRenderObject();
+  final overlay = Overlay.of(
+    context,
+    rootOverlay: true,
+  ).context.findRenderObject();
   Offset position = Offset.zero;
   Size overlaySize = MediaQuery.sizeOf(context);
   if (box is RenderBox && overlay is RenderBox) {
@@ -39,6 +42,7 @@ Future<T?> showContextMenu<T>({
   }
   return showMenu<T>(
     context: context,
+    useRootNavigator: true,
     // 右侧/下侧的"剩余空间"必须按屏幕算，不能写成 dx/dy 本身：
     // 那样等于告诉 showMenu "可用高度 = 0"，菜单会被裁到只剩前两项（踩过）。
     position: RelativeRect.fromLTRB(
