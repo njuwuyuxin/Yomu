@@ -606,7 +606,7 @@ void main() {
         expect(progress.last.total, expectedAdded + expectedFailed);
 
         // 验证 20 页 Deflate CBZ 未被逐页嗅探（每本 CBZ 平均 readRangeCalls < 12）
-        final cbzUri = 'content://tree/sd/document/book_2';
+        const cbzUri = 'content://tree/sd/document/book_2';
         expect(safBridge.callsPerUri[cbzUri], isNotNull);
         expect(safBridge.callsPerUri[cbzUri]!, lessThan(12));
 
