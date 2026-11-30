@@ -7,15 +7,60 @@ import 'package:yomu/src/data/update/app_update_failure.dart';
 import 'package:yomu/src/providers/app_update_provider.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
+enum _AppUpdateDialogResult { snoozed }
+
 /// 展示新版更新日志、下载进度、SHA-256 校验与安装引导的弹窗。
-Future<void> showAppUpdateDialog(BuildContext context) => showDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  builder: (BuildContext context) => const AppUpdateDialog(),
-);
+///
+/// [showSnoozeOption] 为 `true`（每日冷启动自动检查）时提供「七天内不提示新版本」选项，
+/// 点击后写入 7 天静默期并弹出说明小窗提示用户仍可在设置页手动检查更新。
+Future<void> showAppUpdateDialog(
+  BuildContext context, {
+  bool showSnoozeOption = true,
+}) async {
+  final result = await showDialog<_AppUpdateDialogResult>(
+    context: context,
+    barrierDismissible: true,
+    builder: (BuildContext context) =>
+        AppUpdateDialog(showSnoozeOption: showSnoozeOption),
+  );
+  if (result == _AppUpdateDialogResult.snoozed && context.mounted) {
+    await showUpdateSnoozedNoticeDialog(context);
+  }
+}
+
+/// 点击「七天内不提示新版本」后弹出的轻量说明小窗。
+Future<void> showUpdateSnoozedNoticeDialog(BuildContext context) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (BuildContext context) => const UpdateSnoozedNoticeDialog(),
+    );
+
+class UpdateSnoozedNoticeDialog extends StatelessWidget {
+  const UpdateSnoozedNoticeDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      key: const Key('update-snoozed-notice-dialog'),
+      title: Text(l10n.updateSnoozedNoticeTitle),
+      content: Text(l10n.updateSnoozedNoticeBody),
+      actions: <Widget>[
+        FilledButton(
+          key: const Key('update-snoozed-notice-confirm'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.updateSnoozedNoticeConfirm),
+        ),
+      ],
+    );
+  }
+}
 
 class AppUpdateDialog extends ConsumerWidget {
-  const AppUpdateDialog({super.key});
+  const AppUpdateDialog({this.showSnoozeOption = true, super.key});
+
+  final bool showSnoozeOption;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -169,6 +214,15 @@ class AppUpdateDialog extends ConsumerWidget {
             child: Text(l10n.cancel),
           )
         else ...<Widget>[
+          if (showSnoozeOption)
+            TextButton(
+              key: const Key('update-snooze-7d'),
+              onPressed: () {
+                unawaited(controller.snoozeAutoCheckPrompt());
+                Navigator.of(context).pop(_AppUpdateDialogResult.snoozed);
+              },
+              child: Text(l10n.updateSnoozeSevenDays),
+            ),
           TextButton(
             key: const Key('update-skip-version'),
             onPressed: () {

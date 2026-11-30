@@ -951,6 +951,10 @@
   "updateContinueInstall": "Continue install",
   "updateOpenInBrowser": "Open on GitHub",
   "updateSkipVersion": "Skip this version",
+  "updateSnoozeSevenDays": "Don't prompt for 7 days",
+  "updateSnoozedNoticeTitle": "Update prompts paused",
+  "updateSnoozedNoticeBody": "You can still manually check for updates in Settings.",
+  "updateSnoozedNoticeConfirm": "Got it",
   "updateLater": "Later",
   "updateDownloading": "Downloading update… {progress}",
   "@updateDownloading": {

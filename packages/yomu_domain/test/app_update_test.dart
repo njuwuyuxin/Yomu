@@ -208,6 +208,77 @@ badline
       );
     });
 
+    test('enforces 7-day snooze window and handles expiry / clock rollback', () {
+      final snoozedAt = DateTime.utc(2026, 12, 1, 12);
+      final snoozedUntil = snoozedAt.add(
+        UpdateCheckPolicy.defaultSnoozeDuration,
+      );
+
+      // Immediately after snoozing -> suppressed even when never checked before.
+      expect(
+        UpdateCheckPolicy.isSnoozed(now: snoozedAt, snoozedUntil: snoozedUntil),
+        isTrue,
+      );
+      expect(
+        UpdateCheckPolicy.shouldAutoCheck(
+          now: snoozedAt,
+          lastCheckedAt: null,
+          snoozedUntil: snoozedUntil,
+        ),
+        isFalse,
+      );
+
+      // 6 days 23 hours 59 minutes later -> still suppressed even past 24h cooldown.
+      final justBeforeExpiry = snoozedUntil.subtract(
+        const Duration(minutes: 1),
+      );
+      expect(
+        UpdateCheckPolicy.isSnoozed(
+          now: justBeforeExpiry,
+          snoozedUntil: snoozedUntil,
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateCheckPolicy.shouldAutoCheck(
+          now: justBeforeExpiry,
+          lastCheckedAt: snoozedAt,
+          snoozedUntil: snoozedUntil,
+        ),
+        isFalse,
+      );
+
+      // Exactly 7 days later -> expired, auto check allowed.
+      expect(
+        UpdateCheckPolicy.isSnoozed(
+          now: snoozedUntil,
+          snoozedUntil: snoozedUntil,
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckPolicy.shouldAutoCheck(
+          now: snoozedUntil,
+          lastCheckedAt: snoozedAt,
+          snoozedUntil: snoozedUntil,
+        ),
+        isTrue,
+      );
+
+      // Clock rollback beyond max snooze duration defensively allows checking.
+      expect(
+        UpdateCheckPolicy.isSnoozed(
+          now: snoozedAt.subtract(const Duration(minutes: 1)),
+          snoozedUntil: snoozedUntil,
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckPolicy.isSnoozed(now: snoozedAt, snoozedUntil: null),
+        isFalse,
+      );
+    });
+
     test(
       'filters prereleases on stable channel and respects skipped version',
       () {

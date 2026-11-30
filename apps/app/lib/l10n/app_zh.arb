@@ -790,6 +790,10 @@
   "updateContinueInstall": "继续安装",
   "updateOpenInBrowser": "前往 GitHub 下载",
   "updateSkipVersion": "忽略此版本",
+  "updateSnoozeSevenDays": "七天内不提示新版本",
+  "updateSnoozedNoticeTitle": "已暂停更新提示",
+  "updateSnoozedNoticeBody": "仍可在设置页面手动检查更新。",
+  "updateSnoozedNoticeConfirm": "知道了",
   "updateLater": "稍后",
   "updateDownloading": "正在下载安装包… {progress}",
   "@updateDownloading": {

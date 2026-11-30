@@ -57,7 +57,7 @@ class _AppUpdateScopeState extends ConsumerState<AppUpdateScope> {
     _dialogOpen = true;
     ref.read(appUpdateProvider.notifier).consumeDialogPrompt();
     try {
-      await showAppUpdateDialog(navContext);
+      await showAppUpdateDialog(navContext, showSnoozeOption: true);
     } finally {
       _dialogOpen = false;
     }

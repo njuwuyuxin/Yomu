@@ -185,7 +185,7 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
     final current = ref.read(appUpdateProvider);
     if (current.availableRelease != null) {
       ref.read(appUpdateProvider.notifier).consumeDialogPrompt();
-      await showAppUpdateDialog(context);
+      await showAppUpdateDialog(context, showSnoozeOption: false);
       return;
     }
 
@@ -194,7 +194,7 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
     final next = ref.read(appUpdateProvider);
     if (next.availableRelease != null) {
       ref.read(appUpdateProvider.notifier).consumeDialogPrompt();
-      await showAppUpdateDialog(context);
+      await showAppUpdateDialog(context, showSnoozeOption: false);
       return;
     }
     if (next.phase == AppUpdatePhase.upToDate) {

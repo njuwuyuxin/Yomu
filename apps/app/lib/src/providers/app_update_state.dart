@@ -1,5 +1,6 @@
 import 'package:yomu/src/data/update/app_update_failure.dart';
 import 'package:yomu_domain/yomu_domain.dart';
+import 'package:yomu_platform/yomu_platform.dart';
 
 enum AppUpdatePhase {
   idle,
@@ -95,3 +96,27 @@ class AppUpdateState {
 
   static const Object _unset = Object();
 }
+
+/// 将平台层 APK 安装结果映射为新的自更新状态。
+AppUpdateState applyApkInstallResult(
+  AppUpdateState current,
+  ApkInstallResult installResult,
+) => switch (installResult) {
+  ApkInstallLaunched() => current.copyWith(
+    phase: AppUpdatePhase.readyToInstall,
+    failure: null,
+  ),
+  ApkInstallPermissionRequired() => current.copyWith(
+    phase: AppUpdatePhase.permissionRequired,
+    failure: const AppUpdateFailure(AppUpdateFailureKind.permissionRequired),
+  ),
+  ApkInstallFailure(:final kind, :final message) => current.copyWith(
+    phase: AppUpdatePhase.error,
+    failure: AppUpdateFailure(
+      kind == ApkInstallFailureKind.unsupported
+          ? AppUpdateFailureKind.unsupported
+          : AppUpdateFailureKind.installFailed,
+      detail: message,
+    ),
+  ),
+};

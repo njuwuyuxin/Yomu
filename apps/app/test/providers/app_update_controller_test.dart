@@ -280,13 +280,82 @@ void main() {
     expect(explicitLocked.channelSelectorUnlocked, isFalse);
 
     final roundTrip = UpdatePrefs.fromJson(
-      const UpdatePrefs(
+      UpdatePrefs(
         channel: UpdateChannel.stable,
         channelSelectorUnlocked: true,
+        snoozedUntilMs: DateTime.utc(2026, 12, 8, 12).millisecondsSinceEpoch,
       ).toJson(),
     );
     expect(roundTrip.channel, UpdateChannel.stable);
     expect(roundTrip.channelSelectorUnlocked, isTrue);
+    expect(roundTrip.snoozedUntil, DateTime.utc(2026, 12, 8, 12));
+  });
+
+  test('snoozeAutoCheckPrompt suppresses cold-start checks for 7 days while manual check still works', () async {
+    final store = InMemoryUpdatePrefsStore();
+    final repo = _StubUpdateRepository(
+      result: const FetchReleaseResult(release: releaseV030),
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[
+        selfUpdateEnabledProvider.overrideWithValue(true),
+        updatePrefsStoreProvider.overrideWithValue(store),
+        appUpdateRepositoryProvider.overrideWithValue(repo),
+        appUpdaterPlatformProvider.overrideWithValue(_StubUpdaterPlatform()),
+        appInfoProvider.overrideWith(
+          (Ref ref) async => const AppInfo(version: '0.2.1', buildNumber: '3'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final notifier = container.read(appUpdateProvider.notifier);
+    final t0 = DateTime.utc(2026, 12, 1, 9);
+
+    // Day 0 cold start finds an update and wants to present the dialog.
+    await notifier.checkForUpdates(manual: false, now: t0);
+    expect(repo.fetchCount, 1);
+    expect(container.read(appUpdateProvider).shouldPresentDialog, isTrue);
+
+    // User chooses "Don't prompt for 7 days".
+    await notifier.snoozeAutoCheckPrompt(now: t0);
+    expect(container.read(appUpdateProvider).shouldPresentDialog, isFalse);
+    expect(store.prefs.snoozedUntil, t0.add(const Duration(days: 7)));
+
+    // Day 2 & Day 6 cold starts are suppressed without hitting GitHub API.
+    await notifier.checkForUpdates(
+      manual: false,
+      now: t0.add(const Duration(days: 2)),
+    );
+    await notifier.checkForUpdates(
+      manual: false,
+      now: t0.add(const Duration(days: 6, hours: 23)),
+    );
+    expect(repo.fetchCount, 1);
+
+    // Manual check in Settings during the 7-day window still works and preserves snooze.
+    await notifier.checkForUpdates(
+      manual: true,
+      now: t0.add(const Duration(days: 3)),
+    );
+    expect(repo.fetchCount, 2);
+    expect(container.read(appUpdateProvider).phase, AppUpdatePhase.available);
+    expect(store.prefs.snoozedUntil, t0.add(const Duration(days: 7)));
+
+    // Still snoozed on Day 5 even though >24h passed since Day 3 manual check.
+    await notifier.checkForUpdates(
+      manual: false,
+      now: t0.add(const Duration(days: 5)),
+    );
+    expect(repo.fetchCount, 2);
+
+    // Day 7 exact expiry resumes automatic cold-start checks.
+    await notifier.checkForUpdates(
+      manual: false,
+      now: t0.add(const Duration(days: 7)),
+    );
+    expect(repo.fetchCount, 3);
+    expect(container.read(appUpdateProvider).shouldPresentDialog, isTrue);
   });
 }
 

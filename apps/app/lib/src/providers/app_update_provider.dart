@@ -88,7 +88,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     state = state.copyWith(autoCheckEnabled: enabled);
     unawaited(
       _prefsStore.update(
-        (UpdatePrefs p) => p.copyWith(autoCheckEnabled: enabled),
+        (UpdatePrefs p) => p.copyWith(
+          autoCheckEnabled: enabled,
+          snoozedUntilMs: enabled ? null : p.snoozedUntilMs,
+        ),
       ),
     );
   }
@@ -126,6 +129,19 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     state = state.copyWith(shouldPresentDialog: false);
   }
 
+  /// 暂停冷启动自动检查更新弹窗 7 天；手动在设置页检查更新不受影响。
+  Future<void> snoozeAutoCheckPrompt({DateTime? now}) async {
+    if (!ref.read(selfUpdateEnabledProvider)) return;
+    final snoozeUntil = (now ?? DateTime.now()).toUtc().add(
+      UpdateCheckPolicy.defaultSnoozeDuration,
+    );
+    state = state.copyWith(shouldPresentDialog: false);
+    await _prefsStore.update(
+      (UpdatePrefs p) =>
+          p.copyWith(snoozedUntilMs: snoozeUntil.millisecondsSinceEpoch),
+    );
+  }
+
   void cancelDownload() {
     if (state.phase != AppUpdatePhase.downloading &&
         state.phase != AppUpdatePhase.verifying) {
@@ -152,6 +168,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       if (!UpdateCheckPolicy.shouldAutoCheck(
         now: checkTime,
         lastCheckedAt: prefs.lastCheckedAt,
+        snoozedUntil: prefs.snoozedUntil,
       )) {
         return;
       }
@@ -292,30 +309,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   Future<void> _launchInstaller(String filePath) async {
     final installResult = await _platform.installApk(filePath);
     if (!ref.mounted) return;
-    switch (installResult) {
-      case ApkInstallLaunched():
-        state = state.copyWith(
-          phase: AppUpdatePhase.readyToInstall,
-          failure: null,
-        );
-      case ApkInstallPermissionRequired():
-        state = state.copyWith(
-          phase: AppUpdatePhase.permissionRequired,
-          failure: const AppUpdateFailure(
-            AppUpdateFailureKind.permissionRequired,
-          ),
-        );
-      case ApkInstallFailure(:final kind, :final message):
-        state = state.copyWith(
-          phase: AppUpdatePhase.error,
-          failure: AppUpdateFailure(
-            kind == ApkInstallFailureKind.unsupported
-                ? AppUpdateFailureKind.unsupported
-                : AppUpdateFailureKind.installFailed,
-            detail: message,
-          ),
-        );
-    }
+    state = applyApkInstallResult(state, installResult);
   }
 
   Future<bool> openReleasePage() async {

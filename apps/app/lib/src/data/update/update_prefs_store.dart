@@ -13,6 +13,7 @@ class UpdatePrefs {
     this.channelSelectorUnlocked = false,
     this.skippedVersion,
     this.lastCheckedAtMs,
+    this.snoozedUntilMs,
     this.releasesApiEtag,
   });
 
@@ -24,6 +25,9 @@ class UpdatePrefs {
   final String? skippedVersion;
   final int? lastCheckedAtMs;
 
+  /// 用户点击「七天内不提示新版本」后记录的静默截止时间（UTC 毫秒时间戳）。
+  final int? snoozedUntilMs;
+
   /// Pre-release 通道查询 GitHub Releases API 时的 `ETag`，用于命中 304 节省配额。
   final String? releasesApiEtag;
 
@@ -31,12 +35,17 @@ class UpdatePrefs {
       ? null
       : DateTime.fromMillisecondsSinceEpoch(lastCheckedAtMs!, isUtc: true);
 
+  DateTime? get snoozedUntil => snoozedUntilMs == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(snoozedUntilMs!, isUtc: true);
+
   UpdatePrefs copyWith({
     bool? autoCheckEnabled,
     UpdateChannel? channel,
     bool? channelSelectorUnlocked,
     Object? skippedVersion = _unset,
     Object? lastCheckedAtMs = _unset,
+    Object? snoozedUntilMs = _unset,
     Object? releasesApiEtag = _unset,
   }) => UpdatePrefs(
     autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
@@ -49,6 +58,9 @@ class UpdatePrefs {
     lastCheckedAtMs: identical(lastCheckedAtMs, _unset)
         ? this.lastCheckedAtMs
         : lastCheckedAtMs as int?,
+    snoozedUntilMs: identical(snoozedUntilMs, _unset)
+        ? this.snoozedUntilMs
+        : snoozedUntilMs as int?,
     releasesApiEtag: identical(releasesApiEtag, _unset)
         ? this.releasesApiEtag
         : releasesApiEtag as String?,
@@ -61,6 +73,7 @@ class UpdatePrefs {
     if (skippedVersion != null && skippedVersion!.isNotEmpty)
       'skippedVersion': skippedVersion,
     if (lastCheckedAtMs != null) 'lastCheckedAtMs': lastCheckedAtMs,
+    if (snoozedUntilMs != null) 'snoozedUntilMs': snoozedUntilMs,
     if (releasesApiEtag != null && releasesApiEtag!.isNotEmpty)
       'releasesApiEtag': releasesApiEtag,
   };
@@ -80,6 +93,9 @@ class UpdatePrefs {
       skippedVersion: _nonEmptyString(json['skippedVersion']),
       lastCheckedAtMs: json['lastCheckedAtMs'] is int
           ? json['lastCheckedAtMs']! as int
+          : null,
+      snoozedUntilMs: json['snoozedUntilMs'] is int
+          ? json['snoozedUntilMs']! as int
           : null,
       releasesApiEtag: _nonEmptyString(json['releasesApiEtag']),
     );

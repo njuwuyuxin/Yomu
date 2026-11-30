@@ -179,16 +179,32 @@ class AppReleaseInfo {
   }
 }
 
-/// 更新检查的纯策略判定（冷却时间、版本比较与跳过版本）。
+/// 更新检查的纯策略判定（冷却时间、静默期、版本比较与跳过版本）。
 abstract final class UpdateCheckPolicy {
   static const Duration defaultAutoCheckCooldown = Duration(hours: 24);
+  static const Duration defaultSnoozeDuration = Duration(days: 7);
 
-  /// 自动检查是否到达冷却阈值；系统时钟回拨时保守放行。
+  /// 是否处于用户主动设置的静默期内；系统时钟大幅回拨超过静默上限时保守放行。
+  static bool isSnoozed({
+    required DateTime now,
+    required DateTime? snoozedUntil,
+    Duration maxDuration = defaultSnoozeDuration,
+  }) {
+    if (snoozedUntil == null) return false;
+    final remaining = snoozedUntil.difference(now);
+    if (remaining <= Duration.zero) return false;
+    if (remaining > maxDuration) return false;
+    return true;
+  }
+
+  /// 自动检查是否到达冷却阈值且未处于静默期；系统时钟回拨时保守放行。
   static bool shouldAutoCheck({
     required DateTime now,
     required DateTime? lastCheckedAt,
+    DateTime? snoozedUntil,
     Duration cooldown = defaultAutoCheckCooldown,
   }) {
+    if (isSnoozed(now: now, snoozedUntil: snoozedUntil)) return false;
     if (lastCheckedAt == null) return true;
     final elapsed = now.difference(lastCheckedAt);
     if (elapsed.isNegative) return true;
