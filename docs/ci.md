@@ -67,7 +67,7 @@
 | `ci.yml` | push to main、PR（忽略 `docs/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 分析 + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart` |
 | `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
-| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 生成 `SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
+| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
 
 **为什么黄金图单独留在 Windows、其余门禁放到 Ubuntu**：黄金图基线以 Windows 为唯一平台（`AGENTS.md` 的约定），在 Linux/macOS 上跑会因字体光栅化差异失配；但 Windows runner 的 Flutter 环境恢复与全量单测显著慢于 Ubuntu，因此把非黄金门禁与全量测试拆到 `ubuntu-latest` 与 `windows-latest` 并行执行，大幅缩短单次 CI 墙钟时间。两端都走同一个 `tool/ci.dart`（`check --no-goldens` 与 `check-golden`），本地仍只需跑 `dart run tool/ci.dart check`。
 
@@ -205,7 +205,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
 
 ### 6.2 发布步骤
 
-1. 更新 `apps/app/pubspec.yaml` 的 `version: <semver>+<build>`（`semver` 须与 tag 去掉 `v` 后一致，`build` 须严格递增）。
+1. 更新 `apps/app/pubspec.yaml` 的 `version: <semver>+<build>`（`semver` 须与 tag 去掉 `v` 后一致，`build` 须严格递增），并在 `CHANGELOG.md` 顶部补充对应版本段落（`## <semver> (YYYY-MM-DD)`）；`release.yml` 会自动提取该段落写入 GitHub Release 说明与应用内更新弹窗 `update-manifest.json`。
 2. 本地跑完门禁与模拟器验证后提交推送到 `main`：
    ```bash
    dart run tool/ci.dart check

@@ -262,25 +262,66 @@ jobs:
           )
 
           # 生成静态 update-manifest.json（方案 B：供 App 零限流检查更新与 SHA-256 校验）
+          # 优先提取 CHANGELOG.md 中对应版本号的中文更新日志；若缺失则回退到 git log
           PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
           if [ -n "${PREV_TAG}" ]; then
             RAW_NOTES="$(git log "${PREV_TAG}..${TAG}" --no-merges --pretty=format:'- %s' -n 30)"
           else
             RAW_NOTES="$(git log "${TAG}" --no-merges --pretty=format:'- %s' -n 20)"
           fi
-          RELEASE_NOTES="${RAW_NOTES}" python3 - <<'PY'
+          FALLBACK_NOTES="${RAW_NOTES}" python3 - <<'PY'
           import datetime
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           tag = os.environ["GITHUB_REF_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
           version = tag[1:] if tag.startswith(("v", "V")) else tag
           prerelease = "-" in version
-          notes = os.environ.get("RELEASE_NOTES", "").strip()
+          fallback_notes = os.environ.get("FALLBACK_NOTES", "").strip()
           out_dir = Path("release-assets")
+
+          def extract_changelog_section(changelog_path: Path, target_version: str) -> str:
+              if not changelog_path.is_file():
+                  return ""
+              lines = changelog_path.read_text(encoding="utf-8").splitlines()
+              header_re = re.compile(
+                  r"^##\s+v?" + re.escape(target_version) + r"(?:\s|\(|$)"
+              )
+              collecting = False
+              section: list[str] = []
+              for line in lines:
+                  if collecting:
+                      if line.startswith("## "):
+                          break
+                      section.append(line)
+                  elif header_re.match(line):
+                      collecting = True
+              return "\n".join(section).strip()
+
+          def markdown_to_plain_notes(md: str) -> str:
+              plain_lines: list[str] = []
+              for line in md.splitlines():
+                  m = re.match(r"^#{3,6}\s+(.*)$", line)
+                  if m:
+                      plain_lines.append(f"【{m.group(1).strip()}】")
+                      continue
+                  cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", line)
+                  cleaned = cleaned.replace("`", "")
+                  plain_lines.append(cleaned)
+              return "\n".join(plain_lines).strip()
+
+          changelog_md = extract_changelog_section(Path("CHANGELOG.md"), version)
+          if changelog_md:
+              Path("release-changelog.md").write_text(
+                  changelog_md + "\n", encoding="utf-8"
+              )
+              notes = markdown_to_plain_notes(changelog_md)
+          else:
+              notes = fallback_notes
 
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64", "universal")
           android_assets = {}
@@ -324,7 +365,13 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
 
-          cat <<'EOF' > release-body.md
+          : > release-body.md
+          if [ -s release-changelog.md ]; then
+            cat release-changelog.md >> release-body.md
+            printf '\n' >> release-body.md
+          fi
+
+          cat <<'EOF' >> release-body.md
           ### Android 安装包选择
 
           - **arm64-v8a**（推荐）：绝大多数现代 Android 手机、平板与墨水屏设备。
@@ -351,4 +398,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f apps/app/android/release-keystore.jks apps/app/android/key.properties release-body.md
+          rm -f apps/app/android/release-keystore.jks apps/app/android/key.properties release-body.md release-changelog.md
