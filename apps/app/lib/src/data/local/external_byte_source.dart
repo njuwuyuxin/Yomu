@@ -197,9 +197,27 @@ bool isExternalPdfPath(String rawPath) {
   return segments.last.toLowerCase().endsWith('.pdf');
 }
 
-/// 判断路径是否为外部原位挂载扫描支持的漫画文件（CBZ / ZIP / EPUB / CBT / TAR / PDF）。
+/// 判断路径是否为外部原位挂载扫描支持的原生归档（CBR / RAR / CB7 / 7Z）。
+bool isExternalNativeArchivePath(String rawPath) {
+  final norm = rawPath.replaceAll(r'\', '/');
+  if (norm.isEmpty || norm.endsWith('/')) return false;
+  final segments = norm.split('/');
+  for (final seg in segments) {
+    if (seg.isEmpty) continue;
+    if (seg == '__MACOSX' || seg.startsWith('.')) return false;
+  }
+  final lower = segments.last.toLowerCase();
+  return lower.endsWith('.cbr') ||
+      lower.endsWith('.rar') ||
+      lower.endsWith('.cb7') ||
+      lower.endsWith('.7z');
+}
+
+/// 判断路径是否为外部原位挂载扫描支持的漫画文件（CBZ / ZIP / EPUB / CBT / TAR / PDF / CBR / CB7）。
 bool isExternalScannableComicFile(String rawPath) =>
-    isNestedComicArchivePath(rawPath) || isExternalPdfPath(rawPath);
+    isNestedComicArchivePath(rawPath) ||
+    isExternalPdfPath(rawPath) ||
+    isExternalNativeArchivePath(rawPath);
 
 /// 为外部挂载条目打开原位读取器（扫描阶段关闭全页宽高嗅探，避免 Deflate 全量解压与海量 SAF IPC）。
 Future<ComicArchiveReader> openExternalEntryReaderForScan({

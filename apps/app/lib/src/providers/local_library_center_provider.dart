@@ -303,6 +303,7 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
     await ref.read(mountCredentialStoreProvider).delete(summary.id);
     if (root.kind.isRemote) {
       await ref.read(remotePageDiskCacheProvider).clearRoot(summary.id);
+      await ref.read(remoteStagingCacheProvider).clearRoot(summary.id);
     }
     await ref.read(externalRootsBridgeProvider).releasePermission(root);
     _refreshShelf();

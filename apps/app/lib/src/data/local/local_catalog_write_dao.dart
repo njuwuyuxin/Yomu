@@ -276,4 +276,51 @@ extension LocalCatalogWriteDao on ProgressDatabase {
     }
     return (booksCount: rows.length, totalBytes: total);
   }
+
+  /// 首次打开远程惰性索引书籍（PDF / CBR / CB7）后，回填页表、章节与总页数。
+  Future<void> backfillLocalBookPagesAndChapters({
+    required String bookId,
+    required List<ArchivePageEntry> pages,
+    List<ArchiveChapter> chapters = const <ArchiveChapter>[],
+  }) {
+    return transaction(() async {
+      await (update(localBooksRows)..where((t) => t.id.equals(bookId))).write(
+        LocalBooksRowsCompanion(pagesCount: Value<int>(pages.length)),
+      );
+      await (delete(
+        localPagesRows,
+      )..where((t) => t.bookId.equals(bookId))).go();
+      await (delete(
+        localBookChaptersRows,
+      )..where((t) => t.bookId.equals(bookId))).go();
+      await batch((Batch b) {
+        b.insertAll(localPagesRows, <LocalPagesRowsCompanion>[
+          for (final p in pages)
+            LocalPagesRowsCompanion.insert(
+              bookId: bookId,
+              pageNumber: p.number,
+              entryName: p.entryName,
+              localHeaderOffset: Value<int>(p.localHeaderOffset),
+              compressedSize: Value<int>(p.compressedSize),
+              uncompressedSize: Value<int>(p.uncompressedSize),
+              compressionMethod: Value<int>(p.compressionMethod),
+              width: Value<int?>(p.width),
+              height: Value<int?>(p.height),
+              mediaType: Value<String?>(p.mediaType),
+            ),
+        ]);
+        if (chapters.isNotEmpty) {
+          b.insertAll(localBookChaptersRows, <LocalBookChaptersRowsCompanion>[
+            for (var i = 0; i < chapters.length; i++)
+              LocalBookChaptersRowsCompanion.insert(
+                bookId: bookId,
+                chapterIndex: i,
+                title: chapters[i].title,
+                startPage: chapters[i].startPage,
+              ),
+          ]);
+        }
+      });
+    });
+  }
 }

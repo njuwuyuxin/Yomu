@@ -229,6 +229,7 @@ final Provider<LocalReaderRepository> localReaderRepositoryProvider =
         externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
         remotePageCache: ref.watch(remotePageDiskCacheProvider),
+        stagingCache: ref.watch(remoteStagingCacheProvider),
       );
       ref.onDispose(repo.dispose);
       return repo;

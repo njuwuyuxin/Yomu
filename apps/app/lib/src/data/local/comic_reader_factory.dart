@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:yomu/src/data/local/archive_password_store.dart';
+import 'package:yomu/src/data/local/comic_reader_openers.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
-import 'package:yomu/src/data/local/native_archive_reader.dart';
-import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -25,12 +25,14 @@ final class ComicReaderFactory {
     NativePdfBridge? pdfBridge,
     NativeArchiveBridge? archiveBridge,
     ArchivePasswordStore? passwordStore,
+    RemoteStagingCache? stagingCache,
   }) : _db = db,
        _storage = storage,
        _externalRoots = externalRoots ?? ChannelExternalRootsBridge(),
        _pdfBridge = pdfBridge ?? ChannelNativePdfBridge(),
        _archiveBridge = archiveBridge ?? ChannelNativeArchiveBridge(),
-       _passwordStore = passwordStore;
+       _passwordStore = passwordStore,
+       _stagingCache = stagingCache ?? RemoteStagingCache();
 
   final ProgressDatabase _db;
   final LocalComicsStorage _storage;
@@ -38,6 +40,7 @@ final class ComicReaderFactory {
   final NativePdfBridge _pdfBridge;
   final NativeArchiveBridge _archiveBridge;
   final ArchivePasswordStore? _passwordStore;
+  final RemoteStagingCache _stagingCache;
 
   /// 按 `row` 的存储格式与挂载位置打开对应 [ComicArchiveReader]。
   Future<ComicArchiveReader> open(
@@ -91,14 +94,23 @@ final class ComicReaderFactory {
             'Missing folder',
           );
         }
-        return _openFolder(dir, entries, sniffDimensions: sniffDimensions);
+        return openFolderComicReader(
+          dir,
+          entries,
+          sniffDimensions: sniffDimensions,
+        );
 
       case LocalStorageKind.pdf:
       case LocalStorageKind.extPdf:
       case LocalStorageKind.safPdf:
       case LocalStorageKind.remotePdf:
         final file = await _storage.resolveFile(row.relativePath);
-        return _openPdf(_pdfBridge, file.path, entries, password: password);
+        return openPdfComicReader(
+          _pdfBridge,
+          file.path,
+          entries,
+          password: password,
+        );
 
       case LocalStorageKind.cb7:
       case LocalStorageKind.cbr:
@@ -107,10 +119,10 @@ final class ComicReaderFactory {
       case LocalStorageKind.remoteCb7:
       case LocalStorageKind.remoteCbr:
         final file = await _storage.resolveFile(row.relativePath);
-        return _openNativeArchive(
+        return openNativeArchiveComicReader(
           _archiveBridge,
           file.path,
-          format: _nativeArchiveFormatOf(kind),
+          format: nativeArchiveFormatOf(kind),
           entries: entries,
           password: password,
           sniffFirstCoverDimensions: sniffDimensions,
@@ -123,7 +135,11 @@ final class ComicReaderFactory {
         final source = await FileByteSource.open(
           await _storage.resolveFile(row.relativePath),
         );
-        return _openTar(source, entries, sniffDimensions: sniffDimensions);
+        return openTarComicReader(
+          source,
+          entries,
+          sniffDimensions: sniffDimensions,
+        );
 
       case LocalStorageKind.zip:
       case LocalStorageKind.epub:
@@ -136,7 +152,7 @@ final class ComicReaderFactory {
         final source = await FileByteSource.open(
           await _storage.resolveFile(row.relativePath),
         );
-        return _openZipOrArchive(
+        return openZipOrArchiveReader(
           source,
           entries: entries,
           password: password,
@@ -167,7 +183,7 @@ final class ComicReaderFactory {
       case LocalStorageKind.folder:
       case LocalStorageKind.extFolder:
       case LocalStorageKind.remoteFolder:
-        return _openFolder(
+        return openFolderComicReader(
           Directory(row.relativePath),
           entries,
           sniffDimensions: sniffDimensions,
@@ -177,12 +193,27 @@ final class ComicReaderFactory {
       case LocalStorageKind.extPdf:
       case LocalStorageKind.safPdf:
       case LocalStorageKind.remotePdf:
-        return _openPdf(
+        final path = await resolveExternalNativePath(
+          externalRoots: _externalRoots,
+          stagingCache: _stagingCache,
+          row: row,
+          kind: kind,
+          root: root,
+        );
+        final reader = await openPdfComicReader(
           _pdfBridge,
-          row.relativePath,
+          path,
           entries,
           password: password,
         );
+        await backfillLazyRemoteBookIfNeeded(
+          db: _db,
+          row: row,
+          kind: kind,
+          entries: entries,
+          reader: reader,
+        );
+        return reader;
 
       case LocalStorageKind.cb7:
       case LocalStorageKind.cbr:
@@ -190,14 +221,29 @@ final class ComicReaderFactory {
       case LocalStorageKind.extCbr:
       case LocalStorageKind.remoteCb7:
       case LocalStorageKind.remoteCbr:
-        return _openNativeArchive(
+        final path = await resolveExternalNativePath(
+          externalRoots: _externalRoots,
+          stagingCache: _stagingCache,
+          row: row,
+          kind: kind,
+          root: root,
+        );
+        final reader = await openNativeArchiveComicReader(
           _archiveBridge,
-          row.relativePath,
-          format: _nativeArchiveFormatOf(kind),
+          path,
+          format: nativeArchiveFormatOf(kind),
           entries: entries,
           password: password,
           sniffFirstCoverDimensions: sniffDimensions,
         );
+        await backfillLazyRemoteBookIfNeeded(
+          db: _db,
+          row: row,
+          kind: kind,
+          entries: entries,
+          reader: reader,
+        );
+        return reader;
 
       case LocalStorageKind.tar:
       case LocalStorageKind.extTar:
@@ -208,7 +254,11 @@ final class ComicReaderFactory {
           kind: kind,
           root: root,
         );
-        return _openTar(source, entries, sniffDimensions: sniffDimensions);
+        return openTarComicReader(
+          source,
+          entries,
+          sniffDimensions: sniffDimensions,
+        );
 
       case LocalStorageKind.zip:
       case LocalStorageKind.epub:
@@ -223,7 +273,7 @@ final class ComicReaderFactory {
           kind: kind,
           root: root,
         );
-        return _openZipOrArchive(
+        return openZipOrArchiveReader(
           source,
           entries: entries,
           password: password,
@@ -259,89 +309,4 @@ final class ComicReaderFactory {
     }
     return FileByteSource.open(File(row.relativePath));
   }
-}
-
-NativeArchiveFormat _nativeArchiveFormatOf(LocalStorageKind kind) =>
-    (kind == LocalStorageKind.cb7 ||
-        kind == LocalStorageKind.extCb7 ||
-        kind == LocalStorageKind.remoteCb7)
-    ? NativeArchiveFormat.sevenZip
-    : NativeArchiveFormat.rar4;
-
-Future<ComicArchiveReader> _openFolder(
-  Directory dir,
-  List<ArchivePageEntry> entries, {
-  required bool sniffDimensions,
-}) async => entries.isNotEmpty
-    ? FolderComicReader.fromIndexedPages(dir, entries)
-    : FolderComicReader.open(dir, sniffDimensions: sniffDimensions);
-
-Future<ComicArchiveReader> _openTar(
-  RandomAccessByteSource source,
-  List<ArchivePageEntry> entries, {
-  required bool sniffDimensions,
-}) async => entries.isNotEmpty
-    ? TarComicReader.fromIndexedPages(source, entries)
-    : TarComicReader.open(source, sniffDimensions: sniffDimensions);
-
-Future<ComicArchiveReader> _openPdf(
-  NativePdfBridge pdfBridge,
-  String path,
-  List<ArchivePageEntry> entries, {
-  required String? password,
-}) async {
-  if (entries.isNotEmpty) {
-    return NativePdfComicReader.fromIndexedPages(
-      pdfBridge,
-      path,
-      entries,
-      password: password,
-    );
-  }
-  return NativePdfComicReader.open(pdfBridge, path, password: password);
-}
-
-Future<ComicArchiveReader> _openNativeArchive(
-  NativeArchiveBridge archiveBridge,
-  String path, {
-  required NativeArchiveFormat format,
-  required List<ArchivePageEntry> entries,
-  required String? password,
-  required bool sniffFirstCoverDimensions,
-}) async {
-  if (entries.isNotEmpty) {
-    return NativeArchiveComicReader.fromIndexedPages(
-      archiveBridge,
-      path,
-      entries,
-      format: format,
-      isSolid: true,
-      password: password,
-    );
-  }
-  return NativeArchiveComicReader.open(
-    archiveBridge,
-    path,
-    password: password,
-    sniffFirstCoverDimensions: sniffFirstCoverDimensions,
-  );
-}
-
-Future<ComicArchiveReader> _openZipOrArchive(
-  RandomAccessByteSource source, {
-  required List<ArchivePageEntry> entries,
-  required String? password,
-  required bool sniffDimensions,
-}) async {
-  if (password != null && password.isNotEmpty) {
-    return ZipComicReader.open(
-      source,
-      sniffDimensions: false,
-      password: password,
-    );
-  }
-  if (entries.isNotEmpty) {
-    return ZipComicReader.fromIndexedPages(source, entries);
-  }
-  return openComicArchive(source, sniffDimensions: sniffDimensions);
 }

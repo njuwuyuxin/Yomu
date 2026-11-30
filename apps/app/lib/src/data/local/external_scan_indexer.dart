@@ -97,11 +97,43 @@ Future<String> _indexExternalArchiveEntry({
   final safeFolder = bookId.replaceAll(':', '_');
   final parentFolder = parentFolderFromRelativePath(entry.relativePath);
   final isPdf = isExternalPdfPath(entry.name);
+  final isNativeArchive = isExternalNativeArchivePath(entry.name);
   final useBridge = root.kind != ExternalRootKind.localDirectory;
   final inferred = inferTitlesFromFileName(
     entry.name,
     parentFolderName: parentFolder,
   );
+
+  // 远程 PDF / CBR / CB7 扫描期零全量下载：按文件名轻量建索引，首次打开阅读时再按需流式暂存（ADR 0012）。
+  if (root.kind.isRemote && (isPdf || isNativeArchive)) {
+    final lower = entry.name.toLowerCase();
+    final lazyKind = isPdf
+        ? LocalStorageKind.remotePdf
+        : (lower.endsWith('.cb7') || lower.endsWith('.7z'))
+        ? LocalStorageKind.remoteCb7
+        : LocalStorageKind.remoteCbr;
+    final inserted = await db.insertImportedLocalBook(
+      LocalBookImportDraft(
+        bookId: bookId,
+        seriesIdOverride: existing?.seriesId,
+        seriesTitle: inferred.seriesTitle,
+        bookName: inferred.bookTitle,
+        number: inferred.number,
+        numberSort: inferred.numberSort,
+        storageKind: lazyKind.wireValue,
+        relativePath: entry.uri,
+        sizeBytes: entry.sizeBytes,
+        pages: const <ArchivePageEntry>[],
+        mountRootId: root.id,
+        sourceRelativePath: entry.relativePath,
+        sourceModifiedMs: entry.lastModifiedMs,
+        sourceEtag: entry.etag,
+      ),
+      generateSeriesId: () => nextId('s'),
+      nowOverride: nowOverride,
+    );
+    return inserted.seriesId;
+  }
 
   if (entry.isCloudPlaceholder) {
     final placeholderKind = isPdf

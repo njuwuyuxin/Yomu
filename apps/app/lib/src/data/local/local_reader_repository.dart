@@ -12,6 +12,7 @@ import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
+import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -32,6 +33,7 @@ final class LocalReaderRepository implements ReaderRepository {
     NativeArchiveBridge? archiveBridge,
     ArchivePasswordStore? passwordStore,
     RemotePageDiskCache? remotePageCache,
+    RemoteStagingCache? stagingCache,
   }) : _pages = ByteLruCache(capacity: pageCacheCapacity),
        _remotePageCache = remotePageCache,
        _readerFactory = ComicReaderFactory(
@@ -41,6 +43,7 @@ final class LocalReaderRepository implements ReaderRepository {
          pdfBridge: pdfBridge,
          archiveBridge: archiveBridge,
          passwordStore: passwordStore,
+         stagingCache: stagingCache,
        );
 
   final ProgressDatabase _db;

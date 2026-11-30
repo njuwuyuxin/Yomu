@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/cache/drift_http_cache.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
+import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -56,6 +57,10 @@ final Provider<RemotePageDiskCache> remotePageDiskCacheProvider =
       (Ref ref) =>
           DriftRemotePageDiskCache(ref.watch(httpCacheDatabaseProvider)),
     );
+
+/// 远程 PDF / CBR / CB7 按需流式暂存缓存（512 MB LRU 上限，卸载挂载根时同步清理）。
+final Provider<RemoteStagingCache> remoteStagingCacheProvider =
+    Provider<RemoteStagingCache>((Ref _) => RemoteStagingCache());
 
 /// 缓存占用（设置页，ARC-10 监听 Drift 表更新流自动刷新）。
 final cacheUsageProvider = FutureProvider<CacheUsage>((Ref ref) {
