@@ -17,6 +17,11 @@ void main() {
         ..writeAsBytesSync(Uint8List.fromList(<int>[10, 20, 30, 40, 50, 60]));
       File('${sub.path}/.Vol.2.cbz.icloud').writeAsBytesSync(<int>[1, 2]);
       File('${sub.path}/.hidden.jpg').writeAsBytesSync(<int>[1, 2]);
+      final macOs = Directory('${temp.path}/__MACOSX/Frieren')
+        ..createSync(recursive: true);
+      File('${macOs.path}/Vol.1.cbz').writeAsBytesSync(<int>[1, 2]);
+      final hiddenSub = Directory('${temp.path}/.secret')..createSync();
+      File('${hiddenSub.path}/.Ghost.cbz.icloud').writeAsBytesSync(<int>[1, 2]);
 
       final bridge = ChannelExternalRootsBridge();
       final root = MountedExternalRoot(

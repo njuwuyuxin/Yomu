@@ -19,7 +19,10 @@ Future<List<ExternalTreeEntry>> listLocalDirectoryTree(String rootPath) async {
       final segments = rel.split('/');
       final name = segments.last;
       final isIcloud = name.startsWith('.') && name.endsWith('.icloud');
-      if (!isIcloud && segments.any((s) => s.startsWith('.'))) continue;
+      final parentSegments = segments.sublist(0, segments.length - 1);
+      if (segments.contains('__MACOSX')) continue;
+      if (parentSegments.any((s) => s.startsWith('.'))) continue;
+      if (!isIcloud && name.startsWith('.')) continue;
 
       if (entity is Directory) {
         out.add(

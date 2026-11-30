@@ -60,7 +60,7 @@ final class ExternalDirectoryScanner {
     final entries = await _bridge.listTree(root);
     final archiveCandidates = <ExternalTreeEntry>[
       for (final e in entries)
-        if (!e.isDirectory && isExternalScannableComicFile(e.name)) e,
+        if (!e.isDirectory && isExternalScannableComicFile(e.relativePath)) e,
     ];
     archiveCandidates.sort(
       (a, b) => naturalCompare(a.relativePath, b.relativePath),

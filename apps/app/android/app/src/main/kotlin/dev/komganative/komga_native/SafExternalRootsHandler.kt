@@ -299,7 +299,7 @@ class SafExternalRootsHandler(
                     try {
                         val docId = safeString(cursor, docIdIdx) ?: continue
                         val name = safeString(cursor, nameIdx) ?: continue
-                        if (name.isEmpty() || name.startsWith(".")) continue
+                        if (name.isEmpty() || name.startsWith(".") || name == "__MACOSX") continue
                         val mime = safeString(cursor, mimeIdx) ?: ""
                         val size = safeLong(cursor, sizeIdx)
                         val mtime = safeLong(cursor, mtimeIdx)
