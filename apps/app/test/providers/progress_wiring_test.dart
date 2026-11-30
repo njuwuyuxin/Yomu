@@ -86,7 +86,7 @@ void main() {
     test('队首书籍返回 $badStatus 时直接出队，不阻塞第 2 本书（204）正常上传', () async {
       final receivedPaths = <String>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(server.close);
+      addTearDown(() => server.close(force: true));
       server.listen((HttpRequest req) async {
         await req.drain<void>();
         receivedPaths.add(req.uri.path);
@@ -147,7 +147,7 @@ void main() {
   test('N2: 冷启动服务器列表未就绪时保存云端书进度，必须先入队并在列表就绪后补传', () async {
     final receivedPaths = <String>[];
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
+    addTearDown(() => server.close(force: true));
     server.listen((HttpRequest req) async {
       await req.drain<void>();
       receivedPaths.add(req.uri.path);
@@ -188,11 +188,13 @@ void main() {
     expect(queued, hasLength(1));
     expect(queued.single.target.page, 7);
 
-    // 服务器列表加载完毕后自动冲洗并上传到真实服务器。
+    // 服务器列表加载完毕后自动冲洗并上传到真实服务器，并等待客户端收到 204 完成 ack 出队。
     listCompleter.complete(<StoredServer>[stored]);
     await container.read(serverListProvider.future);
-    final deadline = DateTime.now().add(const Duration(seconds: 3));
-    while (receivedPaths.isEmpty && DateTime.now().isBefore(deadline)) {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while ((receivedPaths.isEmpty ||
+            (await store.pending(scope: baseUrl)).isNotEmpty) &&
+        DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(receivedPaths, <String>['/api/v1/books/b-cold/read-progress']);
