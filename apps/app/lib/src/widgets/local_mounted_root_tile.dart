@@ -28,11 +28,17 @@ class LocalMountedRootTile extends StatelessWidget {
       ExternalRootKind.androidSaf => 'SAF',
       ExternalRootKind.iosBookmark => 'iOS Files',
       ExternalRootKind.localDirectory => l10n.localCenterKindFolder,
+      ExternalRootKind.webdav => 'WebDAV',
+      ExternalRootKind.smb => 'SMB',
     };
     final nomediaNote = root.hasNomedia ? ' · .nomedia' : '';
     return ListTile(
       key: Key('mounted-root-${root.id}'),
-      leading: const Icon(Icons.folder_outlined),
+      leading: Icon(switch (root.kind) {
+        ExternalRootKind.webdav => Icons.cloud_outlined,
+        ExternalRootKind.smb => Icons.dns_outlined,
+        _ => Icons.folder_outlined,
+      }),
       title: Text(
         root.displayName,
         maxLines: 1,
@@ -46,7 +52,7 @@ class LocalMountedRootTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (!root.hasNomedia && root.kind != ExternalRootKind.iosBookmark)
+          if (!root.hasNomedia && root.kind.supportsNomedia)
             IconButton(
               key: Key('root-nomedia-${root.id}'),
               tooltip: l10n.localCenterCreateNomedia,

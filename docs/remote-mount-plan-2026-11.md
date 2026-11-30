@@ -60,7 +60,7 @@
 | 阶段 | 任务 ID | 任务内容 | 状态 |
 |---|---|---|---|
 | **Phase 0** | `RM-00` | 落盘开发计划与 ADR 0012 | [x] |
-| **Phase 0** | `RM-01` | `yomu_platform` 扩展 `ExternalRootKind.webdav/smb`、`ExternalRootException`；`yomu_local_archive` 新增 `BufferedRangeByteSource` 及单测 | [ ] |
+| **Phase 0** | `RM-01` | `yomu_platform` 扩展 `ExternalRootKind.webdav/smb`、`ExternalRootException`；`yomu_local_archive` 新增 `BufferedRangeByteSource` 及单测 | [x] |
 | **Phase 0** | `RM-02` | DB v7→v8（`configJson` / `sourceEtag`）、`MountCredentialStore`、`LocalStorageKind` 远程枚举、`ExternalDirectoryScanner` 防断网误删 + 取消 + 有界并发、`CompositeExternalRootsBridge` | [ ] |
 | **Phase 1** | `RM-03` | WebDAV 纯 Dart 协议栈（XML 解析、Basic/Digest、302 跨源去 Auth、206 校验、TOFU、主备双地址）+ `WebDavMountBridge` + 本地 Mock WebDAV 集成测试 | [ ] |
 | **Phase 1** | `RM-04` | 远程页图本地磁盘 LRU 缓存（`RemotePageDiskCache`）接入 `LocalReaderRepository` 与清理联动 | [ ] |

@@ -79,16 +79,11 @@ extension ExternalRootsDao on ProgressDatabase {
 }
 
 MountedExternalRoot mountedRootFromRow(LocalMountedRootsRow row) {
-  final kind = switch (row.kind) {
-    'androidSaf' => ExternalRootKind.androidSaf,
-    'iosBookmark' => ExternalRootKind.iosBookmark,
-    _ => ExternalRootKind.localDirectory,
-  };
   return MountedExternalRoot(
     id: row.id,
     displayName: row.displayName,
     uriOrBookmark: row.uriOrBookmark,
-    kind: kind,
+    kind: ExternalRootKind.parse(row.kind),
     hasNomedia: row.hasNomedia,
   );
 }

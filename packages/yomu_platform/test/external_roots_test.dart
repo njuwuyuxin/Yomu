@@ -113,5 +113,80 @@ void main() {
         Uint8List.fromList(<int>[0x50, 0x4B, 0x03, 0x04]),
       );
     });
+
+    test('ExternalRootKind 区分本地与远程介质及 .nomedia 能力', () {
+      expect(ExternalRootKind.webdav.isRemote, isTrue);
+      expect(ExternalRootKind.smb.isRemote, isTrue);
+      expect(ExternalRootKind.androidSaf.isRemote, isFalse);
+      expect(ExternalRootKind.iosBookmark.isRemote, isFalse);
+      expect(ExternalRootKind.localDirectory.isRemote, isFalse);
+
+      expect(ExternalRootKind.webdav.supportsNomedia, isFalse);
+      expect(ExternalRootKind.smb.supportsNomedia, isFalse);
+      expect(ExternalRootKind.iosBookmark.supportsNomedia, isFalse);
+      expect(ExternalRootKind.androidSaf.supportsNomedia, isTrue);
+      expect(ExternalRootKind.localDirectory.supportsNomedia, isTrue);
+
+      expect(ExternalRootKind.parse('webdav'), ExternalRootKind.webdav);
+      expect(ExternalRootKind.parse('smb'), ExternalRootKind.smb);
+      expect(
+        ExternalRootKind.parse('unknown_future_kind'),
+        ExternalRootKind.localDirectory,
+      );
+    });
+
+    test(
+      'listTree 遇 PlatformException 抛出 ExternalRootException 而非返回空列表',
+      () async {
+        const channel = MethodChannel('yomu/external_roots_err_test');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              throw PlatformException(
+                code: 'PERMISSION_DENIED',
+                message: 'SAF tree permission revoked',
+              );
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final bridge = ChannelExternalRootsBridge(channel: channel);
+        const safRoot = MountedExternalRoot(
+          id: 'saf_1',
+          displayName: 'SD Card',
+          uriOrBookmark: 'content://tree/1',
+          kind: ExternalRootKind.androidSaf,
+        );
+        await expectLater(
+          bridge.listTree(safRoot),
+          throwsA(
+            isA<ExternalRootException>().having(
+              (e) => e.kind,
+              'kind',
+              ExternalRootErrorKind.permissionRevoked,
+            ),
+          ),
+        );
+
+        const webdavRoot = MountedExternalRoot(
+          id: 'wd_1',
+          displayName: 'NAS',
+          uriOrBookmark: 'https://nas.local/comics',
+          kind: ExternalRootKind.webdav,
+        );
+        await expectLater(
+          bridge.listTree(webdavRoot),
+          throwsA(
+            isA<ExternalRootException>().having(
+              (e) => e.kind,
+              'kind',
+              ExternalRootErrorKind.unsupported,
+            ),
+          ),
+        );
+        expect(await bridge.ensureNomedia(webdavRoot), isFalse);
+      },
+    );
   });
 }

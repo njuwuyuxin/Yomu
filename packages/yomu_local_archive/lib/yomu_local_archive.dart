@@ -12,6 +12,7 @@ export 'src/archive_isolate.dart'
         kDefaultArchiveTaskTimeout,
         offloadArchiveTask,
         shutdownArchiveWorker;
+export 'src/buffered_byte_source.dart';
 export 'src/byte_source.dart';
 export 'src/chapter_extractor.dart';
 export 'src/comic_info_parser.dart';
