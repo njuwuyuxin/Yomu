@@ -60,19 +60,23 @@ class SmbBridgeHandler(
             get() = "$host:$port/$shareName/$domain/$username"
     }
 
-    private val client: SMBClient = SMBClient(
-        SmbConfig.builder()
-            .withDialects(
-                SMB2Dialect.SMB_2_0_2,
-                SMB2Dialect.SMB_2_1,
-                SMB2Dialect.SMB_3_0,
-                SMB2Dialect.SMB_3_0_2,
-                SMB2Dialect.SMB_3_1_1,
-            )
-            .withTimeout(15, TimeUnit.SECONDS)
-            .withSoTimeout(30, TimeUnit.SECONDS)
-            .build(),
-    )
+    private val client: SMBClient by lazy {
+        SMBClient(
+            SmbConfig.builder()
+                .withDialects(
+                    SMB2Dialect.SMB_2_0_2,
+                    SMB2Dialect.SMB_2_1,
+                    SMB2Dialect.SMB_3_0,
+                    SMB2Dialect.SMB_3_0_2,
+                    SMB2Dialect.SMB_3_1_1,
+                )
+                .withTimeout(15, TimeUnit.SECONDS)
+                .withSoTimeout(30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
+
+    private var clientInitialized = false
 
     private val pool = ConcurrentHashMap<String, PooledShare>()
     private val poolLock = Any()
@@ -160,12 +164,19 @@ class SmbBridgeHandler(
             pool.values.forEach { it.closeQuietly() }
             pool.clear()
         }
-        runCatching { client.close() }
+        if (clientInitialized) {
+            runCatching { client.close() }
+        }
+    }
+
+    private fun smbClient(): SMBClient {
+        clientInitialized = true
+        return client
     }
 
     private fun verifyHostAuth(args: SmbArgs) {
         val auth = buildAuth(args)
-        client.connect(args.host, args.port).use { conn ->
+        smbClient().connect(args.host, args.port).use { conn ->
             conn.authenticate(auth).use {
                 // 仅验证握手与 NTLMv2 认证是否通过。
             }
@@ -208,7 +219,7 @@ class SmbBridgeHandler(
             existing?.closeQuietly()
             pool.remove(args.rootId)
 
-            val connection = client.connect(args.host, args.port)
+            val connection = smbClient().connect(args.host, args.port)
             val session = try {
                 connection.authenticate(buildAuth(args))
             } catch (e: Exception) {
@@ -321,7 +332,6 @@ class SmbBridgeHandler(
             NtStatus.STATUS_LOGON_FAILURE,
             NtStatus.STATUS_ACCESS_DENIED,
             NtStatus.STATUS_ACCOUNT_DISABLED,
-            NtStatus.STATUS_WRONG_PASSWORD,
             NtStatus.STATUS_USER_SESSION_DELETED -> "AUTH_FAILED"
             NtStatus.STATUS_OBJECT_NAME_NOT_FOUND,
             NtStatus.STATUS_OBJECT_PATH_NOT_FOUND,
