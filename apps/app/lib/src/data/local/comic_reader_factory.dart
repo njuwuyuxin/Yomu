@@ -183,9 +183,12 @@ final class ComicReaderFactory {
       case LocalStorageKind.folder:
       case LocalStorageKind.extFolder:
       case LocalStorageKind.remoteFolder:
-        return openFolderComicReader(
-          Directory(row.relativePath),
-          entries,
+        return openExternalFolderOrBridgeReader(
+          bridge: _externalRoots,
+          root: root,
+          row: row,
+          kind: kind,
+          entries: entries,
           sniffDimensions: sniffDimensions,
         );
 

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
+import 'package:yomu/src/data/local/external_folder_scanner_helper.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/external_scan_indexer.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
@@ -71,6 +72,8 @@ final class ExternalDirectoryScanner {
       for (final e in entries)
         if (!e.isDirectory && isExternalScannableComicFile(e.relativePath)) e,
     ]..sort((a, b) => naturalCompare(a.relativePath, b.relativePath));
+    final folderCandidates = collectExternalImageFolderCandidates(entries);
+    final totalCandidates = archiveCandidates.length + folderCandidates.length;
 
     final existingRows = await _db.booksForMountedRoot(root.id);
     final existingByRel = <String, LocalBooksRow>{
@@ -152,7 +155,7 @@ final class ExternalDirectoryScanner {
           ExternalScanProgress(
             rootId: root.id,
             scanned: processedCount,
-            total: archiveCandidates.length,
+            total: totalCandidates,
             currentName: entry.name,
           ),
         );
@@ -162,6 +165,56 @@ final class ExternalDirectoryScanner {
     await Future.wait<void>(
       List<Future<void>>.generate(workerCount, (_) => runWorker()),
     );
+
+    // 扫描纯散图漫画文件夹候选（不含压缩包/PDF 的目录，本地与网盘外部挂载统一支持，RM-09）。
+    for (final folder in folderCandidates) {
+      if (cancelToken?.isCancelled == true) break;
+      seenRelPaths.add(folder.dirRelPath);
+      final dirKey = externalParentDirKey(folder.dirRelPath);
+      final existing = existingByRel[folder.dirRelPath];
+      final unchanged =
+          existing != null &&
+          existing.sizeBytes == folder.totalBytes &&
+          existing.sourceModifiedMs == folder.maxModifiedMs &&
+          existing.sourceEtag == folder.fingerprintEtag;
+      if (unchanged) {
+        skipped++;
+        dirToSeriesIds
+            .putIfAbsent(dirKey, () => <String>{})
+            .add(existing.seriesId);
+      } else {
+        try {
+          final seriesId = await indexExternalImageFolder(
+            db: _db,
+            storage: _storage,
+            bridge: _bridge,
+            coverEncoder: _coverEncoder,
+            nextId: _nextId,
+            root: root,
+            candidate: folder,
+            existing: existing,
+            nowOverride: nowOverride,
+          );
+          dirToSeriesIds.putIfAbsent(dirKey, () => <String>{}).add(seriesId);
+          if (existing == null) {
+            added++;
+          } else {
+            updated++;
+          }
+        } on Exception {
+          failed++;
+        }
+      }
+      processedCount++;
+      onProgress?.call(
+        ExternalScanProgress(
+          rootId: root.id,
+          scanned: processedCount,
+          total: totalCandidates,
+          currentName: folder.folderName,
+        ),
+      );
+    }
 
     final wasCancelled = cancelToken?.isCancelled == true;
     if (!wasCancelled) {
@@ -199,8 +252,8 @@ final class ExternalDirectoryScanner {
     onProgress?.call(
       ExternalScanProgress(
         rootId: root.id,
-        scanned: wasCancelled ? processedCount : archiveCandidates.length,
-        total: archiveCandidates.length,
+        scanned: wasCancelled ? processedCount : totalCandidates,
+        total: totalCandidates,
         currentName: '',
       ),
     );

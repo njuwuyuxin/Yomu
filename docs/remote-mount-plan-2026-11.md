@@ -68,5 +68,5 @@
 | **Phase 2** | `RM-06` | `SmbBridge` 抽象 + Android `smbj` 原生实现（`SmbBridgeHandler.kt` + ProGuard）+ `SmbMountBridge` Dart 适配与单测 | [x] |
 | **Phase 2** | `RM-07` | iOS `SmbBridgePlugin.swift` + `Info.plist` + SMB 配置与共享/目录点选 UI 与测试 | [x] |
 | **Phase 3** | `RM-08` | 远程 `PDF / CBR / CB7` 扫描期轻量索引 + `RemoteStagingCache` 按需暂存与回填 | [x] |
-| **Phase 3** | `RM-09` | 散图文件夹原位挂载阅读器 `ExternalFolderComicReader`（本地 + 网盘外部挂载统一支持） | [ ] |
+| **Phase 3** | `RM-09` | 散图文件夹原位挂载阅读器 `ExternalFolderComicReader`（本地 + 网盘外部挂载统一支持） | [x] |
 | **Phase 3** | `RM-10` | 远程挂载书按需「导入到本机离线保存」、文件夹树/详情角标与凭据过期快捷修复、文档同步与全量回归验证 | [ ] |

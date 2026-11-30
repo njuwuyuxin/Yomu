@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:yomu/src/data/local/external_folder_reader.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
@@ -66,6 +67,37 @@ Future<ComicArchiveReader> openFolderComicReader(
 }) async => entries.isNotEmpty
     ? FolderComicReader.fromIndexedPages(dir, entries)
     : FolderComicReader.open(dir, sniffDimensions: sniffDimensions);
+
+/// 打开外部散图文件夹：远程或带绝对 URI 页表的目录走 [ExternalFolderComicReader]。
+Future<ComicArchiveReader> openExternalFolderOrBridgeReader({
+  required ExternalRootsBridge bridge,
+  required MountedExternalRoot? root,
+  required LocalBooksRow row,
+  required LocalStorageKind kind,
+  required List<ArchivePageEntry> entries,
+  required bool sniffDimensions,
+}) async {
+  final useBridgeFolder =
+      entries.isNotEmpty &&
+      (kind == LocalStorageKind.remoteFolder ||
+          (root != null &&
+              (root.kind.isRemote ||
+                  entries.first.entryName.contains('://') ||
+                  entries.first.entryName.startsWith('/') ||
+                  entries.first.entryName.contains(r':\'))));
+  if (useBridgeFolder) {
+    return ExternalFolderComicReader(
+      bridge: bridge,
+      root: root,
+      pages: entries,
+    );
+  }
+  return openFolderComicReader(
+    Directory(row.relativePath),
+    entries,
+    sniffDimensions: sniffDimensions,
+  );
+}
 
 Future<ComicArchiveReader> openTarComicReader(
   RandomAccessByteSource source,
