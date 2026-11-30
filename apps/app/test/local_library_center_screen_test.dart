@@ -150,7 +150,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('local-center-roots-empty')),
+      200,
+    );
     expect(find.byKey(const Key('local-center-roots-empty')), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const Key('local-library-center-scroll')),
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
 
     // 1) 点击挂载外部目录 -> 自动创建 .nomedia、增量扫描并显示结果横幅
     await tester.tap(find.byKey(const Key('local-center-mount-root')));

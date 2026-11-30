@@ -64,7 +64,7 @@
 | **Phase 0** | `RM-02` | DB v7→v8（`configJson` / `sourceEtag`）、`MountCredentialStore`、`LocalStorageKind` 远程枚举、`ExternalDirectoryScanner` 防断网误删 + 取消 + 有界并发、`CompositeExternalRootsBridge` | [x] |
 | **Phase 1** | `RM-03` | WebDAV 纯 Dart 协议栈（XML 解析、Basic/Digest、302 跨源去 Auth、206 校验、TOFU、主备双地址）+ `WebDavMountBridge` + 本地 Mock WebDAV 集成测试 | [x] |
 | **Phase 1** | `RM-04` | 远程页图本地磁盘 LRU 缓存（`RemotePageDiskCache`）接入 `LocalReaderRepository` 与清理联动 | [x] |
-| **Phase 1** | `RM-05` | 网络挂载配置页、通用远程目录浏览器、`LocalLibraryCenterScreen` / `LocalMountedRootTile` 适配、中英 i18n、Widget 与黄金图测试 | [ ] |
+| **Phase 1** | `RM-05` | 网络挂载配置页、通用远程目录浏览器、`LocalLibraryCenterScreen` / `LocalMountedRootTile` 适配、中英 i18n、Widget 与黄金图测试 | [x] |
 | **Phase 2** | `RM-06` | `SmbBridge` 抽象 + Android `smbj` 原生实现（`SmbBridgeHandler.kt` + ProGuard）+ `SmbMountBridge` Dart 适配与单测 | [ ] |
 | **Phase 2** | `RM-07` | iOS `SmbBridgePlugin.swift` + `Info.plist` + SMB 配置与共享/目录点选 UI 与测试 | [ ] |
 | **Phase 3** | `RM-08` | 远程 `PDF / CBR / CB7` 扫描期轻量索引 + `RemoteStagingCache` 按需暂存与回填 | [ ] |

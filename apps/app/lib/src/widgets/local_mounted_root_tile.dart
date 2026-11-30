@@ -4,7 +4,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// 本地书库管理中心的单个已挂载外部目录行（LMB-09）。
+/// 本地书库管理中心的单个已挂载外部目录行（LMB-09 / ADR 0012）。
 class LocalMountedRootTile extends StatelessWidget {
   const LocalMountedRootTile({
     required this.root,
@@ -12,6 +12,7 @@ class LocalMountedRootTile extends StatelessWidget {
     required this.onRescan,
     required this.onEnsureNomedia,
     required this.onUnmount,
+    this.onEdit,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class LocalMountedRootTile extends StatelessWidget {
   final VoidCallback onRescan;
   final VoidCallback onEnsureNomedia;
   final VoidCallback onUnmount;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +60,13 @@ class LocalMountedRootTile extends StatelessWidget {
               tooltip: l10n.localCenterCreateNomedia,
               icon: const Icon(Icons.hide_image_outlined),
               onPressed: scanning ? null : onEnsureNomedia,
+            ),
+          if (root.kind.isRemote && onEdit != null)
+            IconButton(
+              key: Key('root-edit-${root.id}'),
+              tooltip: l10n.remoteMountEditTooltip,
+              icon: const Icon(Icons.tune_outlined),
+              onPressed: scanning ? null : onEdit,
             ),
           IconButton(
             key: Key('root-rescan-${root.id}'),

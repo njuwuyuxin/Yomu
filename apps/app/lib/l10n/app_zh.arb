@@ -889,5 +889,59 @@
   "usingCustomCoverHint": "当前正在使用自定义封面 · 点击更换",
   "chooseVolumeCoverTitle": "选择单行本封面",
   "noVolumesForCover": "该系列暂无可选单行本",
-  "setCoverFailed": "设置封面失败，请换一张图片重试"
+  "setCoverFailed": "设置封面失败，请换一张图片重试",
+  "localCenterMountRemote": "挂载网络目录",
+  "localCenterMountRemoteHint": "直连 WebDAV 或 SMB 共享目录，免拷贝原位索引与流式阅读",
+  "remoteMountTitle": "挂载网络目录",
+  "remoteMountEditTitle": "编辑网络目录",
+  "remoteMountProtocolWebDav": "WebDAV",
+  "remoteMountProtocolSmb": "SMB",
+  "remoteMountDisplayName": "显示名称（可选）",
+  "remoteMountPrimaryUrl": "服务器地址",
+  "remoteMountPrimaryUrlHint": "http://192.168.1.10:5005/dav",
+  "remoteMountFallbackUrl": "备用地址（可选，内外网自动切换）",
+  "remoteMountFallbackUrlHint": "https://nas.example.com:5006/dav",
+  "remoteMountHost": "主机地址 / IP",
+  "remoteMountHostHint": "192.168.1.10",
+  "remoteMountPort": "端口",
+  "remoteMountShare": "共享名称",
+  "remoteMountShareHint": "Media",
+  "remoteMountDomain": "域 / 工作组（可选）",
+  "remoteMountUsername": "用户名（可选，留空匿名）",
+  "remoteMountPassword": "密码（可选）",
+  "remoteMountRemotePath": "远程目录路径",
+  "remoteMountBrowseFolder": "浏览目录",
+  "remoteMountBrowseShares": "选择共享",
+  "remoteMountTestConnection": "测试连接",
+  "remoteMountSaveAndScan": "挂载并扫描",
+  "remoteMountSaveChanges": "保存修改",
+  "remoteMountConnected": "连接成功",
+  "remoteMountErrorNetwork": "无法连接到远程服务器，已有书库索引已安全保留。",
+  "remoteMountErrorAuth": "认证失败，请检查用户名或密码。",
+  "remoteMountErrorCert": "HTTPS 证书不受系统信任。",
+  "remoteMountErrorNotFound": "未找到指定的远程目录。",
+  "remoteMountErrorUnsupported": "当前设备暂不支持此协议或服务端不支持区间读取。",
+  "remoteMountCertDialogTitle": "信任此自签名证书？",
+  "remoteMountCertDialogBody": "服务器证书不受系统默认信任。\n域名：{cn}\n颁发者：{issuer}\nSHA-256：{fingerprint}",
+  "@remoteMountCertDialogBody": {
+    "placeholders": {
+      "cn": {"type": "String"},
+      "issuer": {"type": "String"},
+      "fingerprint": {"type": "String"}
+    }
+  },
+  "remoteMountCertTrustAction": "信任并继续",
+  "remoteDirPickerTitle": "选择远程目录",
+  "remoteDirPickerSelectCurrent": "选择当前目录",
+  "remoteDirPickerEmpty": "此目录下没有子文件夹",
+  "remoteDirPickerComicCount": "当前目录包含 {count} 个漫画文件",
+  "@remoteDirPickerComicCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "remoteMountEditTooltip": "编辑连接配置",
+  "localCenterCancelScan": "取消",
+  "localCenterCancelling": "正在取消…",
+  "localCenterScanCancelled": "扫描已取消，已扫描的书籍已保留。"
 }

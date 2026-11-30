@@ -1,0 +1,183 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/providers/local_library_center_provider.dart';
+import 'package:yomu/src/widgets/remote_directory_picker_sheet.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
+import 'package:yomu_platform/yomu_platform.dart';
+
+/// 扫描进行中进度横幅（含取消按钮，支持中断慢速网络挂载目录扫描）。
+class LocalScanProgressBanner extends StatelessWidget {
+  const LocalScanProgressBanner({
+    required this.state,
+    required this.l10n,
+    required this.onCancel,
+    super.key,
+  });
+
+  final LocalLibraryScanState state;
+  final AppLocalizations l10n;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = state.total > 0 ? state.scanned / state.total : null;
+    final label = state.currentRootName.isEmpty
+        ? l10n.localLibrary
+        : state.currentRootName;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        0,
+      ),
+      child: GlassSurface(
+        key: const Key('local-center-scan-progress'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      l10n.localCenterScanning(
+                        label,
+                        state.scanned,
+                        state.total,
+                      ),
+                      style: AppTypography.of(context).body,
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('local-center-cancel-scan'),
+                    onPressed: state.cancelling ? null : onCancel,
+                    child: Text(
+                      state.cancelling
+                          ? l10n.localCenterCancelling
+                          : l10n.localCenterCancelScan,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              LinearProgressIndicator(value: progress),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 扫描完成摘要横幅（含取消提示与失败统计）。
+class LocalScanSummaryBanner extends StatelessWidget {
+  const LocalScanSummaryBanner({
+    required this.summary,
+    required this.l10n,
+    super.key,
+  });
+
+  final ExternalScanSummary summary;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasFailures = summary.failed > 0;
+    final text = summary.cancelled
+        ? l10n.localCenterScanCancelled
+        : hasFailures
+        ? l10n.localCenterScanResultWithFailures(
+            summary.added,
+            summary.updated,
+            summary.skipped,
+            summary.removed,
+            summary.failed,
+          )
+        : l10n.localCenterScanResult(
+            summary.added,
+            summary.updated,
+            summary.skipped,
+            summary.removed,
+          );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        0,
+      ),
+      child: GlassSurface(
+        key: const Key('local-center-scan-summary'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                hasFailures || summary.cancelled
+                    ? Icons.warning_amber_rounded
+                    : Icons.check_circle_outline,
+                size: AppSizes.iconMd,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 给出可操作的远程故障说明）。
+class LocalScanErrorBanner extends StatelessWidget {
+  const LocalScanErrorBanner({required this.l10n, this.errorKind, super.key});
+
+  final AppLocalizations l10n;
+  final ExternalRootErrorKind? errorKind;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = errorKind != null
+        ? remoteMountErrorText(l10n, errorKind!)
+        : l10n.localCenterScanFailed;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        0,
+      ),
+      child: GlassSurface(
+        key: const Key('local-center-scan-error'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.error_outline, size: AppSizes.iconMd),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

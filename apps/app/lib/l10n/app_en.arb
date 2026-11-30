@@ -1050,5 +1050,59 @@
   "usingCustomCoverHint": "Using a custom image · Tap to replace",
   "chooseVolumeCoverTitle": "Volume covers",
   "noVolumesForCover": "No volumes in this series",
-  "setCoverFailed": "Couldn't set cover. Try another image."
+  "setCoverFailed": "Couldn't set cover. Try another image.",
+  "localCenterMountRemote": "Mount network folder",
+  "localCenterMountRemoteHint": "Connect WebDAV or SMB shared folders without copying files",
+  "remoteMountTitle": "Mount network folder",
+  "remoteMountEditTitle": "Edit network folder",
+  "remoteMountProtocolWebDav": "WebDAV",
+  "remoteMountProtocolSmb": "SMB",
+  "remoteMountDisplayName": "Display name (optional)",
+  "remoteMountPrimaryUrl": "Server URL",
+  "remoteMountPrimaryUrlHint": "https://nas.example.com:5006/dav",
+  "remoteMountFallbackUrl": "Backup URL (optional, LAN/WAN switch)",
+  "remoteMountFallbackUrlHint": "https://ddns.example.com:5006/dav",
+  "remoteMountHost": "Host / IP address",
+  "remoteMountHostHint": "192.168.1.10",
+  "remoteMountPort": "Port",
+  "remoteMountShare": "Share name",
+  "remoteMountShareHint": "Media",
+  "remoteMountDomain": "Domain / Workgroup (optional)",
+  "remoteMountUsername": "Username (optional)",
+  "remoteMountPassword": "Password (optional)",
+  "remoteMountRemotePath": "Folder path",
+  "remoteMountBrowseFolder": "Browse",
+  "remoteMountBrowseShares": "Shares",
+  "remoteMountTestConnection": "Test",
+  "remoteMountSaveAndScan": "Mount & scan",
+  "remoteMountSaveChanges": "Save changes",
+  "remoteMountConnected": "Connected successfully",
+  "remoteMountErrorNetwork": "Unable to reach the remote server. Existing library entries were kept.",
+  "remoteMountErrorAuth": "Authentication failed. Check username or password.",
+  "remoteMountErrorCert": "Untrusted HTTPS certificate.",
+  "remoteMountErrorNotFound": "Remote folder not found.",
+  "remoteMountErrorUnsupported": "This remote protocol or feature is not supported on this device.",
+  "remoteMountCertDialogTitle": "Trust this certificate?",
+  "remoteMountCertDialogBody": "Server certificate is not trusted by the system.\nHost: {cn}\nIssuer: {issuer}\nSHA-256: {fingerprint}",
+  "@remoteMountCertDialogBody": {
+    "placeholders": {
+      "cn": {"type": "String"},
+      "issuer": {"type": "String"},
+      "fingerprint": {"type": "String"}
+    }
+  },
+  "remoteMountCertTrustAction": "Trust & continue",
+  "remoteDirPickerTitle": "Choose remote folder",
+  "remoteDirPickerSelectCurrent": "Select this folder",
+  "remoteDirPickerEmpty": "No subfolders here",
+  "remoteDirPickerComicCount": "{count, plural, =1{1 comic file in this folder} other{{count} comic files in this folder}}",
+  "@remoteDirPickerComicCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "remoteMountEditTooltip": "Edit connection",
+  "localCenterCancelScan": "Cancel",
+  "localCenterCancelling": "Cancelling…",
+  "localCenterScanCancelled": "Scan cancelled. Indexed books were kept."
 }
