@@ -101,6 +101,9 @@ class _FakeComicFilePicker implements ComicFilePicker {
   }
 
   @override
+  Future<PickedComicFile?> pickSingleImage() async => null;
+
+  @override
   Future<void> clearTemporaryCache() async {}
 }
 

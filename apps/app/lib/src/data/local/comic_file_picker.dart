@@ -37,6 +37,9 @@ abstract interface class ComicFilePicker {
   /// 选择一组漫画内页图片以合成为一本本地漫画（兼容 Android SAF 图片目录导入）。
   Future<List<PickedComicFile>> pickImagePages();
 
+  /// 选择单张本地图片（用于手动设置系列封面等单图选择场景）。
+  Future<PickedComicFile?> pickSingleImage();
+
   /// 清理系统文件选择器在临时目录留下的拷贝缓存。
   Future<void> clearTemporaryCache();
 }
@@ -83,6 +86,17 @@ final class PlatformComicFilePicker implements ComicFilePicker {
   Future<List<PickedComicFile>> pickImagePages() async {
     final files = await FilePicker.pickFiles(type: FileType.image);
     return _mapPlatformFiles(files);
+  }
+
+  @override
+  Future<PickedComicFile?> pickSingleImage() async {
+    final file = await FilePicker.pickFile(type: FileType.image);
+    if (file == null) return null;
+    return PickedComicFile(
+      name: file.name,
+      openRead: file.readAsByteStream,
+      sizeBytes: file.lengthSync() ?? 0,
+    );
   }
 
   @override

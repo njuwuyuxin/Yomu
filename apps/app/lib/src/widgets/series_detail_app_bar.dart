@@ -7,6 +7,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
+import 'package:yomu/src/widgets/local_series_cover_sheet.dart';
 import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu/src/widgets/series_download_menu.dart';
@@ -66,6 +67,13 @@ PreferredSizeWidget buildSeriesDetailAppBar(
             label: l10n.moreActions,
             menuChildren: <Widget>[
               if (series != null && caps.canMutateCatalog) ...<Widget>[
+                GlassMenuItemButton(
+                  key: const Key('series-set-cover'),
+                  label: l10n.setSeriesCover,
+                  onPressed: () => unawaited(
+                    showSetLocalSeriesCoverSheet(context, ref, series),
+                  ),
+                ),
                 GlassMenuItemButton(
                   key: const Key('series-merge-into-other'),
                   label: l10n.mergeIntoAnotherSeries,

@@ -1033,5 +1033,18 @@
     }
   },
   "autoOrganizeEditTitle": "Rename merged series",
-  "deselectAll": "Deselect all"
+  "deselectAll": "Deselect all",
+  "setSeriesCover": "Set cover",
+  "setSeriesCoverSubtitle": "Choose a volume cover or upload an image for \"{title}\"",
+  "@setSeriesCoverSubtitle": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "uploadCustomCover": "Upload custom image",
+  "uploadCustomCoverHint": "Choose an image from photos or files",
+  "usingCustomCoverHint": "Using a custom image · Tap to replace",
+  "chooseVolumeCoverTitle": "Volume covers",
+  "noVolumesForCover": "No volumes in this series",
+  "setCoverFailed": "Couldn't set cover. Try another image."
 }

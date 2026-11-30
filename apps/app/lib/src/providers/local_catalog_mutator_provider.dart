@@ -15,6 +15,8 @@ import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
+export 'package:yomu/src/providers/local_series_cover_mutator.dart';
+
 /// 本地书库删除与变更控制器（协调句柄释放、SQLite 事务、沙盒物理文件清理与 UI 刷新）。
 final Provider<LocalCatalogMutator> localCatalogMutatorProvider =
     Provider<LocalCatalogMutator>(LocalCatalogMutator.new);
@@ -23,6 +25,9 @@ class LocalCatalogMutator {
   LocalCatalogMutator(this._ref);
 
   final Ref _ref;
+
+  /// 供同层扩展（如封面管理）读取共享依赖的只读引用。
+  Ref get ref => _ref;
 
   String _nextSeriesId() => generateLocalEntityId('s');
 

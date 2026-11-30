@@ -289,5 +289,8 @@ final class _StubPicker implements ComicFilePicker {
       const <PickedComicFile>[];
 
   @override
+  Future<PickedComicFile?> pickSingleImage() async => null;
+
+  @override
   Future<void> clearTemporaryCache() async {}
 }

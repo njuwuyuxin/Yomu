@@ -872,5 +872,18 @@
     }
   },
   "autoOrganizeEditTitle": "修改合并后系列名",
-  "deselectAll": "取消全选"
+  "deselectAll": "取消全选",
+  "setSeriesCover": "设置封面",
+  "setSeriesCoverSubtitle": "为「{title}」选择单行本封面或上传本地图片",
+  "@setSeriesCoverSubtitle": {
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
+  "uploadCustomCover": "上传本地图片",
+  "uploadCustomCoverHint": "从相册或文件选择图片作为系列封面",
+  "usingCustomCoverHint": "当前正在使用自定义封面 · 点击更换",
+  "chooseVolumeCoverTitle": "选择单行本封面",
+  "noVolumesForCover": "该系列暂无可选单行本",
+  "setCoverFailed": "设置封面失败，请换一张图片重试"
 }
