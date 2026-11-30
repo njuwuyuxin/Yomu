@@ -18,6 +18,7 @@ class AppUpdateState {
     this.phase = AppUpdatePhase.idle,
     this.autoCheckEnabled = true,
     this.channel = UpdateChannel.stable,
+    this.channelSelectorUnlocked = false,
     this.canInstallInApp = false,
     this.availableRelease,
     this.selectedAsset,
@@ -32,6 +33,7 @@ class AppUpdateState {
   final AppUpdatePhase phase;
   final bool autoCheckEnabled;
   final UpdateChannel channel;
+  final bool channelSelectorUnlocked;
   final bool canInstallInApp;
   final AppReleaseInfo? availableRelease;
   final UpdateApkAsset? selectedAsset;
@@ -54,6 +56,7 @@ class AppUpdateState {
     AppUpdatePhase? phase,
     bool? autoCheckEnabled,
     UpdateChannel? channel,
+    bool? channelSelectorUnlocked,
     bool? canInstallInApp,
     Object? availableRelease = _unset,
     Object? selectedAsset = _unset,
@@ -67,6 +70,8 @@ class AppUpdateState {
     phase: phase ?? this.phase,
     autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
     channel: channel ?? this.channel,
+    channelSelectorUnlocked:
+        channelSelectorUnlocked ?? this.channelSelectorUnlocked,
     canInstallInApp: canInstallInApp ?? this.canInstallInApp,
     availableRelease: identical(availableRelease, _unset)
         ? this.availableRelease

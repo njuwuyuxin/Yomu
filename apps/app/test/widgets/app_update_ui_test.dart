@@ -68,11 +68,101 @@ void main() {
         findsNothing,
       );
       expect(find.byKey(const Key('settings-update-channel')), findsNothing);
+
+      // Tapping version 5 times on Google Play build does not unlock channel.
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byKey(const Key('settings-version')));
+        await tester.pump();
+      }
+      expect(find.byKey(const Key('settings-update-channel')), findsNothing);
     },
   );
 
   testWidgets(
-    'shows update controls and opens AppUpdateDialog on GitHub build',
+    'hides update channel by default and unlocks after 5 consecutive version taps',
+    (WidgetTester tester) async {
+      final store = InMemoryUpdatePrefsStore();
+      await tester.pumpWidget(
+        wrap(
+          const SettingsAboutSection(),
+          overrides: <Override>[
+            selfUpdateEnabledProvider.overrideWithValue(true),
+            updatePrefsStoreProvider.overrideWithValue(store),
+            appUpdaterPlatformProvider.overrideWithValue(_FakePlatform()),
+            appUpdateRepositoryProvider.overrideWithValue(
+              _FakeRepo(sampleRelease),
+            ),
+            appInfoProvider.overrideWith(
+              (Ref ref) async =>
+                  const AppInfo(version: '0.2.1', buildNumber: '3'),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings-check-updates')), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings-auto-check-updates')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('settings-update-channel')), findsNothing);
+
+      final versionTile = find.byKey(const Key('settings-version'));
+
+      // Tap 1: silent so accidental taps are imperceptible.
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const Key('settings-update-channel')), findsNothing);
+
+      // Taps 2..4: show countdown hints without unlocking yet.
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(find.text('3 more taps to unlock update channel'), findsOneWidget);
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(find.text('2 more taps to unlock update channel'), findsOneWidget);
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(find.text('1 more tap to unlock update channel'), findsOneWidget);
+      expect(find.byKey(const Key('settings-update-channel')), findsNothing);
+
+      // Waiting past the consecutive-tap window resets the counter.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(find.byKey(const Key('settings-update-channel')), findsNothing);
+
+      // Complete 4 more rapid taps (5 consecutive total) to unlock.
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(versionTile);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings-update-channel')), findsOneWidget);
+      expect(find.text('Update channel settings unlocked'), findsOneWidget);
+      expect(store.prefs.channelSelectorUnlocked, isTrue);
+      expect(store.prefs.channel, UpdateChannel.stable);
+
+      // Switch to Pre-release once unlocked.
+      await tester.tap(find.text('Pre-release'));
+      await tester.pumpAndSettle();
+      expect(store.prefs.channel, UpdateChannel.prerelease);
+
+      // Tapping version again reports already unlocked.
+      await tester.tap(versionTile);
+      await tester.pump();
+      expect(
+        find.text('Update channel settings are already unlocked'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'shows unlocked update channel and opens AppUpdateDialog on GitHub build',
     (WidgetTester tester) async {
       final platform = _FakePlatform();
       await tester.pumpWidget(
@@ -82,7 +172,10 @@ void main() {
             selfUpdateEnabledProvider.overrideWithValue(true),
             updatePrefsStoreProvider.overrideWithValue(
               InMemoryUpdatePrefsStore(
-                const UpdatePrefs(channel: UpdateChannel.prerelease),
+                const UpdatePrefs(
+                  channel: UpdateChannel.prerelease,
+                  channelSelectorUnlocked: true,
+                ),
               ),
             ),
             appUpdaterPlatformProvider.overrideWithValue(platform),

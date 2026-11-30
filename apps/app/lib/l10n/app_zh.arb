@@ -762,6 +762,14 @@
   "updateChannelStable": "稳定版",
   "updateChannelPrerelease": "测试版",
   "updateChannelPrereleaseHint": "包含 Beta 与 RC 预发布版本。",
+  "updateChannelUnlockRemaining": "再点击 {count} 次解锁更新通道",
+  "@updateChannelUnlockRemaining": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "updateChannelUnlocked": "已解锁更新通道设置",
+  "updateChannelAlreadyUnlocked": "更新通道设置已解锁",
   "updateDialogTitle": "发现新版本",
   "updatePrereleaseTag": "预发布版",
   "updateVersionLabel": "版本 v{version}",

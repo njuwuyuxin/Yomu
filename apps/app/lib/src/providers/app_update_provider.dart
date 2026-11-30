@@ -35,6 +35,7 @@ final Provider<AppUpdateRepository> appUpdateRepositoryProvider =
 class AppUpdateController extends Notifier<AppUpdateState> {
   bool _autoCheckTouched = false;
   bool _channelTouched = false;
+  bool _channelSelectorUnlockedTouched = false;
   bool _cancelRequested = false;
   Future<void>? _restoreFuture;
 
@@ -54,10 +55,30 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     final prefs = await _prefsStore.load();
     final canInstall = await _platform.canInstallApk();
     if (!ref.mounted) return;
+    final unlocked = _channelSelectorUnlockedTouched
+        ? state.channelSelectorUnlocked
+        : prefs.channelSelectorUnlocked;
+    final channel = _channelTouched
+        ? state.channel
+        : (unlocked ? prefs.channel : UpdateChannel.stable);
     state = state.copyWith(
       autoCheckEnabled: _autoCheckTouched ? null : prefs.autoCheckEnabled,
-      channel: _channelTouched ? null : prefs.channel,
+      channel: channel,
+      channelSelectorUnlocked: unlocked,
       canInstallInApp: canInstall,
+    );
+  }
+
+  void unlockChannelSelector() {
+    if (!ref.read(selfUpdateEnabledProvider) || state.channelSelectorUnlocked) {
+      return;
+    }
+    _channelSelectorUnlockedTouched = true;
+    state = state.copyWith(channelSelectorUnlocked: true);
+    unawaited(
+      _prefsStore.update(
+        (UpdatePrefs p) => p.copyWith(channelSelectorUnlocked: true),
+      ),
     );
   }
 

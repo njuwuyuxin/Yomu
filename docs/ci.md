@@ -217,7 +217,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
    git push origin v0.1.0
    ```
    - 稳定版（如 `v0.1.0`、`v1.0.0`）会自动标记为 **Latest**，其附带的 `update-manifest.json` 会被 App 稳定版通道通过 `releases/latest/download/update-manifest.json` 零限流拉取；
-   - 预发布版（含 `-`，如 `v0.2.0-rc.1`、`v0.2.0-beta.1`）会自动标记为 **Pre-release**，供开启「测试版」更新通道的用户尝鲜。
+   - 预发布版（含 `-`，如 `v0.2.0-rc.1`、`v0.2.0-beta.1`）会自动标记为 **Pre-release**，在设置 → 关于中连续点击 5 次「版本」解锁更新通道后，可手动切换到「测试版」通道尝鲜。
 
 ### 6.3 分发渠道构建开关（GitHub 版 vs Google Play 版）
 

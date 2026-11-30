@@ -221,6 +221,73 @@ void main() {
       expect(store.prefs.releasesApiEtag, isNull);
     },
   );
+
+  test('defaults to locked stable channel and persists unlockChannelSelector', () async {
+    final store = InMemoryUpdatePrefsStore(
+      const UpdatePrefs(
+        channel: UpdateChannel.prerelease,
+        channelSelectorUnlocked: false,
+      ),
+    );
+    final repo = _StubUpdateRepository(
+      result: const FetchReleaseResult(release: releaseV030),
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[
+        selfUpdateEnabledProvider.overrideWithValue(true),
+        updatePrefsStoreProvider.overrideWithValue(store),
+        appUpdateRepositoryProvider.overrideWithValue(repo),
+        appUpdaterPlatformProvider.overrideWithValue(_StubUpdaterPlatform()),
+        appInfoProvider.overrideWith(
+          (Ref ref) async => const AppInfo(version: '0.2.1', buildNumber: '3'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // Even if persisted channel was prerelease while locked, checks use stable.
+    await container
+        .read(appUpdateProvider.notifier)
+        .checkForUpdates(manual: true, now: DateTime.utc(2026, 12, 1));
+    expect(container.read(appUpdateProvider).channelSelectorUnlocked, isFalse);
+    expect(container.read(appUpdateProvider).channel, UpdateChannel.stable);
+    expect(repo.lastChannel, UpdateChannel.stable);
+
+    container.read(appUpdateProvider.notifier).unlockChannelSelector();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(appUpdateProvider).channelSelectorUnlocked, isTrue);
+    expect(store.prefs.channelSelectorUnlocked, isTrue);
+  });
+
+  test('UpdatePrefs.fromJson preserves legacy prerelease opt-in', () {
+    final legacyStable = UpdatePrefs.fromJson(<String, Object?>{
+      'channel': 'stable',
+    });
+    expect(legacyStable.channel, UpdateChannel.stable);
+    expect(legacyStable.channelSelectorUnlocked, isFalse);
+
+    final legacyPrerelease = UpdatePrefs.fromJson(<String, Object?>{
+      'channel': 'prerelease',
+    });
+    expect(legacyPrerelease.channel, UpdateChannel.prerelease);
+    expect(legacyPrerelease.channelSelectorUnlocked, isTrue);
+
+    final explicitLocked = UpdatePrefs.fromJson(<String, Object?>{
+      'channel': 'prerelease',
+      'channelSelectorUnlocked': false,
+    });
+    expect(explicitLocked.channelSelectorUnlocked, isFalse);
+
+    final roundTrip = UpdatePrefs.fromJson(
+      const UpdatePrefs(
+        channel: UpdateChannel.stable,
+        channelSelectorUnlocked: true,
+      ).toJson(),
+    );
+    expect(roundTrip.channel, UpdateChannel.stable);
+    expect(roundTrip.channelSelectorUnlocked, isTrue);
+  });
 }
 
 class _StubUpdateRepository implements AppUpdateRepository {
@@ -229,6 +296,7 @@ class _StubUpdateRepository implements AppUpdateRepository {
   final FetchReleaseResult result;
   final String? downloadedPath;
   AppUpdateFailure? errorOnFetch;
+  UpdateChannel? lastChannel;
   int fetchCount = 0;
   int downloadCount = 0;
 
@@ -238,6 +306,7 @@ class _StubUpdateRepository implements AppUpdateRepository {
     String? etag,
   }) async {
     fetchCount++;
+    lastChannel = channel;
     if (errorOnFetch != null) throw errorOnFetch!;
     return result;
   }

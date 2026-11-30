@@ -923,6 +923,14 @@
   "updateChannelStable": "Stable",
   "updateChannelPrerelease": "Pre-release",
   "updateChannelPrereleaseHint": "Includes beta and release-candidate builds.",
+  "updateChannelUnlockRemaining": "{count, plural, =1{1 more tap to unlock update channel} other{{count} more taps to unlock update channel}}",
+  "@updateChannelUnlockRemaining": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "updateChannelUnlocked": "Update channel settings unlocked",
+  "updateChannelAlreadyUnlocked": "Update channel settings are already unlocked",
   "updateDialogTitle": "Update available",
   "updatePrereleaseTag": "Pre-release",
   "updateVersionLabel": "Version v{version}",

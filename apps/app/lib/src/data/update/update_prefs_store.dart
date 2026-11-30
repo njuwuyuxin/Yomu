@@ -10,6 +10,7 @@ class UpdatePrefs {
   const UpdatePrefs({
     this.autoCheckEnabled = true,
     this.channel = UpdateChannel.stable,
+    this.channelSelectorUnlocked = false,
     this.skippedVersion,
     this.lastCheckedAtMs,
     this.releasesApiEtag,
@@ -19,6 +20,7 @@ class UpdatePrefs {
 
   final bool autoCheckEnabled;
   final UpdateChannel channel;
+  final bool channelSelectorUnlocked;
   final String? skippedVersion;
   final int? lastCheckedAtMs;
 
@@ -32,12 +34,15 @@ class UpdatePrefs {
   UpdatePrefs copyWith({
     bool? autoCheckEnabled,
     UpdateChannel? channel,
+    bool? channelSelectorUnlocked,
     Object? skippedVersion = _unset,
     Object? lastCheckedAtMs = _unset,
     Object? releasesApiEtag = _unset,
   }) => UpdatePrefs(
     autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
     channel: channel ?? this.channel,
+    channelSelectorUnlocked:
+        channelSelectorUnlocked ?? this.channelSelectorUnlocked,
     skippedVersion: identical(skippedVersion, _unset)
         ? this.skippedVersion
         : skippedVersion as String?,
@@ -52,6 +57,7 @@ class UpdatePrefs {
   Map<String, Object?> toJson() => <String, Object?>{
     'autoCheckEnabled': autoCheckEnabled,
     'channel': channel.code,
+    'channelSelectorUnlocked': channelSelectorUnlocked,
     if (skippedVersion != null && skippedVersion!.isNotEmpty)
       'skippedVersion': skippedVersion,
     if (lastCheckedAtMs != null) 'lastCheckedAtMs': lastCheckedAtMs,
@@ -59,19 +65,25 @@ class UpdatePrefs {
       'releasesApiEtag': releasesApiEtag,
   };
 
-  factory UpdatePrefs.fromJson(Map<String, Object?> json) => UpdatePrefs(
-    autoCheckEnabled: json['autoCheckEnabled'] is bool
-        ? json['autoCheckEnabled']! as bool
-        : true,
-    channel: updateChannelFromCode(
+  factory UpdatePrefs.fromJson(Map<String, Object?> json) {
+    final channel = updateChannelFromCode(
       json['channel'] is String ? json['channel']! as String : null,
-    ),
-    skippedVersion: _nonEmptyString(json['skippedVersion']),
-    lastCheckedAtMs: json['lastCheckedAtMs'] is int
-        ? json['lastCheckedAtMs']! as int
-        : null,
-    releasesApiEtag: _nonEmptyString(json['releasesApiEtag']),
-  );
+    );
+    return UpdatePrefs(
+      autoCheckEnabled: json['autoCheckEnabled'] is bool
+          ? json['autoCheckEnabled']! as bool
+          : true,
+      channel: channel,
+      channelSelectorUnlocked: json['channelSelectorUnlocked'] is bool
+          ? json['channelSelectorUnlocked']! as bool
+          : channel == UpdateChannel.prerelease,
+      skippedVersion: _nonEmptyString(json['skippedVersion']),
+      lastCheckedAtMs: json['lastCheckedAtMs'] is int
+          ? json['lastCheckedAtMs']! as int
+          : null,
+      releasesApiEtag: _nonEmptyString(json['releasesApiEtag']),
+    );
+  }
 
   static const Object _unset = Object();
 }
