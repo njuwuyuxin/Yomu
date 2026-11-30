@@ -62,8 +62,9 @@ List<ExternalImageFolderCandidate> collectExternalImageFolderCandidates(
     final dirKey = pair.key;
     if (dirKey.isEmpty || archiveDirs.contains(dirKey)) continue;
     final imgs = pair.value;
-    // 仅有单张 cover.*/folder.*/poster.* 且无其他页图时，属于父系列侧车封面，不当作单册漫画。
-    if (imgs.length == 1 && sidecarCoverPriority(imgs.single.name) != null) {
+    final hasComicInfo = comicInfoByDir.containsKey(dirKey);
+    // 至少 2 张图片或带 ComicInfo.xml 才视作散图漫画，避免单张杂图/侧车封面误入库。
+    if (imgs.length < 2 && !hasComicInfo) {
       continue;
     }
     imgs.sort((a, b) => naturalCompare(a.name, b.name));

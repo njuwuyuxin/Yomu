@@ -97,6 +97,19 @@ final class ExternalDirectoryScanner {
     );
     var nextIndex = 0;
 
+    if (totalCandidates > 0) {
+      onProgress?.call(
+        ExternalScanProgress(
+          rootId: root.id,
+          scanned: 0,
+          total: totalCandidates,
+          currentName: archiveCandidates.isNotEmpty
+              ? archiveCandidates.first.name
+              : folderCandidates.first.folderName,
+        ),
+      );
+    }
+
     Future<void> runWorker() async {
       while (true) {
         if (cancelToken?.isCancelled == true) return;

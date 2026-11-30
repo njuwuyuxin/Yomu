@@ -92,10 +92,10 @@ class ProgressDatabase extends _$ProgressDatabase {
         await _backfillEmptyScopesToV7();
       }
       if (from < 8) {
-        if (from >= 4) {
+        if (from >= 4 && await _tableExists('local_books_rows')) {
           await m.addColumn(localBooksRows, localBooksRows.sourceEtag);
         }
-        if (from >= 6) {
+        if (from >= 6 && await _tableExists('local_mounted_roots_rows')) {
           await m.addColumn(
             localMountedRootsRows,
             localMountedRootsRows.configJson,
@@ -274,5 +274,13 @@ class ProgressDatabase extends _$ProgressDatabase {
     return (delete(
       localProgress,
     )..where((t) => t.scope.equals(normalizedScope))).go();
+  }
+
+  Future<bool> _tableExists(String tableName) async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: <Variable<Object>>[Variable.withString(tableName)],
+    ).get();
+    return rows.isNotEmpty;
   }
 }
