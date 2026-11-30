@@ -5,9 +5,57 @@ import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+
+/// iOS `Files.app`（App Documents 目录）自发现挂载根的固定 ID（LMB-09）。
+const String kIosFilesRootId = 'root_ios_files_documents';
+
+/// 单次增量扫描进度快照。
+final class ExternalScanProgress {
+  const ExternalScanProgress({
+    required this.rootId,
+    required this.scanned,
+    required this.total,
+    required this.currentName,
+  });
+
+  final String rootId;
+  final int scanned;
+  final int total;
+  final String currentName;
+}
+
+/// 单次增量扫描统计结果。
+final class ExternalScanSummary {
+  const ExternalScanSummary({
+    this.added = 0,
+    this.updated = 0,
+    this.skipped = 0,
+    this.removed = 0,
+    this.failed = 0,
+    this.cloudPlaceholders = 0,
+  });
+
+  final int added;
+  final int updated;
+  final int skipped;
+  final int removed;
+  final int failed;
+  final int cloudPlaceholders;
+
+  ExternalScanSummary operator +(ExternalScanSummary other) =>
+      ExternalScanSummary(
+        added: added + other.added,
+        updated: updated + other.updated,
+        skipped: skipped + other.skipped,
+        removed: removed + other.removed,
+        failed: failed + other.failed,
+        cloudPlaceholders: cloudPlaceholders + other.cloudPlaceholders,
+      );
+}
 
 /// 基于 [ExternalRootsBridge] 的外部挂载文件随机访问字节源（LMB-08）。
 ///
@@ -113,6 +161,52 @@ String externalParentDirKey(String relPath) {
   final parts = norm.split('/').where((s) => s.isNotEmpty).toList();
   if (parts.length < 2) return '';
   return parts.sublist(0, parts.length - 1).join('/');
+}
+
+/// 从相对路径提取直接父目录名；位于挂载根目录（第 1 层）时返回 `null`。
+String? parentFolderFromRelativePath(String relPath) {
+  final norm = relPath.replaceAll(r'\', '/');
+  final parts = norm.split('/').where((s) => s.isNotEmpty).toList();
+  if (parts.length < 2) return null;
+  return parts[parts.length - 2];
+}
+
+/// 判断路径是否为外部原位挂载扫描支持的 PDF 文件（排除隐藏文件与 `__MACOSX`）。
+bool isExternalPdfPath(String rawPath) {
+  final norm = rawPath.replaceAll(r'\', '/');
+  if (norm.isEmpty || norm.endsWith('/')) return false;
+  final segments = norm.split('/');
+  for (final seg in segments) {
+    if (seg.isEmpty) continue;
+    if (seg == '__MACOSX' || seg.startsWith('.')) return false;
+  }
+  return segments.last.toLowerCase().endsWith('.pdf');
+}
+
+/// 判断路径是否为外部原位挂载扫描支持的漫画文件（CBZ / ZIP / EPUB / CBT / TAR / PDF）。
+bool isExternalScannableComicFile(String rawPath) =>
+    isNestedComicArchivePath(rawPath) || isExternalPdfPath(rawPath);
+
+/// 为外部挂载条目打开原位读取器（扫描阶段关闭全页宽高嗅探，避免 Deflate 全量解压与海量 SAF IPC）。
+Future<ComicArchiveReader> openExternalEntryReaderForScan({
+  required ExternalRootsBridge bridge,
+  required NativePdfBridge pdfBridge,
+  required MountedExternalRoot root,
+  required ExternalTreeEntry entry,
+}) async {
+  if (isExternalPdfPath(entry.name)) {
+    return NativePdfComicReader.open(pdfBridge, entry.uri);
+  }
+  final useBridge = root.kind != ExternalRootKind.localDirectory;
+  final RandomAccessByteSource source = useBridge
+      ? ExternalRangeByteSource(
+          bridge: bridge,
+          uri: entry.uri,
+          root: root,
+          knownLength: entry.sizeBytes > 0 ? entry.sizeBytes : null,
+        )
+      : await FileByteSource.open(File(entry.uri));
+  return openComicArchive(source, sniffDimensions: false);
 }
 
 Future<Uint8List?> _readExternalSmallFile(

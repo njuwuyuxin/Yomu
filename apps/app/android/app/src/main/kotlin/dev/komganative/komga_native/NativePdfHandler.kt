@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import io.flutter.plugin.common.MethodCall
@@ -123,11 +124,16 @@ class NativePdfHandler(
             openDocs.remove(path)
             closeQuietly(existing)
         }
-        val file = File(path)
-        if (!file.exists()) {
-            throw IllegalStateException("PDF file does not exist: $path")
+        val pfd = if (path.startsWith("content://")) {
+            activity.applicationContext.contentResolver.openFileDescriptor(Uri.parse(path), "r")
+                ?: throw IllegalStateException("Unable to open SAF PDF URI: $path")
+        } else {
+            val file = File(path)
+            if (!file.exists()) {
+                throw IllegalStateException("PDF file does not exist: $path")
+            }
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }
-        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = try {
             if (Build.VERSION.SDK_INT >= 35 && !password.isNullOrEmpty()) {
                 val params = LoadParams.Builder().setPassword(password).build()

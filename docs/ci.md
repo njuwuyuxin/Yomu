@@ -67,7 +67,7 @@
 | `ci.yml` | push to main、PR（忽略 `docs/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 分析 + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart` |
 | `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
-| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 构建分架构与通用 release APK → `apksigner` 验签 → 自动发布到 GitHub Releases（附 `SHA256SUMS.txt`） |
+| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 生成 `SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
 
 **为什么黄金图单独留在 Windows、其余门禁放到 Ubuntu**：黄金图基线以 Windows 为唯一平台（`AGENTS.md` 的约定），在 Linux/macOS 上跑会因字体光栅化差异失配；但 Windows runner 的 Flutter 环境恢复与全量单测显著慢于 Ubuntu，因此把非黄金门禁与全量测试拆到 `ubuntu-latest` 与 `windows-latest` 并行执行，大幅缩短单次 CI 墙钟时间。两端都走同一个 `tool/ci.dart`（`check --no-goldens` 与 `check-golden`），本地仍只需跑 `dart run tool/ci.dart check`。
 
@@ -216,8 +216,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
    git tag -a v0.1.0 -m "Release v0.1.0"
    git push origin v0.1.0
    ```
-   - 稳定版（如 `v0.1.0`、`v1.0.0`）会自动标记为 **Latest**；
-   - 预发布版（含 `-`，如 `v0.2.0-rc.1`、`v0.2.0-beta.1`）会自动标记为 **Pre-release**。
+   - 稳定版（如 `v0.1.0`、`v1.0.0`）会自动标记为 **Latest**，其附带的 `update-manifest.json` 会被 App 稳定版通道通过 `releases/latest/download/update-manifest.json` 零限流拉取；
+   - 预发布版（含 `-`，如 `v0.2.0-rc.1`、`v0.2.0-beta.1`）会自动标记为 **Pre-release**，供开启「测试版」更新通道的用户尝鲜。
+
+### 6.3 分发渠道构建开关（GitHub 版 vs Google Play 版）
+
+应用内自更新功能通过单一编译期开关 `YOMU_ENABLE_SELF_UPDATE` 同时控制 Dart UI/逻辑与 Android 清单权限：
+
+| 分发渠道 | 构建命令 | 行为与权限 |
+|---|---|---|
+| **GitHub 分发版（默认）** | `flutter build apk --release`（或显式 `--dart-define=YOMU_ENABLE_SELF_UPDATE=true`） | 开启应用内检查更新、Pre-release 通道切换、SHA-256 校验与安装；Gradle 自动合并 `:self_update_permission`（含 `REQUEST_INSTALL_PACKAGES` 与 `FileProvider`） |
+| **Google Play 分发版** | `flutter build appbundle --release --dart-define=YOMU_ENABLE_SELF_UPDATE=false` | 完全隐藏自更新 UI 与后台检测；Gradle 自动跳过 `:self_update_permission`，产物清单**不含** `REQUEST_INSTALL_PACKAGES` |
 
 ---
 

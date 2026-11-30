@@ -41,6 +41,39 @@ import UIKit
         result(FlutterMethodNotImplemented)
       }
     }
+
+    let updaterChannel = FlutterMethodChannel(
+      name: "yomu/app_updater",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    updaterChannel.setMethodCallHandler { (call: FlutterMethodCall, result: @escaping FlutterResult) in
+      switch call.method {
+      case "canInstallApk":
+        result(false)
+      case "getSupportedAbis":
+        result([String]())
+      case "installApk":
+        result(FlutterError(code: "UNSUPPORTED", message: "APK install is Android-only", details: nil))
+      case "openExternalUrl":
+        let args = call.arguments as? [String: Any]
+        guard
+          let rawUrl = args?["url"] as? String,
+          let url = URL(string: rawUrl),
+          let scheme = url.scheme?.lowercased(),
+          scheme == "https" || scheme == "http"
+        else {
+          result(false)
+          return
+        }
+        DispatchQueue.main.async {
+          UIApplication.shared.open(url, options: [:]) { opened in
+            result(opened)
+          }
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 
   private func handleSaveImage(call: FlutterMethodCall, result: @escaping FlutterResult) {

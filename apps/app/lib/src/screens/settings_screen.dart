@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/providers/app_info_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/download_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
@@ -10,6 +9,7 @@ import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/widgets/download_settings_section.dart';
 import 'package:yomu/src/widgets/settings_backup_section.dart';
 import 'package:yomu/src/widgets/settings_library_reading_sections.dart';
+import 'package:yomu/src/widgets/settings_update_section.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,7 +34,6 @@ class SettingsScreen extends ConsumerWidget {
     final downloads = ref.watch(downloadsUsageProvider).value;
     final localUsage = ref.watch(localStorageUsageProvider).value;
     final cacheUsage = usage.value;
-    final appInfo = ref.watch(appInfoProvider).value;
     // 不用 AsyncValue.when：Riverpod 3 首次失败是 AsyncLoading + hasError，
     // 按值/错误位判断才不会把"算不出来"显示成永久 loading。
     final cacheSubtitle = cacheUsage != null
@@ -233,29 +232,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const DownloadSettingsSection(),
                     const SettingsBackupSection(),
-                    AppListGroup(
-                      header: l10n.about,
-                      children: <Widget>[
-                        ListTile(
-                          key: const Key('settings-version'),
-                          title: Text(l10n.version),
-                          // 真的版本号来自构建产物（ADR 0007）；还没读到/读不到时
-                          // 立刻回退到 pubspec 版本常量，不留一个 "—" 的空窗。
-                          trailing: Text(appInfo?.label ?? kFallbackAppVersion),
-                        ),
-                        ListTile(
-                          key: const Key('settings-licenses'),
-                          leading: const Icon(Icons.description_outlined),
-                          title: Text(l10n.openSourceLicenses),
-                          onTap: () => showLicensePage(
-                            context: context,
-                            applicationName: 'Yomu',
-                            applicationVersion:
-                                appInfo?.version ?? kFallbackAppVersion,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const SettingsAboutSection(),
                   ],
                 ),
               ),

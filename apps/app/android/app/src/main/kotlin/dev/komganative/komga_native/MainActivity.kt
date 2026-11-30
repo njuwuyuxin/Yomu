@@ -51,6 +51,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         pendingStoragePermissionCallback = null
+        externalRootsHandler?.closeAll()
         nativePdfHandler?.closeAll()
         ioExecutor.shutdown()
         super.onDestroy()
@@ -153,6 +154,14 @@ class MainActivity : FlutterActivity() {
             NativeArchiveHandler.CHANNEL,
         ).setMethodCallHandler { call, result ->
             archiveHandler.handle(call, result)
+        }
+
+        val updaterHandler = AppUpdaterHandler(this, ioExecutor)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AppUpdaterHandler.CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            updaterHandler.handle(call, result)
         }
     }
 

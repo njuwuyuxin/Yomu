@@ -196,4 +196,72 @@ void main() {
     expect(find.byKey(const Key('local-center-roots-empty')), findsOneWidget);
     expect(cbzFile.existsSync(), isTrue);
   });
+
+  testWidgets('扫描含失败文件时展示失败计数横幅', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 920 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    final extDir = Directory.systemTemp.createTempSync('yomu_center_fail_');
+    final sandboxDir = Directory.systemTemp.createTempSync('yomu_center_fsb_');
+    File('${extDir.path}/good.cbz').writeAsBytesSync(
+      _buildCbz(<String, List<int>>{'01.png': _fakePng(800, 1200)}),
+    );
+    File('${extDir.path}/broken.cbz').writeAsBytesSync(<int>[0x50, 0x4B, 3, 4]);
+    final db = ProgressDatabase(NativeDatabase.memory());
+    final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
+    final bridge = _FakeMountBridge(extDir);
+
+    addTearDown(() async {
+      await db.close();
+      if (extDir.existsSync()) extDir.deleteSync(recursive: true);
+      if (sandboxDir.existsSync()) sandboxDir.deleteSync(recursive: true);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          progressDatabaseProvider.overrideWithValue(db),
+          localComicsStorageProvider.overrideWithValue(storage),
+          externalRootsBridgeProvider.overrideWithValue(bridge),
+          externalDirectoryScannerProvider.overrideWithValue(
+            ExternalDirectoryScanner(
+              db: db,
+              storage: storage,
+              bridge: bridge,
+              coverEncoder: (
+                Uint8List raw, {
+                required ReadingDirection direction,
+              }) async => raw,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.light(),
+          home: const LocalLibraryCenterScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('local-center-mount-root')));
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (find
+            .byKey(const Key('local-center-scan-summary'))
+            .evaluate()
+            .isEmpty &&
+        DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('local-center-scan-summary')), findsOneWidget);
+    expect(find.textContaining('1 failed'), findsOneWidget);
+  });
 }

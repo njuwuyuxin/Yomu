@@ -92,6 +92,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Verify tag matches pubspec.yaml version
         shell: bash
@@ -208,11 +210,11 @@ jobs:
 
       - name: Build split-per-ABI release APKs
         working-directory: apps/app
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --dart-define=YOMU_ENABLE_SELF_UPDATE=true
 
       - name: Build universal release APK
         working-directory: apps/app
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=YOMU_ENABLE_SELF_UPDATE=true
 
       - name: Verify APK signing & prepare release assets
         shell: bash
@@ -258,8 +260,61 @@ jobs:
             cd "${OUT_DIR}"
             sha256sum *.apk > SHA256SUMS.txt
           )
+
+          # 生成静态 update-manifest.json（方案 B：供 App 零限流检查更新与 SHA-256 校验）
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ -n "${PREV_TAG}" ]; then
+            RAW_NOTES="$(git log "${PREV_TAG}..${TAG}" --no-merges --pretty=format:'- %s' -n 30)"
+          else
+            RAW_NOTES="$(git log "${TAG}" --no-merges --pretty=format:'- %s' -n 20)"
+          fi
+          RELEASE_NOTES="${RAW_NOTES}" python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          version = tag[1:] if tag.startswith(("v", "V")) else tag
+          prerelease = "-" in version
+          notes = os.environ.get("RELEASE_NOTES", "").strip()
+          out_dir = Path("release-assets")
+
+          abis = ("arm64-v8a", "armeabi-v7a", "x86_64", "universal")
+          android_assets = {}
+          for abi in abis:
+              file_name = f"Yomu-{tag}-android-{abi}.apk"
+              apk_path = out_dir / file_name
+              digest = hashlib.sha256(apk_path.read_bytes()).hexdigest()
+              android_assets[abi] = {
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{file_name}",
+                  "sha256": digest,
+                  "size": apk_path.stat().st_size,
+              }
+
+          manifest = {
+              "version": version,
+              "tag": tag,
+              "prerelease": prerelease,
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc)
+              .replace(microsecond=0)
+              .isoformat()
+              .replace("+00:00", "Z"),
+              "notes": notes,
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "android": android_assets,
+          }
+          (out_dir / "update-manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
           ls -lh "${OUT_DIR}"
           cat "${OUT_DIR}/SHA256SUMS.txt"
+          cat "${OUT_DIR}/update-manifest.json"
 
       - name: Publish GitHub Release
         shell: bash

@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -14,10 +15,44 @@ if (hasReleaseSigning) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
+/**
+ * 解析分发渠道自更新开关（与 Dart 侧 `YOMU_ENABLE_SELF_UPDATE` 单一真相源保持一致）：
+ * - 默认 `true`（GitHub 分发版与日常本地开发）；
+ * - Google Play 构建传 `--dart-define=YOMU_ENABLE_SELF_UPDATE=false`（或 `-PYOMU_ENABLE_SELF_UPDATE=false`），
+ *   会自动跳过 `:self_update_permission` 依赖，使打包产物彻底不包含 `REQUEST_INSTALL_PACKAGES`。
+ */
+fun resolveEnableSelfUpdate(): Boolean {
+    val explicitProp = project.findProperty("YOMU_ENABLE_SELF_UPDATE")?.toString()?.trim()
+    if (explicitProp != null) {
+        return !explicitProp.equals("false", ignoreCase = true)
+    }
+    val rawDefines = project.findProperty("dart-defines")?.toString()
+    if (!rawDefines.isNullOrBlank()) {
+        for (entry in rawDefines.split(",")) {
+            val trimmed = entry.trim()
+            if (trimmed.isEmpty()) continue
+            val decoded = runCatching {
+                String(Base64.getDecoder().decode(trimmed), Charsets.UTF_8)
+            }.getOrNull() ?: continue
+            if (decoded.startsWith("YOMU_ENABLE_SELF_UPDATE=")) {
+                val value = decoded.substringAfter("=").trim()
+                return !value.equals("false", ignoreCase = true)
+            }
+        }
+    }
+    return true
+}
+
+val enableSelfUpdate = resolveEnableSelfUpdate()
+
 android {
     namespace = "dev.komganative.komga_native"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -34,6 +69,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField("boolean", "ENABLE_SELF_UPDATE", "$enableSelfUpdate")
     }
 
     signingConfigs {
@@ -89,6 +125,9 @@ flutter {
 }
 
 dependencies {
+    if (enableSelfUpdate) {
+        implementation(project(":self_update_permission"))
+    }
     // ADR 0010: Android 原生 CB7 (7z/LZMA2) 与 CBR (RAR4) 解码依赖（零 NDK ABI 体积膨胀）。
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")

@@ -4,6 +4,7 @@
 /// 抽象值（如 [EinkInfo]），断点判断统一收敛至 `komga_design_system` 的 `WindowSizeClass`（AGENTS.md 不变量 6）。
 library;
 
+export 'src/app_updater.dart';
 export 'src/device_profile.dart';
 export 'src/external_roots.dart';
 export 'src/hardware_keys.dart';

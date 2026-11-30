@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/download/download_service.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/providers/app_update_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/screens/connection_screen.dart';
@@ -19,6 +20,7 @@ import 'package:yomu/src/screens/splash_screen.dart';
 import 'package:yomu/src/session/certificate_prompt.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
+import 'package:yomu/src/widgets/app_update_dialog.dart';
 import 'package:yomu/src/widgets/certificate_panel.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -473,6 +475,86 @@ void main() {
       textScale: 1.3,
     );
   });
+
+  Future<void> pumpUpdateDialogGolden(
+    WidgetTester tester, {
+    required String name,
+    required Size size,
+    required ThemeData theme,
+  }) async {
+    await pumpGoldenScreen(
+      tester,
+      screen: const Scaffold(body: Center(child: AppUpdateDialog())),
+      size: size,
+      theme: theme,
+      overrides: <Override>[
+        selfUpdateEnabledProvider.overrideWithValue(true),
+        appUpdateProvider.overrideWith(_GoldenAppUpdateController.new),
+      ],
+    );
+    await expectGolden(tester, name);
+  }
+
+  testWidgets('update_dialog@phone_light', (WidgetTester tester) async {
+    await pumpUpdateDialogGolden(
+      tester,
+      name: 'update_dialog@phone_light',
+      size: GoldenSizes.phone,
+      theme: AppTheme.light(),
+    );
+  });
+
+  testWidgets('update_dialog@tablet_dark', (WidgetTester tester) async {
+    await pumpUpdateDialogGolden(
+      tester,
+      name: 'update_dialog@tablet_dark',
+      size: GoldenSizes.tablet,
+      theme: AppTheme.dark(),
+    );
+  });
+
+  testWidgets('update_dialog@eink', (WidgetTester tester) async {
+    await pumpUpdateDialogGolden(
+      tester,
+      name: 'update_dialog@eink',
+      size: GoldenSizes.eink,
+      theme: AppTheme.eink(),
+    );
+  });
+}
+
+class _GoldenAppUpdateController extends AppUpdateController {
+  @override
+  AppUpdateState build() => const AppUpdateState(
+    phase: AppUpdatePhase.available,
+    canInstallInApp: true,
+    channel: UpdateChannel.prerelease,
+    availableRelease: AppReleaseInfo(
+      version: '0.3.0-rc.1',
+      tag: 'v0.3.0-rc.1',
+      isPrerelease: true,
+      notes:
+          '- Pure GitHub Releases self-update with SHA-256 verification\n'
+          '- Pre-release channel toggle in Settings\n'
+          '- Clean Google Play build switch without install permissions',
+      releaseUrl: 'https://github.com/njuwuyuxin/Yomu/releases/tag/v0.3.0-rc.1',
+      androidAssets: <String, UpdateApkAsset>{
+        'arm64-v8a': UpdateApkAsset(
+          abi: 'arm64-v8a',
+          url: 'https://github.com/njuwuyuxin/Yomu/releases/download/v0.3.0-rc.1/Yomu-v0.3.0-rc.1-android-arm64-v8a.apk',
+          sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          sizeBytes: 24600000,
+        ),
+      },
+    ),
+    selectedAsset: UpdateApkAsset(
+      abi: 'arm64-v8a',
+      url: 'https://github.com/njuwuyuxin/Yomu/releases/download/v0.3.0-rc.1/Yomu-v0.3.0-rc.1-android-arm64-v8a.apk',
+      sha256:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      sizeBytes: 24600000,
+    ),
+  );
 }
 
 /// 黄金图用的下载服务：不会真的跑下载，只负责让"已下载"查询返回 null。

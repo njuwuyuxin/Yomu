@@ -618,6 +618,17 @@
       "removed": {"type": "int"}
     }
   },
+  "localCenterScanResultWithFailures": "扫描完成：新增 {added}、更新 {updated}、跳过未变 {skipped}、清理失效 {removed}（失败 {failed}）",
+  "@localCenterScanResultWithFailures": {
+    "placeholders": {
+      "added": {"type": "int"},
+      "updated": {"type": "int"},
+      "skipped": {"type": "int"},
+      "removed": {"type": "int"},
+      "failed": {"type": "int"}
+    }
+  },
+  "localCenterScanFailed": "扫描意外中断，请检查目录权限后重试",
   "folderTreeSwitchFolders": "按文件夹树浏览",
   "folderTreeSwitchSeries": "按系列视图浏览",
   "folderTreeRoot": "根目录",
@@ -735,5 +746,57 @@
   "readerFilterCustomHint": "微调对比度、纸底去灰漂白阈值与灰阶开关。",
   "readerFilterContrast": "对比度",
   "readerFilterWhitePoint": "纸底去灰",
-  "readerFilterGrayscaleToggle": "转为黑白灰阶"
+  "readerFilterGrayscaleToggle": "转为黑白灰阶",
+  "updateCheck": "检查更新",
+  "updateChecking": "正在检查更新…",
+  "updateUpToDate": "当前已是最新版本",
+  "updateAvailableBadge": "发现新版 v{version}",
+  "@updateAvailableBadge": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "updateAutoCheck": "启动时自动检查更新",
+  "updateAutoCheckHint": "每天静默检查一次 GitHub Releases 新版本。",
+  "updateChannel": "更新通道",
+  "updateChannelStable": "稳定版",
+  "updateChannelPrerelease": "测试版",
+  "updateChannelPrereleaseHint": "包含 Beta 与 RC 预发布版本。",
+  "updateDialogTitle": "发现新版本",
+  "updatePrereleaseTag": "预发布版",
+  "updateVersionLabel": "版本 v{version}",
+  "@updateVersionLabel": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "updatePackageMeta": "{abi} · {size}",
+  "@updatePackageMeta": {
+    "placeholders": {
+      "abi": {"type": "String"},
+      "size": {"type": "String"}
+    }
+  },
+  "updateNoReleaseNotes": "该版本未附带更新说明。",
+  "updateDownloadAndInstall": "下载并安装",
+  "updateContinueInstall": "继续安装",
+  "updateOpenInBrowser": "前往 GitHub 下载",
+  "updateSkipVersion": "忽略此版本",
+  "updateLater": "稍后",
+  "updateDownloading": "正在下载安装包… {progress}",
+  "@updateDownloading": {
+    "placeholders": {
+      "progress": {"type": "String"}
+    }
+  },
+  "updateVerifying": "正在校验 SHA-256 完整性…",
+  "updateReadyHint": "已唤起系统安装器，请按系统提示完成更新。",
+  "updatePermissionHint": "请在系统设置中允许 Yomu 安装未知来源应用，授权后返回点击「继续安装」。",
+  "updateErrorNetwork": "无法连接到 GitHub，请检查网络或点击下方按钮在浏览器中下载。",
+  "updateErrorRateLimited": "GitHub API 触发匿名限流，请稍后再试或直接在浏览器中打开。",
+  "updateErrorParse": "更新清单格式异常，无法解析。",
+  "updateErrorNoAsset": "未找到适配本机架构的 Android 安装包。",
+  "updateErrorChecksum": "安装包 SHA-256 校验未通过，已自动删除以确保安全。",
+  "updateErrorInstall": "未能唤起系统安装器，请改用浏览器下载安装。",
+  "updateErrorUnsupported": "当前平台不支持应用内直接安装。"
 }

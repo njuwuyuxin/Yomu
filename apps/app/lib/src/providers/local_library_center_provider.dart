@@ -61,6 +61,7 @@ final class LocalLibraryScanState {
     this.scanned = 0,
     this.total = 0,
     this.lastSummary,
+    this.lastError,
   });
 
   final bool scanning;
@@ -68,6 +69,7 @@ final class LocalLibraryScanState {
   final int scanned;
   final int total;
   final ExternalScanSummary? lastSummary;
+  final String? lastError;
 
   LocalLibraryScanState copyWith({
     bool? scanning,
@@ -75,12 +77,15 @@ final class LocalLibraryScanState {
     int? scanned,
     int? total,
     ExternalScanSummary? lastSummary,
+    String? lastError,
+    bool clearLastError = false,
   }) => LocalLibraryScanState(
     scanning: scanning ?? this.scanning,
     currentRootName: currentRootName ?? this.currentRootName,
     scanned: scanned ?? this.scanned,
     total: total ?? this.total,
     lastSummary: lastSummary ?? this.lastSummary,
+    lastError: clearLastError ? null : (lastError ?? this.lastError),
   );
 }
 
@@ -131,11 +136,18 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       state = LocalLibraryScanState(scanning: false, lastSummary: summary);
       _refreshShelf();
       return summary;
-    } on Object {
+    } on Object catch (error, stack) {
+      debugPrint(
+        'LocalLibraryScan: scanSingleRoot(${root.displayName}) failed: $error\n$stack',
+      );
       if (ref.mounted) {
-        state = state.copyWith(scanning: false);
+        state = LocalLibraryScanState(
+          scanning: false,
+          lastError: error.toString(),
+        );
+        _refreshShelf();
       }
-      rethrow;
+      return null;
     }
   }
 
@@ -180,9 +192,16 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       state = LocalLibraryScanState(scanning: false, lastSummary: totalSummary);
       _refreshShelf();
       return totalSummary;
-    } on Object {
-      if (ref.mounted) state = state.copyWith(scanning: false);
-      rethrow;
+    } on Object catch (error, stack) {
+      debugPrint('LocalLibraryScan: scanAllRoots failed: $error\n$stack');
+      if (ref.mounted) {
+        state = LocalLibraryScanState(
+          scanning: false,
+          lastError: error.toString(),
+        );
+        _refreshShelf();
+      }
+      return null;
     }
   }
 

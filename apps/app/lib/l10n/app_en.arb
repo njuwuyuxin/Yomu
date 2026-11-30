@@ -779,6 +779,17 @@
       "removed": {"type": "int"}
     }
   },
+  "localCenterScanResultWithFailures": "Scan complete: +{added} added, {updated} updated, {skipped} unchanged, -{removed} removed ({failed} failed)",
+  "@localCenterScanResultWithFailures": {
+    "placeholders": {
+      "added": {"type": "int"},
+      "updated": {"type": "int"},
+      "skipped": {"type": "int"},
+      "removed": {"type": "int"},
+      "failed": {"type": "int"}
+    }
+  },
+  "localCenterScanFailed": "Scan interrupted. Check folder permissions and try again.",
   "folderTreeSwitchFolders": "Browse by folders",
   "folderTreeSwitchSeries": "Browse by series",
   "folderTreeRoot": "All folders",
@@ -896,5 +907,57 @@
   "readerFilterCustomHint": "Fine-tune contrast, white-point bleaching, and grayscale.",
   "readerFilterContrast": "Contrast",
   "readerFilterWhitePoint": "Paper bleach",
-  "readerFilterGrayscaleToggle": "Grayscale"
+  "readerFilterGrayscaleToggle": "Grayscale",
+  "updateCheck": "Check for updates",
+  "updateChecking": "Checking for updates…",
+  "updateUpToDate": "You are on the latest version",
+  "updateAvailableBadge": "New: v{version}",
+  "@updateAvailableBadge": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "updateAutoCheck": "Auto-check for updates",
+  "updateAutoCheckHint": "Quietly check GitHub Releases once a day on launch.",
+  "updateChannel": "Update channel",
+  "updateChannelStable": "Stable",
+  "updateChannelPrerelease": "Pre-release",
+  "updateChannelPrereleaseHint": "Includes beta and release-candidate builds.",
+  "updateDialogTitle": "Update available",
+  "updatePrereleaseTag": "Pre-release",
+  "updateVersionLabel": "Version v{version}",
+  "@updateVersionLabel": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "updatePackageMeta": "{abi} · {size}",
+  "@updatePackageMeta": {
+    "placeholders": {
+      "abi": {"type": "String"},
+      "size": {"type": "String"}
+    }
+  },
+  "updateNoReleaseNotes": "No release notes provided for this build.",
+  "updateDownloadAndInstall": "Download & install",
+  "updateContinueInstall": "Continue install",
+  "updateOpenInBrowser": "Open on GitHub",
+  "updateSkipVersion": "Skip this version",
+  "updateLater": "Later",
+  "updateDownloading": "Downloading update… {progress}",
+  "@updateDownloading": {
+    "placeholders": {
+      "progress": {"type": "String"}
+    }
+  },
+  "updateVerifying": "Verifying SHA-256 checksum…",
+  "updateReadyHint": "Installer launched. Follow the system prompt to finish updating.",
+  "updatePermissionHint": "Please allow Yomu to install apps from unknown sources in system settings, then tap Continue install.",
+  "updateErrorNetwork": "Unable to reach GitHub. Check your connection or open the release page in a browser.",
+  "updateErrorRateLimited": "GitHub API rate limit reached. Try again later or open the release page in a browser.",
+  "updateErrorParse": "Update metadata could not be read.",
+  "updateErrorNoAsset": "No compatible Android package was found for this device.",
+  "updateErrorChecksum": "Downloaded package failed SHA-256 verification and was discarded.",
+  "updateErrorInstall": "Could not launch the system installer.",
+  "updateErrorUnsupported": "In-app installation is not available on this platform."
 }

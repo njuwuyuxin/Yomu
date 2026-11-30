@@ -6,6 +6,7 @@ import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
+import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -110,7 +111,13 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
   String? coverRelPath;
   try {
     final rawCover =
-        await reader.readCoverImage() ?? await reader.readPage(coverPageNumber);
+        await reader.readCoverImage() ??
+        (reader is NativePdfComicReader
+            ? await reader.renderAtWidth(
+                coverPageNumber,
+                targetWidthPx: NativePdfComicReader.defaultThumbnailWidthPx,
+              )
+            : await reader.readPage(coverPageNumber));
     final encoded = await coverEncoder(
       rawCover,
       direction: meta.readingDirection,

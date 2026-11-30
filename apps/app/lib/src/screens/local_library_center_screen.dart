@@ -67,6 +67,8 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
                 children: <Widget>[
                   if (scanState.scanning)
                     _ScanProgressBanner(state: scanState, l10n: l10n),
+                  if (!scanState.scanning && scanState.lastError != null)
+                    _ScanErrorBanner(l10n: l10n),
                   if (!scanState.scanning && scanState.lastSummary != null)
                     _ScanSummaryBanner(
                       summary: scanState.lastSummary!,
@@ -236,6 +238,21 @@ class _ScanSummaryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasFailures = summary.failed > 0;
+    final text = hasFailures
+        ? l10n.localCenterScanResultWithFailures(
+            summary.added,
+            summary.updated,
+            summary.skipped,
+            summary.removed,
+            summary.failed,
+          )
+        : l10n.localCenterScanResult(
+            summary.added,
+            summary.updated,
+            summary.skipped,
+            summary.removed,
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -252,16 +269,52 @@ class _ScanSummaryBanner extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.check_circle_outline, size: AppSizes.iconMd),
+              Icon(
+                hasFailures
+                    ? Icons.warning_amber_rounded
+                    : Icons.check_circle_outline,
+                size: AppSizes.iconMd,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScanErrorBanner extends StatelessWidget {
+  const _ScanErrorBanner({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        0,
+      ),
+      child: GlassSurface(
+        key: const Key('local-center-scan-error'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.error_outline, size: AppSizes.iconMd),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  l10n.localCenterScanResult(
-                    summary.added,
-                    summary.updated,
-                    summary.skipped,
-                    summary.removed,
-                  ),
+                  l10n.localCenterScanFailed,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

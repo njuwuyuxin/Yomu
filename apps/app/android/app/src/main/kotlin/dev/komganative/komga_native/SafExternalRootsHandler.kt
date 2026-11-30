@@ -3,12 +3,18 @@ package dev.komganative.komga_native
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.util.Log
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.FileInputStream
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.util.ArrayDeque
+import java.util.LinkedHashMap
 import java.util.concurrent.ExecutorService
 
 /**
@@ -21,7 +27,32 @@ class SafExternalRootsHandler(
     private val activity: Activity,
     private val ioExecutor: ExecutorService,
 ) {
+    private class OpenSafFile(
+        val pfd: ParcelFileDescriptor,
+        val fis: FileInputStream,
+        val channel: FileChannel,
+    )
+
     private var pendingPickResult: MethodChannel.Result? = null
+    private val fdLock = Any()
+    private val openFiles = object : LinkedHashMap<String, OpenSafFile>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OpenSafFile>?): Boolean {
+            if (size > MAX_OPEN_FILES && eldest != null) {
+                closeQuietly(eldest.value)
+                return true
+            }
+            return false
+        }
+    }
+
+    fun closeAll() {
+        synchronized(fdLock) {
+            for (opened in openFiles.values) {
+                closeQuietly(opened)
+            }
+            openFiles.clear()
+        }
+    }
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -58,6 +89,7 @@ class SafExternalRootsHandler(
             }
             "triggerCloudDownload" -> result.success(false)
             "releasePermission" -> {
+                closeAll()
                 val uriStr = call.argument<String>("uriOrBookmark")
                 if (!uriStr.isNullOrEmpty()) {
                     try {
@@ -215,18 +247,34 @@ class SafExternalRootsHandler(
     }
 
     private fun listTree(ctx: Context, treeUri: Uri): List<Map<String, Any>> {
+        closeAll()
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val out = ArrayList<Map<String, Any>>()
-        walkChildren(ctx, treeUri, rootDocId, "", out)
+        val queue = ArrayDeque<Pair<String, String>>()
+        val visited = HashSet<String>()
+        visited.add(rootDocId)
+        queue.addLast(rootDocId to "")
+
+        while (queue.isNotEmpty()) {
+            val (parentDocId, prefix) = queue.removeFirst()
+            readDirectoryChildren(ctx, treeUri, parentDocId, prefix, out, queue, visited)
+        }
         return out
     }
 
-    private fun walkChildren(
+    /**
+     * 单层枚举目录条目并在关闭当前 `Cursor` 后再进入队列中的子目录，
+     * 避免深层/大目录树下多个 `CursorWindow` 同时占用配额导致老设备子树丢失；
+     * 同时改用列名索引并按单行隔离异常，避免单条异常中断同目录剩余条目。
+     */
+    private fun readDirectoryChildren(
         ctx: Context,
         treeUri: Uri,
         parentDocId: String,
         prefix: String,
         out: MutableList<Map<String, Any>>,
+        queue: ArrayDeque<Pair<String, String>>,
+        visited: MutableSet<String>,
     ) {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         val projection = arrayOf(
@@ -238,69 +286,143 @@ class SafExternalRootsHandler(
         )
         try {
             ctx.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val docIdIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val mtimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (docIdIdx < 0 || nameIdx < 0) {
+                    Log.w(TAG, "Missing required SAF columns for $parentDocId")
+                    return
+                }
                 while (cursor.moveToNext()) {
-                    val docId = cursor.getString(0) ?: continue
-                    val name = cursor.getString(1) ?: continue
-                    if (name.startsWith(".")) continue
-                    val mime = cursor.getString(2) ?: ""
-                    val size = if (cursor.isNull(3)) 0L else cursor.getLong(3)
-                    val mtime = if (cursor.isNull(4)) 0L else cursor.getLong(4)
-                    val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                    val relPath = if (prefix.isEmpty()) name else "$prefix/$name"
-                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                    out.add(
-                        mapOf(
-                            "uri" to docUri.toString(),
-                            "relativePath" to relPath,
-                            "name" to name,
-                            "isDirectory" to isDir,
-                            "sizeBytes" to size,
-                            "lastModifiedMs" to mtime,
-                            "isCloudPlaceholder" to false,
-                        ),
-                    )
-                    if (isDir) {
-                        walkChildren(ctx, treeUri, docId, relPath, out)
+                    try {
+                        val docId = safeString(cursor, docIdIdx) ?: continue
+                        val name = safeString(cursor, nameIdx) ?: continue
+                        if (name.isEmpty() || name.startsWith(".")) continue
+                        val mime = safeString(cursor, mimeIdx) ?: ""
+                        val size = safeLong(cursor, sizeIdx)
+                        val mtime = safeLong(cursor, mtimeIdx)
+                        val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        val relPath = if (prefix.isEmpty()) name else "$prefix/$name"
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        out.add(
+                            mapOf(
+                                "uri" to docUri.toString(),
+                                "relativePath" to relPath,
+                                "name" to name,
+                                "isDirectory" to isDir,
+                                "sizeBytes" to size,
+                                "lastModifiedMs" to mtime,
+                                "isCloudPlaceholder" to false,
+                            ),
+                        )
+                        if (isDir && visited.add(docId)) {
+                            queue.addLast(docId to relPath)
+                        }
+                    } catch (rowErr: Exception) {
+                        Log.w(TAG, "Skip unreadable SAF entry under $prefix: ${rowErr.message}")
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (dirErr: Exception) {
             // 单个不可读子目录跳过，不阻断整棵树扫描。
+            Log.w(TAG, "Skip unreadable SAF directory $prefix: ${dirErr.message}")
+        }
+    }
+
+    private fun safeString(cursor: Cursor, index: Int): String? {
+        if (index < 0 || cursor.isNull(index)) return null
+        return cursor.getString(index)
+    }
+
+    private fun safeLong(cursor: Cursor, index: Int): Long {
+        if (index < 0 || cursor.isNull(index)) return 0L
+        return try {
+            cursor.getLong(index)
+        } catch (_: Exception) {
+            cursor.getString(index)?.toLongOrNull() ?: 0L
+        }
+    }
+
+    private fun acquireFileLocked(ctx: Context, uri: Uri): OpenSafFile? {
+        val key = uri.toString()
+        openFiles[key]?.let { return it }
+        val pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: return null
+        return try {
+            val fis = FileInputStream(pfd.fileDescriptor)
+            val opened = OpenSafFile(pfd, fis, fis.channel)
+            openFiles[key] = opened
+            opened
+        } catch (e: Exception) {
+            try {
+                pfd.close()
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+    }
+
+    private fun evictFileLocked(uri: Uri) {
+        openFiles.remove(uri.toString())?.let { closeQuietly(it) }
+    }
+
+    private fun closeQuietly(opened: OpenSafFile) {
+        try {
+            opened.fis.close()
+        } catch (_: Exception) {
+        }
+        try {
+            opened.pfd.close()
+        } catch (_: Exception) {
         }
     }
 
     private fun queryFileLength(ctx: Context, uri: Uri): Long? {
-        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            val statSize = pfd.statSize
-            if (statSize >= 0) return statSize
-            FileInputStream(pfd.fileDescriptor).use { fis ->
-                return fis.channel.size()
+        synchronized(fdLock) {
+            for (attempt in 0 until 2) {
+                val opened = acquireFileLocked(ctx, uri) ?: return null
+                try {
+                    val statSize = opened.pfd.statSize
+                    if (statSize >= 0) return statSize
+                    return opened.channel.size()
+                } catch (e: Exception) {
+                    evictFileLocked(uri)
+                    if (attempt == 1) throw e
+                }
             }
+            return null
         }
-        return null
     }
 
     private fun readFileRange(ctx: Context, uri: Uri, offset: Long, length: Int): ByteArray? {
         if (length <= 0) return ByteArray(0)
-        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            FileInputStream(pfd.fileDescriptor).use { fis ->
-                val channel = fis.channel
-                val buf = ByteBuffer.allocate(length)
-                var pos = offset
-                while (buf.hasRemaining()) {
-                    val read = channel.read(buf, pos)
-                    if (read <= 0) break
-                    pos += read
+        synchronized(fdLock) {
+            for (attempt in 0 until 2) {
+                val opened = acquireFileLocked(ctx, uri) ?: return null
+                try {
+                    val buf = ByteBuffer.allocate(length)
+                    var pos = offset
+                    while (buf.hasRemaining()) {
+                        val read = opened.channel.read(buf, pos)
+                        if (read <= 0) break
+                        pos += read
+                    }
+                    val actual = buf.position()
+                    return if (actual == length) buf.array() else buf.array().copyOf(actual)
+                } catch (e: Exception) {
+                    evictFileLocked(uri)
+                    if (attempt == 1) throw e
                 }
-                val actual = buf.position()
-                return if (actual == length) buf.array() else buf.array().copyOf(actual)
             }
+            return null
         }
-        return null
     }
 
     companion object {
         const val CHANNEL = "yomu/external_roots"
+        private const val TAG = "SafExternalRoots"
         private const val REQUEST_OPEN_TREE = 1043
+        private const val MAX_OPEN_FILES = 4
     }
 }

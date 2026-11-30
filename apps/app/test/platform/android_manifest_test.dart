@@ -44,11 +44,49 @@ void main() {
       reason: '允许云恢复加密存储但无同步 Keystore 密钥会导致 BadPaddingException',
     );
   });
+
+  test('src/main 绝不声明 REQUEST_INSTALL_PACKAGES，防止 Google Play 分发包携带自更新权限', () {
+    expect(
+      manifest,
+      isNot(contains('android.permission.REQUEST_INSTALL_PACKAGES')),
+      reason: 'REQUEST_INSTALL_PACKAGES 必须隔离在 :self_update_permission 模块，由 YOMU_ENABLE_SELF_UPDATE 控制',
+    );
+  });
+
+  test(
+    ':self_update_permission 声明 REQUEST_INSTALL_PACKAGES 与 FileProvider 且由开关控制',
+    () {
+      final selfUpdateManifest = _readRelativeFile(
+        'android/self_update_permission/src/main/AndroidManifest.xml',
+      );
+      expect(
+        selfUpdateManifest,
+        contains('android.permission.REQUEST_INSTALL_PACKAGES'),
+      );
+      expect(
+        selfUpdateManifest,
+        contains('androidx.core.content.FileProvider'),
+      );
+      expect(
+        selfUpdateManifest,
+        contains(r'${applicationId}.update_file_provider'),
+      );
+
+      final gradle = _readRelativeFile('android/app/build.gradle.kts');
+      expect(gradle, contains('YOMU_ENABLE_SELF_UPDATE'));
+      expect(
+        gradle,
+        contains('implementation(project(":self_update_permission"))'),
+      );
+    },
+  );
 }
 
 /// 从当前目录向上找 main manifest：`flutter test` 可能以 `apps/app` 或仓库根为 cwd。
-String _readMainManifest() {
-  const relative = 'android/app/src/main/AndroidManifest.xml';
+String _readMainManifest() =>
+    _readRelativeFile('android/app/src/main/AndroidManifest.xml');
+
+String _readRelativeFile(String relative) {
   var dir = Directory.current;
   for (var depth = 0; depth < 4; depth++) {
     for (final path in <String>[

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
@@ -350,6 +352,179 @@ void main() {
       expect(summary.failed, 0);
       expect(await db.mountedRootById(kIosFilesRootId), isNull);
     });
+
+    test('SAF 外部挂载支持原位索引 PDF（saf_pdf + 480px 封面）与 PDF 云占位', () async {
+      final renderedWidths = <int>[];
+      final fakePdf = _FakeNativePdfBridge(onRender: renderedWidths.add);
+      final fakeBridge = _FakeSafBridge(
+        entries: const <ExternalTreeEntry>[
+          ExternalTreeEntry(
+            uri: 'content://tree/docs/Vol.1.pdf',
+            relativePath: 'MyManga/Vol.1.pdf',
+            name: 'Vol.1.pdf',
+            sizeBytes: 4096,
+            lastModifiedMs: 1700000001000,
+            isDirectory: false,
+          ),
+          ExternalTreeEntry(
+            uri: 'content://tree/docs/.Vol.2.pdf.icloud',
+            relativePath: 'MyManga/Vol.2.pdf',
+            name: 'Vol.2.pdf',
+            sizeBytes: 2048,
+            lastModifiedMs: 1700000002000,
+            isDirectory: false,
+            isCloudPlaceholder: true,
+          ),
+        ],
+        files: const <String, Uint8List>{},
+      );
+      final pdfScanner = ExternalDirectoryScanner(
+        db: db,
+        storage: LocalComicsStorage(rootResolver: () async => sandboxDir),
+        bridge: fakeBridge,
+        pdfBridge: fakePdf,
+        coverEncoder: (
+          Uint8List raw, {
+          required ReadingDirection direction,
+        }) async => raw,
+      );
+      const root = MountedExternalRoot(
+        id: 'root_saf_pdf',
+        displayName: 'SD Docs',
+        uriOrBookmark: 'content://tree/docs',
+        kind: ExternalRootKind.androidSaf,
+      );
+      await db.upsertMountedRoot(root);
+
+      final summary = await pdfScanner.scanRoot(root);
+      expect(summary.added, 2);
+      expect(summary.failed, 0);
+      expect(summary.cloudPlaceholders, 1);
+      expect(renderedWidths, <int>[480]);
+
+      final books = await db.booksForMountedRoot(root.id);
+      expect(books, hasLength(2));
+      for (final b in books) {
+        expect(b.storageKind, 'saf_pdf');
+      }
+    });
+
+    test('扫描阶段关闭全页宽高嗅探，避免对多页压缩包逐页发起 SAF 区间读', () async {
+      final cbzBytes = _buildCbz(<String, List<int>>{
+        for (var i = 1; i <= 25; i++)
+          '${i.toString().padLeft(3, '0')}.png': _fakePng(800, 1200),
+      });
+      final fakeBridge = _FakeSafBridge(
+        entries: <ExternalTreeEntry>[
+          ExternalTreeEntry(
+            uri: 'content://tree/manga/ManyPages.cbz',
+            relativePath: 'ManyPages.cbz',
+            name: 'ManyPages.cbz',
+            sizeBytes: cbzBytes.length,
+            lastModifiedMs: 1700000003000,
+            isDirectory: false,
+          ),
+        ],
+        files: <String, Uint8List>{
+          'content://tree/manga/ManyPages.cbz': cbzBytes,
+        },
+      );
+      final safScanner = ExternalDirectoryScanner(
+        db: db,
+        storage: LocalComicsStorage(rootResolver: () async => sandboxDir),
+        bridge: fakeBridge,
+        coverEncoder: (
+          Uint8List raw, {
+          required ReadingDirection direction,
+        }) async => raw,
+      );
+      const root = MountedExternalRoot(
+        id: 'root_fast_scan',
+        displayName: 'Fast',
+        uriOrBookmark: 'content://tree/manga',
+        kind: ExternalRootKind.androidSaf,
+      );
+      await db.upsertMountedRoot(root);
+
+      final summary = await safScanner.scanRoot(root);
+      expect(summary.added, 1);
+      // 仅应读取魔数/EOCD/中央目录与第 1 页封面，绝不逐页读取全部 25 页（若逐页嗅探至少 >50 次）。
+      expect(fakeBridge.readRangeCalls, lessThan(12));
+    });
+
+    test('单本扫描抛 TimeoutException / PlatformException / StateError 时仅计 failed 不中断整次扫描', () async {
+      final cbzBytes = _buildCbz(<String, List<int>>{
+        '01.png': _fakePng(800, 1200),
+      });
+      final fakeBridge = _ThrowingSafBridge(
+        entries: <ExternalTreeEntry>[
+          const ExternalTreeEntry(
+            uri: 'content://tree/mixed/01_timeout.cbz',
+            relativePath: '01_timeout.cbz',
+            name: '01_timeout.cbz',
+            sizeBytes: 100,
+            lastModifiedMs: 1,
+            isDirectory: false,
+          ),
+          const ExternalTreeEntry(
+            uri: 'content://tree/mixed/02_platform.cbz',
+            relativePath: '02_platform.cbz',
+            name: '02_platform.cbz',
+            sizeBytes: 100,
+            lastModifiedMs: 1,
+            isDirectory: false,
+          ),
+          const ExternalTreeEntry(
+            uri: 'content://tree/mixed/03_state.cbz',
+            relativePath: '03_state.cbz',
+            name: '03_state.cbz',
+            sizeBytes: 100,
+            lastModifiedMs: 1,
+            isDirectory: false,
+          ),
+          ExternalTreeEntry(
+            uri: 'content://tree/mixed/04_good.cbz',
+            relativePath: '04_good.cbz',
+            name: '04_good.cbz',
+            sizeBytes: cbzBytes.length,
+            lastModifiedMs: 1,
+            isDirectory: false,
+          ),
+        ],
+        errorsByUri: <String, Object>{
+          'content://tree/mixed/01_timeout.cbz': TimeoutException('slow sd'),
+          'content://tree/mixed/02_platform.cbz': PlatformException(
+            code: 'IO_ERROR',
+            message: 'saf failed',
+          ),
+          'content://tree/mixed/03_state.cbz': StateError('worker recycled'),
+        },
+        files: <String, Uint8List>{
+          'content://tree/mixed/04_good.cbz': cbzBytes,
+        },
+      );
+      final safScanner = ExternalDirectoryScanner(
+        db: db,
+        storage: LocalComicsStorage(rootResolver: () async => sandboxDir),
+        bridge: fakeBridge,
+        coverEncoder: (
+          Uint8List raw, {
+          required ReadingDirection direction,
+        }) async => raw,
+      );
+      const root = MountedExternalRoot(
+        id: 'root_resilient',
+        displayName: 'Resilient',
+        uriOrBookmark: 'content://tree/mixed',
+        kind: ExternalRootKind.androidSaf,
+      );
+      await db.upsertMountedRoot(root);
+
+      final summary = await safScanner.scanRoot(root);
+      expect(summary.added, 1);
+      expect(summary.failed, 3);
+      expect((await db.mountedRootById(root.id))?.booksCount, 1);
+    });
   });
 }
 
@@ -358,6 +533,7 @@ final class _FakeSafBridge extends ChannelExternalRootsBridge {
 
   final List<ExternalTreeEntry> entries;
   final Map<String, Uint8List> files;
+  int readRangeCalls = 0;
 
   @override
   Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async =>
@@ -370,8 +546,64 @@ final class _FakeSafBridge extends ChannelExternalRootsBridge {
     int length, {
     MountedExternalRoot? root,
   }) async {
+    readRangeCalls++;
     final data = files[uri]!;
     final end = (offset + length).clamp(0, data.length);
     return Uint8List.sublistView(data, offset, end);
   }
+}
+
+final class _ThrowingSafBridge extends _FakeSafBridge {
+  _ThrowingSafBridge({
+    required super.entries,
+    required super.files,
+    required this.errorsByUri,
+  });
+
+  final Map<String, Object> errorsByUri;
+
+  @override
+  Future<Uint8List?> readFileRange(
+    String uri,
+    int offset,
+    int length, {
+    MountedExternalRoot? root,
+  }) async {
+    final err = errorsByUri[uri];
+    if (err != null) {
+      throw err;
+    }
+    return super.readFileRange(uri, offset, length, root: root);
+  }
+}
+
+final class _FakeNativePdfBridge implements NativePdfBridge {
+  _FakeNativePdfBridge({this.onRender});
+
+  final void Function(int width)? onRender;
+
+  @override
+  Future<PdfDocumentInfo> inspect(String filePath, {String? password}) async {
+    return const PdfDocumentInfo(
+      pageCount: 2,
+      pages: <PdfPageMetrics>[
+        PdfPageMetrics(pageNumber: 1, widthPt: 600, heightPt: 900),
+        PdfPageMetrics(pageNumber: 2, widthPt: 600, heightPt: 900),
+      ],
+    );
+  }
+
+  @override
+  Future<Uint8List> renderPage({
+    required String filePath,
+    required int pageNumber,
+    required int targetWidthPx,
+    String? password,
+  }) async {
+    onRender?.call(targetWidthPx);
+    return _fakePng(480, 720);
+  }
+
+  @override
+  Future<void> closeDocument(String filePath) async {}
 }
