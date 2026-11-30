@@ -1,5 +1,80 @@
 part of 'reader_paged_view.dart';
 
+/// 根据跨页每页的有效像素尺寸，计算外接内容框与各页 slot 矩形。
+_SpreadFrame _buildSpreadFrame({
+  required List<int> spread,
+  required SizeD viewport,
+  required ({int width, int height}) Function(int index) dimensionsAt,
+  required bool rightToLeft,
+  required FitMode fit,
+  required ReadingMode mode,
+  required bool doublePage,
+  required double zoomFactor,
+  required double panX,
+  required double panY,
+  required PageHalf half,
+}) {
+  final order = visualOrder(spread, rightToLeft: rightToLeft);
+  final effectiveHalf = order.length == 1 ? half : PageHalf.full;
+  final sizes = <int, int>{};
+  var totalWidth = 0;
+  var maxHeight = 0;
+  for (final index in order) {
+    final dims = dimensionsAt(index);
+    final w = effectiveHalf.effectiveWidth(dims.width);
+    sizes[index] = w;
+    totalWidth += w;
+    if (dims.height > maxHeight) maxHeight = dims.height;
+  }
+  if (totalWidth <= 0) totalWidth = kFallbackPageWidth;
+  if (maxHeight <= 0) maxHeight = kFallbackPageHeight;
+  final layout = computePagedLayout(
+    pageWidth: totalWidth,
+    pageHeight: maxHeight,
+    viewport: viewport,
+    fit: fit,
+    mode: mode,
+    zoomFactor: zoomFactor,
+    panX: panX,
+    panY: panY,
+  );
+  final content = Rect.fromLTWH(
+    layout.content.left,
+    layout.content.top,
+    layout.content.width,
+    layout.content.height,
+  );
+  // 每页按宽度比例占一格、竖直居中（和 contain 的图严格对齐，卷页起手才不跳）。
+  final slots = <int, Rect>{};
+  final scale = totalWidth <= 0 ? 0.0 : content.width / totalWidth;
+  var left = content.left;
+  for (final index in order) {
+    final w = sizes[index]! * scale;
+    final h = dimensionsAt(index).height * scale;
+    final fitted = h <= 0 || h > content.height ? content.height : h;
+    final top = content.top + (content.height - fitted) / 2;
+    slots[index] = Rect.fromLTWH(left, top, w, fitted);
+    left += w;
+  }
+  final soloDims = order.length == 1 ? dimensionsAt(order.first) : null;
+  final wideSolo =
+      doublePage &&
+      soloDims != null &&
+      PageAspect(
+        width: soloDims.width.toDouble(),
+        height: soloDims.height.toDouble(),
+      ).isWide();
+  return _SpreadFrame(
+    order: order,
+    sizes: sizes,
+    layout: layout,
+    content: content,
+    slots: slots,
+    wideSolo: wideSolo,
+    half: effectiveHalf,
+  );
+}
+
 /// 翻页过程中的视图图层构建：垫底页（含宽页半幅裁切）、着色器卷页层与回退平移层。
 extension _TurnLayers on _PageTurn {
   /// 卷页层：被卷的那张纸交给着色器，整块画布都画。

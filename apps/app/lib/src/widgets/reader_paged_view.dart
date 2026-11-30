@@ -12,6 +12,7 @@ import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/widgets/page_curl.dart';
 import 'package:yomu/src/widgets/reader_page.dart';
+import 'package:yomu/src/widgets/reader_page_metrics.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu_reader/yomu_reader.dart';
@@ -119,6 +120,9 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
   int _pageWidth = kFallbackPageWidth;
   int _pageHeight = kFallbackPageHeight;
   SizeD _viewport = const SizeD(0, 0);
+  final Map<int, ({int width, int height})> _measuredSizes =
+      <int, ({int width, int height})>{};
+  final Map<int, BorderCrop> _pageCrops = <int, BorderCrop>{};
 
   /// 交给引擎的阅读模式：双页时引擎会忽略 [ReaderPagedView.fit]。
   @override
@@ -153,7 +157,11 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         _resetZoom();
       }
     }
-    if (bookChanged) _sheets.clear();
+    if (bookChanged) {
+      _sheets.clear();
+      _measuredSizes.clear();
+      _pageCrops.clear();
+    }
     if (effectChanged) {
       if (widget.style.effect == PageTurnEffect.curl) {
         unawaited(PageCurlProgram.ensureLoaded());
@@ -185,6 +193,13 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   // ---- 布局 ----
 
+  ({int width, int height}) _pageDimensions(int index) => resolvePageDimensions(
+    widget.pages[index],
+    decodedImage: _sheets.imageFor(index),
+    measured: _measuredSizes[index],
+    crop: widget.trimBorders ? _pageCrops[index] : null,
+  );
+
   @override
   _SpreadFrame _frameFor(
     List<int> spread,
@@ -192,79 +207,40 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     bool applyZoom = true,
     PageHalf half = PageHalf.full,
   }) {
-    final order = visualOrder(spread, rightToLeft: widget.rightToLeft);
-    final effectiveHalf = order.length == 1 ? half : PageHalf.full;
-    final sizes = <int, int>{};
-    var totalWidth = 0;
-    var maxHeight = kFallbackPageHeight;
-    for (final index in order) {
-      final info = widget.pages[index];
-      final rawW = info.width ?? kFallbackPageWidth;
-      final w = effectiveHalf.effectiveWidth(rawW);
-      sizes[index] = w;
-      totalWidth += w;
-      final h = info.height ?? kFallbackPageHeight;
-      if (h > maxHeight) maxHeight = h;
-    }
-    if (applyZoom) {
-      _pageWidth = totalWidth;
-      _pageHeight = maxHeight;
-    }
-    final layout = computePagedLayout(
-      pageWidth: totalWidth,
-      pageHeight: maxHeight,
+    final frame = _buildSpreadFrame(
+      spread: spread,
       viewport: viewport,
+      dimensionsAt: _pageDimensions,
+      rightToLeft: widget.rightToLeft,
       fit: widget.fit,
       mode: _engineMode,
+      doublePage: widget.doublePage,
       zoomFactor: applyZoom ? _zoom : 1,
       panX: applyZoom ? _pan.dx : 0,
       panY: applyZoom ? _pan.dy : 0,
-    );
-    final content = Rect.fromLTWH(
-      layout.content.left,
-      layout.content.top,
-      layout.content.width,
-      layout.content.height,
+      half: half,
     );
     if (applyZoom) {
+      var totalWidth = 0;
+      var maxHeight = 0;
+      for (final index in frame.order) {
+        totalWidth += frame.sizes[index]!;
+        final h = _pageDimensions(index).height;
+        if (h > maxHeight) maxHeight = h;
+      }
+      _pageWidth = totalWidth > 0 ? totalWidth : kFallbackPageWidth;
+      _pageHeight = maxHeight > 0 ? maxHeight : kFallbackPageHeight;
       // 记住"哪个方向溢出"和"平移能走多远"：手势回调里拿不到 constraints，
       // 而夹紧区间必须和引擎一致，否则会出现拖过头的粘滞。
-      _currentScale = layout.scale;
-      _contentLeft = content.left;
-      _contentTop = content.top;
-      _overflowX = content.width > viewport.width + 0.5;
-      _overflowY = content.height > viewport.height + 0.5;
-      _panMinX = _overflowX ? viewport.width - content.width : 0;
-      _panMinY = _overflowY ? viewport.height - content.height : 0;
+      _currentScale = frame.layout.scale;
+      _contentLeft = frame.content.left;
+      _contentTop = frame.content.top;
+      _overflowX = frame.content.width > viewport.width + 0.5;
+      _overflowY = frame.content.height > viewport.height + 0.5;
+      _panMinX = _overflowX ? viewport.width - frame.content.width : 0;
+      _panMinY = _overflowY ? viewport.height - frame.content.height : 0;
     }
-    // 每页按宽度比例占一格、竖直居中（和 contain 的图严格对齐，卷页起手才不跳）。
-    final slots = <int, Rect>{};
-    final scale = totalWidth <= 0 ? 0.0 : content.width / totalWidth;
-    var left = content.left;
-    for (final index in order) {
-      final w = sizes[index]! * scale;
-      final h = (widget.pages[index].height ?? kFallbackPageHeight) * scale;
-      final fitted = h <= 0 || h > content.height ? content.height : h;
-      final top = content.top + (content.height - fitted) / 2;
-      slots[index] = Rect.fromLTWH(left, top, w, fitted);
-      left += w;
-    }
-    final wideSolo =
-        widget.doublePage &&
-        order.length == 1 &&
-        PageAspect(
-          width: widget.pages[order.first].width?.toDouble(),
-          height: widget.pages[order.first].height?.toDouble(),
-        ).isWide();
-    return _SpreadFrame(
-      order: order,
-      sizes: sizes,
-      layout: layout,
-      content: content,
-      slots: slots,
-      wideSolo: wideSolo,
-      half: effectiveHalf,
-    );
+    return frame;
   }
 
   @override
@@ -301,6 +277,16 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     final neighbour = turning
         ? (_forward ? widget.nextSpread : widget.previousSpread)
         : null;
+    probePageMetrics(
+      context: context,
+      ref: ref,
+      bookId: widget.bookId,
+      pages: widget.pages,
+      indices: <int>[...widget.spread, ...?neighbour],
+      trimBorders: widget.trimBorders,
+      sizeCache: _measuredSizes,
+      cropCache: _pageCrops,
+    );
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {

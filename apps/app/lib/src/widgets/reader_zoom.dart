@@ -159,6 +159,8 @@ mixin _Zoom on _TapDispatch {
       pageWidth: _pageWidth,
       pageHeight: _pageHeight,
       viewport: _viewport,
+      fit: widget.fit,
+      mode: _engineMode,
       zoomFactor: nextZoom,
     ).scale;
     final origin = zoomAboutFocal(
