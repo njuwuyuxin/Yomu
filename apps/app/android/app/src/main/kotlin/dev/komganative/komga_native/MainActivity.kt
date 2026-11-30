@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private var incomingFilesChannel: MethodChannel? = null
     private var externalRootsHandler: SafExternalRootsHandler? = null
     private var nativePdfHandler: NativePdfHandler? = null
+    private var smbBridgeHandler: SmbBridgeHandler? = null
     private var dartConsumedInitial = false
     private val pendingIncomingFiles = CopyOnWriteArrayList<Map<String, String>>()
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -53,6 +54,7 @@ class MainActivity : FlutterActivity() {
         pendingStoragePermissionCallback = null
         externalRootsHandler?.closeAll()
         nativePdfHandler?.closeAll()
+        smbBridgeHandler?.closeAll()
         ioExecutor.shutdown()
         super.onDestroy()
     }
@@ -162,6 +164,15 @@ class MainActivity : FlutterActivity() {
             AppUpdaterHandler.CHANNEL,
         ).setMethodCallHandler { call, result ->
             updaterHandler.handle(call, result)
+        }
+
+        val smbHandler = SmbBridgeHandler(this, ioExecutor)
+        smbBridgeHandler = smbHandler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SmbBridgeHandler.CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            smbHandler.handle(call, result)
         }
     }
 

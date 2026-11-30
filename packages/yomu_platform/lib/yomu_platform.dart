@@ -13,4 +13,5 @@ export 'src/incoming_files.dart';
 export 'src/native_archive.dart';
 export 'src/native_pdf.dart';
 export 'src/network_probe.dart';
+export 'src/smb_bridge.dart';
 export 'src/wakelock.dart';

@@ -132,4 +132,6 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
     implementation("com.github.junrar:junrar:7.5.5")
+    // ADR 0012: Android 原生 SMB (v2/v3) 客户端（纯 JVM 字节码，零 NDK .so 增量）。
+    implementation("com.hierynomus:smbj:0.13.0")
 }
