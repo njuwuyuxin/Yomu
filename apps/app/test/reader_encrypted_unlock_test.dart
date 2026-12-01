@@ -153,16 +153,40 @@ void main() {
         ),
       );
 
+      // 首帧以 opacity = 0 起步，淡入期间平滑过渡到 1.0，停留后对称淡出并卸载
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(
+      await tester.pump();
+      final initialSurface = tester.widget<GlassSurface>(
         find.byKey(const Key('reader-smart-unlock-bubble')),
-        findsOneWidget,
       );
+      expect(initialSurface.opacity, 0);
+
+      // 首帧 postFrameCallback 启动淡入后，第 1 个 tick 锚定起点，120ms 后处于淡入中段
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final enteringSurface = tester.widget<GlassSurface>(
+        find.byKey(const Key('reader-smart-unlock-bubble')),
+      );
+      expect(enteringSurface.opacity, greaterThan(0));
+      expect(enteringSurface.opacity, lessThan(1));
+
+      await tester.pump(const Duration(milliseconds: 250));
+      final shownSurface = tester.widget<GlassSurface>(
+        find.byKey(const Key('reader-smart-unlock-bubble')),
+      );
+      expect(shownSurface.opacity, 1);
       expect(find.text('已智能解锁加密漫画'), findsOneWidget);
 
-      // 超过展示时长后自动淡出并卸载
-      await tester.pump(const Duration(seconds: 3));
+      // 超过展示时长后触发对称淡出，120ms 后处于淡出中段，最终卸载
+      await tester.pump(const Duration(milliseconds: 2600));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final exitingSurface = tester.widget<GlassSurface>(
+        find.byKey(const Key('reader-smart-unlock-bubble')),
+      );
+      expect(exitingSurface.opacity, greaterThan(0));
+      expect(exitingSurface.opacity, lessThan(1));
+
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reader-smart-unlock-bubble')), findsNothing);
     });
