@@ -103,6 +103,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final browseMode = isLocalShelf
         ? ref.watch(localShelfBrowseModeProvider)
         : LocalShelfBrowseMode.series;
+    // 目录模式（LMB-10）：系统返回在根壳之前先被这层拦下，退一级目录；
+    // 回到逻辑根目录后才交还给外壳（那里做"再按一次退出程序"）。
+    final folderPath = ref.watch(localFolderBreadcrumbProvider);
+    final canGoUpFolder =
+        isLocalShelf &&
+        browseMode == LocalShelfBrowseMode.folders &&
+        folderPath.isNotEmpty;
     final showFolderTree =
         isLocalShelf &&
         !selection.active &&
@@ -111,7 +118,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final allSelected =
         state.series.isNotEmpty && selection.ids.length == state.series.length;
 
-    return Scaffold(
+    final content = Scaffold(
       body: Row(
         children: <Widget>[
           // 平板（≥1024）才显示左侧库导航（PLT-01）：手机上它会挤掉两列封面。
@@ -242,6 +249,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           ),
         ],
       ),
+    );
+
+    return PopScope(
+      canPop: !canGoUpFolder,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (didPop || !canGoUpFolder) return;
+        ref.read(localFolderBreadcrumbProvider.notifier).popOne();
+      },
+      child: content,
     );
   }
 }

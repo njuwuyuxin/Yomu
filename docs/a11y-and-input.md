@@ -36,6 +36,43 @@
 - 通道在但握手失败 → `PlatformException`，同样静默；
 - Android 原生侧对 `volumeKeys` 直接返回成功，之后才安装方法处理器。
 
+## 系统返回手势与退出二次确认
+
+Android 的返回手势（边缘内滑、三键导航的返回键、预测性返回的 commit）统一由根壳
+`AdaptiveShell` 的 `PopScope(canPop: false)` 接住，按优先级分派：
+
+| 顺序 | 场景 | 行为 | 实现 |
+|---|---|---|---|
+| 1 | 有已 push 的页面（系列详情、阅读器、设置子页…） | 照旧出栈；根壳不参与 | go_router 的 `popRoute` 先在根 Navigator 上 `maybePop` |
+| 2 | 搜索 tab | 回到进入搜索前的 tab | `AdaptiveShell._handlePop` |
+| 3 | 本机书架 + 目录模式 + 面包屑非空 | 退回上一级目录 | `LibraryScreen` 的 `PopScope` → `localFolderBreadcrumbProvider.popOne()` |
+| 4 | 其它（根页面） | 第一次只弹"再按一次退出程序"，2 秒内再返回才结束 App | `DoubleBackExit` + `buildExitConfirmSnackBar` |
+
+- 目录模式的拦截放在书架页而不是根壳：目录栈是页面状态，只有书架页知道"还能不能上一级"。
+  回到逻辑根目录后 `canPop` 恢复，交回第 4 级——所以在根目录再返回是"提示 → 退出"，
+  而不是直接退出（LMB-10 的上级返回不再依赖面包屑点击）。
+- 退出确认窗口与气泡展示时长是同一个常量 `kExitConfirmWindow`（2 秒）；第一次返回之后
+  超过窗口就重新计时。系统时钟被往回拨时按"新的第一次返回"处理，避免误退出。
+- 只有 Android 会真的退出：iOS / 桌面没有"在根页面用返回手势结束 App"的语义，
+  `SystemNavigator.pop` 在 iOS 上是退宿主视图，所以代码里按平台挡掉。
+- 预测性返回：主题本来就用自定义的 iOS 式侧滑转场（`themes.dart` 里写明代价），预测动画
+  已退化成普通返回；`canPop: false` 不会让返回手势失效——commit 时框架仍会走
+  `handlePopRoute()`，只是没有预览动画。
+
+测试：`apps/app/test/navigation/exit_confirm_test.dart`（窗口边界、时钟回拨、文案与时长）、
+`apps/app/test/local_folder_tree_back_test.dart`（目录模式逐级返回、不离开书架页）、
+`apps/app/test/app_smoke_test.dart`（搜索返回、根页面二次确认、push 页面只退一页）；
+黄金图 `exit_confirm@{phone_light,tablet_dark,eink}` 钉住气泡在三种形态下的位置。
+
+已在模拟器上验证（Android 16 / API 36，release，2026-12-01；用
+`adb shell input keyevent KEYCODE_BACK` 触发，与返回手势最终走同一条 `popRoute` 路径）：
+
+- 正在读 / 书架等根页面按返回：弹出"再按一次退出程序"，进程存活；等气泡消失（超过 2 秒）
+  再按仍是提示；两次快速返回才回到桌面（Activity 结束，launcher 回到前台）；
+- 本机书架目录模式：`根目录 > 本机导入 > 一拳超人` 下按返回回到 `根目录 > 本机导入`，
+  再按回到根目录，进程始终存活；root 再按才是退出提示；
+- 从目录模式点开一本书进阅读器，返回只退出阅读器并停在原目录层级（面包屑不丢）。
+
 ## 读屏语义
 
 （键盘 / 蓝牙翻页器见 [docs/reader.md](reader.md) 的"手势、翻页方向与页码"：阅读器

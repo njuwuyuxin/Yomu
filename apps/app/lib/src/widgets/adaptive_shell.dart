@@ -1,7 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/navigation/exit_confirm.dart';
 import 'package:yomu/src/providers/search_providers.dart';
 import 'package:yomu/src/widgets/floating_nav_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +48,9 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
   /// 进入搜索页前所在的非搜索分支：在搜索页手势返回时回到进入前的页面，
   /// 而不是把根壳直接 pop 掉退出应用。
   int? _returnBranch;
+
+  /// 根页面返回两次才退出 App 的判定（见 `navigation/exit_confirm.dart`）。
+  final DoubleBackExit _exitConfirm = DoubleBackExit();
 
   @override
   void initState() {
@@ -95,7 +104,28 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
         target != null) {
       FocusManager.instance.primaryFocus?.unfocus();
       widget.shell.goBranch(target);
+      return;
     }
+    _confirmExit();
+  }
+
+  /// 根页面再收不到"上一页"时的返回：第一次弹气泡，窗口内第二次才真的退出。
+  void _confirmExit() {
+    if (_exitConfirm.press()) {
+      _exitApp();
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(buildExitConfirmSnackBar(AppLocalizations.of(context)));
+  }
+
+  /// 真的结束 App。只有 Android 的返回手势会走到这里：
+  /// 其它平台（尤其 iOS）的 `SystemNavigator.pop` 语义是退掉宿主视图而不是
+  /// 结束应用，而且根页面上本来就没有会退出 App 的返回手势。
+  void _exitApp() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    unawaited(SystemNavigator.pop());
   }
 
   @override
@@ -202,11 +232,12 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
       );
     }
 
-    final interceptBack =
-        shell.currentIndex == AdaptiveShell._searchBranch &&
-        _returnBranch != null;
+    // 根壳永远拦下返回：
+    // - 搜索分支：返回进入搜索前的 tab（既有行为）；
+    // - 其余：先弹"再按一次退出程序"，窗口内再返回才结束 App。
+    // 已经 push 的页面在根 Navigator 上，返回仍先 pop 它们，不受这里影响。
     return PopScope(
-      canPop: !interceptBack,
+      canPop: false,
       onPopInvokedWithResult: _handlePop,
       child: scaffold,
     );

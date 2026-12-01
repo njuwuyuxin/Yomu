@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -268,6 +269,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LibraryScreen), findsOneWidget);
     expect(find.byType(SearchScreen), findsNothing);
+    expect(
+      find.byKey(const Key('exit-confirm-snackbar')),
+      findsNothing,
+      reason: '搜索页返回是退 tab，不是退出 App，不该弹二次确认',
+    );
 
     // 从正在读页进入搜索页，返回也应回到正在读页。
     await tester.tap(find.byKey(const Key('nav-tab-0')));
@@ -282,6 +288,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReadingNowScreen), findsOneWidget);
     expect(find.byType(SearchScreen), findsNothing);
+    expect(find.byKey(const Key('exit-confirm-snackbar')), findsNothing);
+  });
+
+  testWidgets('根页面手势返回：首次只弹"再按一次退出程序"，窗口内第二次才结束 App', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(tester, store: InMemoryServerStore(storedServer()));
+
+    // 记录原生层收到的退出请求：第二次返回才应该出现。
+    final popCalls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        if (call.method == 'SystemNavigator.pop') popCalls.add(call.method);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    // 不是只有首页才拦：先切到设置页再返回。
+    await tester.tap(find.byKey(const Key('nav-tab-3')));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('exit-confirm-snackbar')), findsOneWidget);
+    expect(find.text('Press back again to exit'), findsOneWidget);
+    expect(popCalls, isEmpty, reason: '第一次返回只提示，不能直接退出');
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    expect(popCalls, <String>[
+      'SystemNavigator.pop',
+    ], reason: '确认窗口内的第二次返回才结束 App');
+  });
+
+  testWidgets('push 的页面手势返回只退一页，不触发退出确认', (WidgetTester tester) async {
+    await pumpApp(tester, store: InMemoryServerStore(storedServer()));
+
+    await tester.tap(find.text('Frieren'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 of 12 read'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReadingNowScreen), findsOneWidget);
+    expect(find.text('5 of 12 read'), findsNothing);
+    expect(find.byKey(const Key('exit-confirm-snackbar')), findsNothing);
   });
 
   testWidgets('从设置页进入/退出搜索页的滑动方向与其他页面一致（右进右出）', (WidgetTester tester) async {

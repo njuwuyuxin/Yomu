@@ -4,9 +4,11 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/cache/drift_http_cache.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:yomu/src/navigation/exit_confirm.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/screens/library_screen.dart';
 import 'package:yomu/src/widgets/floating_nav_bar.dart';
@@ -173,6 +175,57 @@ void main() {
       size: GoldenSizes.phone,
       theme: AppTheme.light(),
       withNavBar: true,
+    );
+  });
+
+  /// 退出二次确认气泡：手机浮在底部导航条之上，平板 / 墨水屏导航在侧边、气泡贴底。
+  Future<void> pumpExitConfirmGolden(
+    WidgetTester tester, {
+    required String name,
+    required Size size,
+    required ThemeData theme,
+    bool withNavBar = false,
+  }) async {
+    await pumpShelfGolden(
+      tester,
+      name: name,
+      size: size,
+      theme: theme,
+      withNavBar: withNavBar,
+      act: (WidgetTester t) async {
+        final context = t.element(find.byType(LibraryScreen));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(buildExitConfirmSnackBar(AppLocalizations.of(context)));
+      },
+    );
+  }
+
+  testWidgets('exit_confirm@phone_light', (WidgetTester tester) async {
+    await pumpExitConfirmGolden(
+      tester,
+      name: 'exit_confirm@phone_light',
+      size: GoldenSizes.phone,
+      theme: AppTheme.light(),
+      withNavBar: true,
+    );
+  });
+
+  testWidgets('exit_confirm@tablet_dark', (WidgetTester tester) async {
+    await pumpExitConfirmGolden(
+      tester,
+      name: 'exit_confirm@tablet_dark',
+      size: GoldenSizes.tablet,
+      theme: AppTheme.dark(),
+    );
+  });
+
+  testWidgets('exit_confirm@eink', (WidgetTester tester) async {
+    await pumpExitConfirmGolden(
+      tester,
+      name: 'exit_confirm@eink',
+      size: GoldenSizes.eink,
+      theme: AppTheme.eink(),
     );
   });
 

@@ -7,6 +7,7 @@
   "save": "保存",
   "remove": "删除",
   "close": "关闭",
+  "exitConfirmHint": "再按一次退出程序",
   "all": "全部",
   "unavailable": "不可用",
   "calculating": "计算中…",
