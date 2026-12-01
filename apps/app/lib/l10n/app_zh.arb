@@ -221,6 +221,7 @@
   "readerTitle": "阅读器",
   "readerOpenFailed": "打开这本书失败",
   "readerPageFailed": "加载这一页失败",
+  "readerPageFailedHint": "可以点重试，或往下翻继续读。",
   "readerNoPages": "这本书没有页面",
   "readerSmartUnlockedHint": "已智能解锁加密漫画",
   "readerBookFallback": "书",
@@ -386,10 +387,38 @@
   "failureCertificateHint": "请重新连接并确认证书后再信任它。",
   "failureEncryptedTitle": "漫画已加密",
   "failureEncryptedHint": "此文件受密码保护，请输入密码解锁后阅读。",
-  "failureEncryptedPdfUnsupportedTitle": "当前系统暂不支持解锁加密 PDF",
-  "failureEncryptedPdfUnsupportedHint": "需要 Android 15 及以上系统才能原生解锁加密 PDF，请先移除密码或升级系统后再阅读。",
+  "failureEncryptedPdfUnsupportedTitle": "这个系统不能解锁加密 PDF",
+  "failureEncryptedPdfUnsupportedHint": "当前系统没有原生 PDF 解密能力，请先移除 PDF 密码，或换用系统版本更新的设备阅读。",
   "failureUnexpectedTitle": "加载失败",
   "failureUnexpectedHint": "下拉刷新重试一次。",
+  "failureFileMissingTitle": "文件不在了",
+  "failureFileMissingHint": "可能被移动、重命名或删除。重新扫描这个目录即可刷新书架。",
+  "failureMountUnavailableTitle": "挂载目录连不上",
+  "failureMountUnavailableHint": "确认网盘、NAS 或存储卡还在线，然后重试。",
+  "failureMountUnsupportedTitle": "当前设备不支持",
+  "failureMountUnsupportedHint": "这个挂载协议或格式需要设备不具备的能力，换个方式打开或换设备试试。",
+  "failurePermissionDeniedTitle": "目录授权失效",
+  "failurePermissionDeniedHint": "在本地书库中心重新授权这个目录后即可继续阅读。",
+  "failureMountAuthFailedTitle": "挂载登录失败",
+  "failureMountAuthFailedHint": "检查这个网盘或 NAS 的用户名和密码。",
+  "failureCorruptFileTitle": "文件已损坏",
+  "failureCorruptFileHint": "文件不完整或内容错乱，请重新下载，或换一份来源。",
+  "failureUnsupportedFormatTitle": "格式不支持",
+  "failureUnsupportedFormatHint": "Yomu 支持 CBZ、ZIP、EPUB、CBT、PDF、CBR 与 7z，可以先把这本转成 CBZ。",
+  "failureNoImagesTitle": "没找到漫画图片",
+  "failureNoImagesHint": "这个文件或文件夹里没有可读的图片页（JPG、PNG、WebP、AVIF）。",
+  "failureEmptyFileTitle": "文件是空的",
+  "failureEmptyFileHint": "文件大小为 0 字节，多半没有下载完成。",
+  "failureTextOnlyBookTitle": "纯文字电子书",
+  "failureTextOnlyBookHint": "Yomu 只读漫画与画集，这个 EPUB 里没有图片页。",
+  "failurePageOutOfRangeTitle": "这一页不存在",
+  "failurePageOutOfRangeHint": "页数可能变了，重新打开这本书会刷新页表。",
+  "failurePageImageDecodeFailedTitle": "这一页显示不出来",
+  "failurePageImageDecodeFailedHint": "图片数据已损坏或格式不受支持，可以往下翻继续读。",
+  "failureCloudPlaceholderTitle": "正在从 iCloud 下载",
+  "failureCloudPlaceholderHint": "这份文件还在云端，下载完成后重试。",
+  "failureCancelledTitle": "已取消",
+  "failureCancelledHint": "操作已取消，已入库的书都还在。",
   "collectionsTab": "收藏集",
   "readListsTab": "阅读列表",
   "collectionsEmpty": "还没有收藏集。",
@@ -675,15 +704,111 @@
       "count": {"type": "int"}
     }
   },
-  "importPartialResult": "已导入 {imported} 本，跳过 {failed} 个不支持或损坏的文件",
+  "importPartialResult": "已导入 {imported} 本，{failed} 个没导入",
   "@importPartialResult": {
     "placeholders": {
       "imported": {"type": "int"},
       "failed": {"type": "int"}
     }
   },
-  "importFailedUnsupported": "不支持或已加密的压缩包（{name}）",
+  "importFailedMore": "…等 {count} 个",
+  "@importFailedMore": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "importFailedUnsupported": "《{name}》的格式不受支持（Yomu 支持 CBZ / ZIP / EPUB / PDF / CBR / 7z）",
   "@importFailedUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEncrypted": "《{name}》需要密码才能打开",
+  "@importFailedEncrypted": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEncryptedPdfUnsupported": "《{name}》是加密 PDF，当前系统无法解锁",
+  "@importFailedEncryptedPdfUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCorrupted": "《{name}》已损坏或不完整",
+  "@importFailedCorrupted": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedNoImages": "《{name}》里没有可读的漫画图片",
+  "@importFailedNoImages": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEmpty": "《{name}》是空文件",
+  "@importFailedEmpty": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedFileMissing": "《{name}》已经不在了（可能被移动或删除）",
+  "@importFailedFileMissing": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedPermission": "《{name}》所在目录的访问授权已失效，请在本地书库中心重新授权",
+  "@importFailedPermission": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedMountAuth": "连不上《{name}》所在的挂载目录：登录信息可能已失效",
+  "@importFailedMountAuth": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnreachable": "连不上《{name}》所在的挂载目录，请检查网络或设备后重试",
+  "@importFailedUnreachable": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCloud": "《{name}》还在云端下载，稍后重试",
+  "@importFailedCloud": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedDiskFull": "设备空间不足，没能写入《{name}》",
+  "@importFailedDiskFull": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedIncomplete": "《{name}》所在目录没能完整扫描，请稍后重试",
+  "@importFailedIncomplete": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCanceled": "已取消导入《{name}》",
+  "@importFailedCanceled": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedIo": "读写《{name}》时出错，请重试",
+  "@importFailedIo": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnknown": "《{name}》没能导入，原因不明",
+  "@importFailedUnknown": {
     "placeholders": {
       "name": {"type": "String"}
     }
@@ -926,6 +1051,9 @@
   "remoteMountErrorCert": "HTTPS 证书不受系统信任。",
   "remoteMountErrorNotFound": "未找到指定的远程目录。",
   "remoteMountErrorUnsupported": "当前设备暂不支持此协议或服务端不支持区间读取。",
+  "remoteMountErrorPermission": "这个目录的访问授权已失效，请重新授权后再扫描；已有索引已保留。",
+  "remoteMountErrorIo": "读写这个目录时出错（设备已断开或存储异常），已有索引已保留。",
+  "remoteMountErrorIncomplete": "目录树没能完整枚举（部分目录不可读或层级过深），已有索引已保留，本次没有清理任何书。",
   "remoteMountCertDialogTitle": "信任此自签名证书？",
   "remoteMountCertDialogBody": "服务器证书不受系统默认信任。\n域名：{cn}\n颁发者：{issuer}\nSHA-256：{fingerprint}",
   "@remoteMountCertDialogBody": {

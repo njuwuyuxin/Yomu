@@ -94,10 +94,7 @@ final class ComicReaderFactory {
       case LocalStorageKind.remoteFolder:
         final dir = await _storage.resolveDirectory(row.relativePath);
         if (!await dir.exists()) {
-          throw const ArchiveException(
-            ArchiveErrorKind.ioError,
-            'Missing folder',
-          );
+          throw ArchiveException.fileMissing('Missing folder: ${dir.path}');
         }
         return openFolderComicReader(
           dir,
@@ -179,7 +176,7 @@ final class ComicReaderFactory {
     if (row.isCloudPlaceholder) {
       await _externalRoots.triggerCloudDownload(row.relativePath, root: root);
       throw const ArchiveException(
-        ArchiveErrorKind.ioError,
+        ArchiveErrorKind.cloudPlaceholderDownloading,
         'Cloud placeholder is downloading; please retry shortly',
       );
     }
@@ -193,7 +190,6 @@ final class ComicReaderFactory {
           bridge: _externalRoots,
           root: root,
           row: row,
-          kind: kind,
           entries: entries,
           sniffDimensions: sniffDimensions,
         );

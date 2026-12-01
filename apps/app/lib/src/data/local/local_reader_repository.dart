@@ -111,7 +111,7 @@ final class LocalReaderRepository implements ReaderRepository {
       if (error.kind == ArchiveErrorKind.encryptedArchive) {
         return false;
       }
-      throw shelfFailureFromArchive(error);
+      throw _shelfFailureForArchive(error, row);
     } on ExternalRootException catch (error) {
       throw _shelfFailureFromExternalRoot(error);
     }
@@ -135,7 +135,7 @@ final class LocalReaderRepository implements ReaderRepository {
       return archiveEntriesToPageInfos(reader.pages);
     } on ArchiveException catch (e) {
       _openReaders.remove(bookId)?.ignore();
-      throw shelfFailureFromArchive(e);
+      throw _shelfFailureForArchive(e, bookRow);
     } on ExternalRootException catch (e) {
       _openReaders.remove(bookId)?.ignore();
       throw _shelfFailureFromExternalRoot(e);
@@ -196,9 +196,10 @@ final class LocalReaderRepository implements ReaderRepository {
     String bookId,
     int page,
   ) async {
+    LocalBooksRow? bookRow;
     try {
-      final bookRow = await _db.localBookRowById(bookId);
-      if (bookRow == null) throw const NotFoundFailure();
+      bookRow = await _db.localBookRowById(bookId);
+      if (bookRow == null) throw const FileMissingFailure();
       final kind = LocalStorageKind.parse(bookRow.storageKind);
       final rootId = bookRow.mountRootId;
       final diskCache = _remotePageCache;
@@ -228,7 +229,7 @@ final class LocalReaderRepository implements ReaderRepository {
       rethrow;
     } on ArchiveException catch (e) {
       _openReaders.remove(bookId)?.ignore();
-      throw shelfFailureFromArchive(e);
+      throw _shelfFailureForArchive(e, bookRow);
     } on ExternalRootException catch (e) {
       _openReaders.remove(bookId)?.ignore();
       throw _shelfFailureFromExternalRoot(e);
@@ -285,14 +286,33 @@ final class LocalReaderRepository implements ReaderRepository {
   }
 }
 
-ShelfFailure _shelfFailureFromExternalRoot(ExternalRootException e) =>
-    switch (e.kind) {
-      ExternalRootErrorKind.authFailed => const AuthFailure(),
-      ExternalRootErrorKind.certificateUntrusted => const CertificateFailure(),
-      ExternalRootErrorKind.notFound => const NotFoundFailure(),
-      ExternalRootErrorKind.networkUnreachable ||
-      ExternalRootErrorKind.cancelled => const NetworkFailure(),
-      ExternalRootErrorKind.permissionRevoked ||
-      ExternalRootErrorKind.unsupported ||
-      ExternalRootErrorKind.ioError => UnexpectedFailure(e.message),
-    };
+/// 按书籍所在位置翻译归档异常：网盘/远端挂载的 `ioError` 是"挂载掉线"，
+/// 受管沙盒的 `ioError` 是"文件不在了"，两者给用户的动作完全不同。
+ShelfFailure _shelfFailureForArchive(
+  ArchiveException error,
+  LocalBooksRow? row,
+) {
+  final storageKind = row == null
+      ? null
+      : LocalStorageKind.parse(row.storageKind);
+  final ioKind = storageKind == null
+      ? ShelfFailureKind.fileMissing
+      : storageKind.isRemote
+      ? ShelfFailureKind.mountUnavailable
+      : ShelfFailureKind.fileMissing;
+  return shelfFailureFromArchive(error, ioKind: ioKind);
+}
+
+ShelfFailure _shelfFailureFromExternalRoot(
+  ExternalRootException e,
+) => switch (e.kind) {
+  ExternalRootErrorKind.authFailed => const MountAuthFailure(),
+  ExternalRootErrorKind.certificateUntrusted => const CertificateFailure(),
+  ExternalRootErrorKind.notFound => const FileMissingFailure(),
+  ExternalRootErrorKind.networkUnreachable => const MountUnavailableFailure(),
+  ExternalRootErrorKind.cancelled => const CancelledFailure(),
+  ExternalRootErrorKind.permissionRevoked => const PermissionDeniedFailure(),
+  ExternalRootErrorKind.unsupported => const MountUnsupportedFailure(),
+  ExternalRootErrorKind.treeIncomplete => const MountUnavailableFailure(),
+  ExternalRootErrorKind.ioError => const MountUnavailableFailure(),
+};

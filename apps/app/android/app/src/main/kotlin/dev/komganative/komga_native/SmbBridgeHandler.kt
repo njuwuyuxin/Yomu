@@ -369,6 +369,6 @@ class SmbBridgeHandler(
 
     companion object {
         const val CHANNEL = "yomu/smb"
-        private const val MAX_DEPTH = 16
+        private const val MAX_DEPTH = 64
     }
 }

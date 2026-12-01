@@ -7,11 +7,16 @@ import 'package:yomu_platform/src/external_roots_models.dart';
 export 'package:yomu_platform/src/external_roots_models.dart';
 
 /// 基于 `yomu/external_roots` MethodChannel + 普通文件系统本地目录兜底的实现。
-class ChannelExternalRootsBridge implements ExternalRootsBridge {
+class ChannelExternalRootsBridge
+    implements ExternalRootsBridge, ExternalTreeListingBridge {
   ChannelExternalRootsBridge({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('yomu/external_roots');
 
   final MethodChannel _channel;
+
+  /// 最近一次 `listTree` 的完整性（按挂载根 id），供增量扫描决定能否清理索引。
+  final Map<String, ExternalTreeListingStatus> _lastListingStatus =
+      <String, ExternalTreeListingStatus>{};
 
   @override
   Future<MountedExternalRoot?> pickDirectory() async {
@@ -45,6 +50,18 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
 
   @override
   Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async {
+    final listing = await _listTreeWithStatus(root);
+    _lastListingStatus[root.id] = listing.status;
+    return listing.entries;
+  }
+
+  @override
+  ExternalTreeListingStatus lastListingStatus(MountedExternalRoot root) =>
+      _lastListingStatus[root.id] ?? const ExternalTreeListingStatus();
+
+  Future<ExternalTreeListing> _listTreeWithStatus(
+    MountedExternalRoot root,
+  ) async {
     if (root.kind.isRemote) {
       throw ExternalRootException(
         ExternalRootErrorKind.unsupported,
@@ -55,20 +72,19 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
       return listLocalDirectoryTree(root.uriOrBookmark);
     }
     try {
-      final raw = await _channel.invokeMethod<List<Object?>>(
+      final raw = await _channel.invokeMethod<Object?>(
         'listTree',
         <String, Object?>{
           'uriOrBookmark': root.uriOrBookmark,
           'kind': root.kind.name,
         },
       );
-      if (raw == null) return const <ExternalTreeEntry>[];
-      return <ExternalTreeEntry>[
-        for (final item in raw)
-          if (parseExternalTreeEntry(item) case final ExternalTreeEntry e) e,
-      ];
+      return _parseListing(raw);
     } on MissingPluginException {
-      return const <ExternalTreeEntry>[];
+      throw const ExternalRootException(
+        ExternalRootErrorKind.unsupported,
+        'External directory listing is not available on this platform',
+      );
     } on PlatformException catch (error) {
       final kind = error.code == 'PERMISSION_DENIED'
           ? ExternalRootErrorKind.permissionRevoked
@@ -76,6 +92,9 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
       throw ExternalRootException(kind, error.message ?? error.code);
     }
   }
+
+  ExternalTreeListing _parseListing(Object? raw) =>
+      parseExternalTreeListing(raw);
 
   @override
   Future<bool> checkPermission(MountedExternalRoot root) async {
@@ -134,6 +153,12 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
     if (root != null && root.kind.isRemote) return null;
     if (!uri.startsWith('content://') &&
         (root == null || root.kind == ExternalRootKind.localDirectory)) {
+      if (!_isAbsoluteLocalPath(uri)) {
+        throw ExternalRootException(
+          ExternalRootErrorKind.ioError,
+          'Refusing to read a non-absolute external path: $uri',
+        );
+      }
       try {
         return await File(uri).length();
       } on FileSystemException {
@@ -148,7 +173,8 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
       });
     } on MissingPluginException {
       return null;
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      _rethrowIfPermissionDenied(error, uri);
       return null;
     }
   }
@@ -164,12 +190,25 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
     if (root != null && root.kind.isRemote) return null;
     if (!uri.startsWith('content://') &&
         (root == null || root.kind == ExternalRootKind.localDirectory)) {
+      if (!_isAbsoluteLocalPath(uri)) {
+        throw ExternalRootException(
+          ExternalRootErrorKind.ioError,
+          'Refusing to read a non-absolute external path: $uri',
+        );
+      }
       RandomAccessFile? raf;
       try {
         raf = await File(uri).open();
         await raf.setPosition(offset);
         return await raf.read(length);
-      } on FileSystemException {
+      } on FileSystemException catch (error) {
+        final code = error.osError?.errorCode;
+        if (code == 5 || code == 13) {
+          throw ExternalRootException(
+            ExternalRootErrorKind.permissionRevoked,
+            error.message,
+          );
+        }
         return null;
       } finally {
         await raf?.close();
@@ -188,8 +227,21 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
       );
     } on MissingPluginException {
       return null;
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      _rethrowIfPermissionDenied(error, uri);
       return null;
+    }
+  }
+
+  static bool _isAbsoluteLocalPath(String path) =>
+      path.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
+
+  static void _rethrowIfPermissionDenied(PlatformException error, String uri) {
+    if (error.code == 'PERMISSION_DENIED') {
+      throw ExternalRootException(
+        ExternalRootErrorKind.permissionRevoked,
+        error.message ?? uri,
+      );
     }
   }
 
@@ -232,4 +284,32 @@ class ChannelExternalRootsBridge implements ExternalRootsBridge {
       return;
     }
   }
+}
+
+/// 兼容两种原生返回：新版 `Map{entries, complete, ...}` 与旧版条目数组。
+ExternalTreeListing parseExternalTreeListing(Object? raw) {
+  if (raw is Map<Object?, Object?>) {
+    final entriesRaw = raw['entries'];
+    return ExternalTreeListing(
+      entries: entriesRaw is List<Object?>
+          ? <ExternalTreeEntry>[
+              for (final item in entriesRaw)
+                if (parseExternalTreeEntry(item) case final ExternalTreeEntry e)
+                  e,
+            ]
+          : const <ExternalTreeEntry>[],
+      complete: raw['complete'] != false,
+      unreadableDirs: (raw['unreadableDirs'] as int?) ?? 0,
+      depthLimited: raw['depthLimited'] == true,
+    );
+  }
+  return ExternalTreeListing(
+    entries: raw is List<Object?>
+        ? <ExternalTreeEntry>[
+            for (final item in raw)
+              if (parseExternalTreeEntry(item) case final ExternalTreeEntry e)
+                e,
+          ]
+        : const <ExternalTreeEntry>[],
+  );
 }

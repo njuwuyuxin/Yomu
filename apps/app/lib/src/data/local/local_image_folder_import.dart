@@ -113,7 +113,7 @@ Future<LocalImportBatchResult> importImageFilesAsBookToSandbox({
         ),
       ],
     );
-  } on FileSystemException {
+  } on FileSystemException catch (e) {
     await tryCloseArchiveReader(reader);
     if (committedBookId != null) {
       await rollbackCommittedLocalBook(
@@ -127,7 +127,7 @@ Future<LocalImportBatchResult> importImageFilesAsBookToSandbox({
       failures: <ImportFailureItem>[
         ImportFailureItem(
           fileName: bookTitle,
-          reason: ImportFailureReason.ioError,
+          reason: mapFileSystemImportFailure(e),
         ),
       ],
     );
@@ -228,7 +228,7 @@ Future<LocalImportBatchResult> importLocalImageFolderToSandbox({
         ),
       ],
     );
-  } on FileSystemException {
+  } on FileSystemException catch (e) {
     await tryCloseArchiveReader(probeReader);
     await tryCloseArchiveReader(managedReader);
     if (committedBookId != null) {
@@ -243,7 +243,7 @@ Future<LocalImportBatchResult> importLocalImageFolderToSandbox({
       failures: <ImportFailureItem>[
         ImportFailureItem(
           fileName: folderName,
-          reason: ImportFailureReason.ioError,
+          reason: mapFileSystemImportFailure(e),
         ),
       ],
     );

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/l10n/import_failure_text.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/local_folder_tree_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
@@ -307,10 +308,11 @@ void _showImportOutcome(
       result.failures.length,
     );
   } else if (result.hasFailures) {
+    // 只说**第一本**的真实原因，再补一句还有几个，绝不把多种原因混成一句。
     final first = result.failures.first;
-    text = first.reason == ImportFailureReason.textOnlyEpub
-        ? l10n.importFailedTextOnlyEpub(first.fileName)
-        : l10n.importFailedUnsupported(first.fileName);
+    final more = result.failures.length - 1;
+    final head = l10n.importFailureItemText(first);
+    text = more > 0 ? '$head ${l10n.importFailedMore(more)}' : head;
   } else {
     return;
   }

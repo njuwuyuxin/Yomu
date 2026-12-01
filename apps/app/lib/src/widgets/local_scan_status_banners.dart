@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/l10n/import_failure_text.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/widgets/remote_directory_picker_sheet.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
@@ -104,6 +105,13 @@ class LocalScanSummaryBanner extends StatelessWidget {
             summary.skipped,
             summary.removed,
           );
+    // 失败明细：只说第一本的**真实原因**，其余给个数量，别再笼统写"检查权限"。
+    final firstFailure = summary.failures.isEmpty
+        ? null
+        : summary.failures.first;
+    final detail = firstFailure == null
+        ? null
+        : l10n.importFailureReasonText(firstFailure.name, firstFailure.reason);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -121,14 +129,26 @@ class LocalScanSummaryBanner extends StatelessWidget {
           child: Row(
             children: <Widget>[
               Icon(
-                hasFailures || summary.cancelled
+                hasFailures || summary.cancelled || summary.incomplete
                     ? Icons.warning_amber_rounded
                     : Icons.check_circle_outline,
                 size: AppSizes.iconMd,
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(text, style: Theme.of(context).textTheme.bodySmall),
+                    if (detail != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        detail,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ],
           ),

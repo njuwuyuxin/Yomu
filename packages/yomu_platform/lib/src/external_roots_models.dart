@@ -34,6 +34,11 @@ enum ExternalRootErrorKind {
   cancelled,
   unsupported,
   ioError,
+
+  /// 目录树没能完整枚举（部分子目录读不到 / 超出深度上限）。
+  ///
+  /// 增量扫描遇到它**绝不能**清理索引：没被枚举到的书并不是被删除了。
+  treeIncomplete,
 }
 
 /// 外部挂载目录枚举/读取异常（`listTree` 遇到故障必须抛出而非返回空列表）。
@@ -115,6 +120,64 @@ final class ExternalTreeEntry {
 
   /// WebDAV 等远程协议返回的实体标签（用于增量扫描精确判重）。
   final String? etag;
+}
+
+/// 外部目录树枚举的**完整性状态**（与条目分开取，避免改动既有 `listTree` 契约）。
+///
+/// 增量扫描靠"没出现在列表里"判定书籍被删除；一旦枚举在中途静默截断
+/// （子目录不可读、游标窗口耗尽、超过深度上限），不完整的列表会直接把
+/// 正常的书从书架清掉。因此桥接在 `listTree` 之后必须能说出这次枚举完不完整。
+final class ExternalTreeListingStatus {
+  const ExternalTreeListingStatus({
+    this.complete = true,
+    this.unreadableDirs = 0,
+    this.depthLimited = false,
+  });
+
+  /// 是否完整枚举了整棵子树；`false` 时不得据它清理任何已有索引。
+  final bool complete;
+
+  /// 枚举失败并被跳过的子目录数量（仅诊断用）。
+  final int unreadableDirs;
+
+  /// 是否因为超过深度上限而提前停止。
+  final bool depthLimited;
+
+  bool get isTruncated => !complete || depthLimited;
+
+  @override
+  String toString() =>
+      'ExternalTreeListingStatus(complete: $complete, '
+      'unreadableDirs: $unreadableDirs, depthLimited: $depthLimited)';
+}
+
+/// 能够声明枚举完整性的外部目录桥接（可选能力，旧实现回退为"假定完整"）。
+abstract interface class ExternalTreeListingBridge {
+  /// 最近一次 [ExternalRootsBridge.listTree] 的完整性状态。
+  ExternalTreeListingStatus lastListingStatus(MountedExternalRoot root);
+}
+
+/// 平台桥接内部使用的枚举结果容器。
+final class ExternalTreeListing {
+  const ExternalTreeListing({
+    required this.entries,
+    this.complete = true,
+    this.unreadableDirs = 0,
+    this.depthLimited = false,
+  });
+
+  final List<ExternalTreeEntry> entries;
+  final bool complete;
+  final int unreadableDirs;
+  final bool depthLimited;
+
+  ExternalTreeListingStatus get status => ExternalTreeListingStatus(
+    complete: complete,
+    unreadableDirs: unreadableDirs,
+    depthLimited: depthLimited,
+  );
+
+  bool get isTruncated => status.isTruncated;
 }
 
 /// 外部目录原位挂载与随机字节读取平台桥接（LMB-08 / ADR 0012）。

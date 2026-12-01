@@ -12,6 +12,8 @@ import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
+export 'package:yomu/src/data/local/external_scan_summary.dart';
+
 /// iOS `Files.app`（App Documents 目录）自发现挂载根的固定 ID（LMB-09）。
 const String kIosFilesRootId = 'root_ios_files_documents';
 
@@ -24,53 +26,6 @@ final class ScanCancellationToken {
   void cancel() {
     _cancelled = true;
   }
-}
-
-/// 单次增量扫描进度快照。
-final class ExternalScanProgress {
-  const ExternalScanProgress({
-    required this.rootId,
-    required this.scanned,
-    required this.total,
-    required this.currentName,
-  });
-
-  final String rootId;
-  final int scanned;
-  final int total;
-  final String currentName;
-}
-
-/// 单次增量扫描统计结果。
-final class ExternalScanSummary {
-  const ExternalScanSummary({
-    this.added = 0,
-    this.updated = 0,
-    this.skipped = 0,
-    this.removed = 0,
-    this.failed = 0,
-    this.cloudPlaceholders = 0,
-    this.cancelled = false,
-  });
-
-  final int added;
-  final int updated;
-  final int skipped;
-  final int removed;
-  final int failed;
-  final int cloudPlaceholders;
-  final bool cancelled;
-
-  ExternalScanSummary operator +(ExternalScanSummary other) =>
-      ExternalScanSummary(
-        added: added + other.added,
-        updated: updated + other.updated,
-        skipped: skipped + other.skipped,
-        removed: removed + other.removed,
-        failed: failed + other.failed,
-        cloudPlaceholders: cloudPlaceholders + other.cloudPlaceholders,
-        cancelled: cancelled || other.cancelled,
-      );
 }
 
 /// 基于 [ExternalRootsBridge] 的外部挂载文件随机访问字节源（LMB-08）。

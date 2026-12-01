@@ -292,11 +292,11 @@ Future<LocalImportBatchResult?> _tryUnpackNestedCollection({
             reason: mapArchiveImportFailure(e.kind),
           ),
         );
-      } on FileSystemException {
+      } on FileSystemException catch (error) {
         failures.add(
           ImportFailureItem(
             fileName: childName,
-            reason: ImportFailureReason.ioError,
+            reason: mapFileSystemImportFailure(error),
           ),
         );
       }

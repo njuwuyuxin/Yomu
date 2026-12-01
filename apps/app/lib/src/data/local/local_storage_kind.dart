@@ -1,3 +1,4 @@
+import 'package:yomu/src/data/local/external_folder_reader.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -56,10 +57,14 @@ enum LocalStorageKind {
         EpubComicReader() => epub,
         TarComicReader() => tar,
         FolderComicReader() => folder,
+        ExternalFolderComicReader() => folder,
         _ => zip,
       };
 
   /// 根据外部读取器与挂载类型推断外部存储种类。
+  ///
+  /// [ExternalFolderComicReader] 必须单独列出：它和 [FolderComicReader] 是两个类，
+  /// 漏判会落进 `_ => safZip/extZip`，把散图文件夹错存成 ZIP（打开时走压缩包管线）。
   static LocalStorageKind forExternalReader(
     ComicArchiveReader reader, {
     required bool useBridge,
@@ -72,7 +77,7 @@ enum LocalStorageKind {
           format == NativeArchiveFormat.sevenZip ? remoteCb7 : remoteCbr,
         EpubComicReader() => remoteEpub,
         TarComicReader() => remoteTar,
-        FolderComicReader() => remoteFolder,
+        FolderComicReader() || ExternalFolderComicReader() => remoteFolder,
         _ => remoteZip,
       };
     }
@@ -82,7 +87,7 @@ enum LocalStorageKind {
         format == NativeArchiveFormat.sevenZip ? extCb7 : extCbr,
       EpubComicReader() => useBridge ? safEpub : extEpub,
       TarComicReader() => useBridge ? safTar : extTar,
-      FolderComicReader() => extFolder,
+      FolderComicReader() || ExternalFolderComicReader() => extFolder,
       _ => useBridge ? safZip : extZip,
     };
   }

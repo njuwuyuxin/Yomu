@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService
 class SafExternalRootsHandler(
     private val activity: Activity,
     private val ioExecutor: ExecutorService,
+    private val readExecutor: ExecutorService = ioExecutor,
 ) {
     private class OpenSafFile(
         val pfd: ParcelFileDescriptor,
@@ -77,12 +78,12 @@ class SafExternalRootsHandler(
                 val uriStr = call.argument<String>("uriOrBookmark") ?: return@runIo false
                 ensureNomedia(activity.applicationContext, Uri.parse(uriStr))
             }
-            "fileLength" -> runIo(result) {
-                val uriStr = call.argument<String>("uri") ?: return@runIo null
+            "fileLength" -> runRead(result) {
+                val uriStr = call.argument<String>("uri") ?: return@runRead null
                 queryFileLength(activity.applicationContext, Uri.parse(uriStr))
             }
-            "readFileRange" -> runIo(result) {
-                val uriStr = call.argument<String>("uri") ?: return@runIo null
+            "readFileRange" -> runRead(result) {
+                val uriStr = call.argument<String>("uri") ?: return@runRead null
                 val offset = (call.argument<Number>("offset") ?: 0).toLong()
                 val length = (call.argument<Number>("length") ?: 0).toInt()
                 readFileRange(activity.applicationContext, Uri.parse(uriStr), offset, length)
@@ -176,9 +177,34 @@ class SafExternalRootsHandler(
             try {
                 val value = block()
                 activity.runOnUiThread { result.success(value) }
+            } catch (e: SecurityException) {
+                activity.runOnUiThread {
+                    result.error("PERMISSION_DENIED", e.message ?: "SAF permission denied", null)
+                }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     result.error("IO_ERROR", e.message ?: "SAF I/O error", null)
+                }
+            }
+        }
+    }
+
+    /**
+     * 页图/长度读取走独立的线程池：整棵大目录的 `listTree` 可能占用扫描线程很久，
+     * 之前两者共用一个单线程执行器，扫描期间翻页会被一直排队（表现为"打不开"）。
+     */
+    private fun <T> runRead(result: MethodChannel.Result, block: () -> T) {
+        readExecutor.execute {
+            try {
+                val value = block()
+                activity.runOnUiThread { result.success(value) }
+            } catch (e: SecurityException) {
+                activity.runOnUiThread {
+                    result.error("PERMISSION_DENIED", e.message ?: "SAF permission denied", null)
+                }
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    result.error("IO_ERROR", e.message ?: "SAF read failed", null)
                 }
             }
         }
@@ -246,20 +272,32 @@ class SafExternalRootsHandler(
         }
     }
 
-    private fun listTree(ctx: Context, treeUri: Uri): List<Map<String, Any>> {
-        closeAll()
+    /**
+     * 广度优先枚举整棵子树，并显式返回**完整性**：任何一个子目录 / 条目读失败都会
+     * 让 `complete = false`，Dart 侧据此跳过"删除未出现书籍"的清理动作。
+     *
+     * 返回 `Map{entries, complete, unreadableDirs, depthLimited}`；旧版 Dart 只读数组时
+     * 也有兼容路径（见 `ChannelExternalRootsBridge._parseListing`）。
+     */
+    private fun listTree(ctx: Context, treeUri: Uri): Map<String, Any> {
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val out = ArrayList<Map<String, Any>>()
         val queue = ArrayDeque<Pair<String, String>>()
         val visited = HashSet<String>()
+        val unreadable = intArrayOf(0)
         visited.add(rootDocId)
         queue.addLast(rootDocId to "")
 
         while (queue.isNotEmpty()) {
             val (parentDocId, prefix) = queue.removeFirst()
-            readDirectoryChildren(ctx, treeUri, parentDocId, prefix, out, queue, visited)
+            readDirectoryChildren(ctx, treeUri, parentDocId, prefix, out, queue, visited, unreadable)
         }
-        return out
+        return mapOf(
+            "entries" to out,
+            "complete" to (unreadable[0] == 0),
+            "unreadableDirs" to unreadable[0],
+            "depthLimited" to false,
+        )
     }
 
     /**
@@ -275,6 +313,7 @@ class SafExternalRootsHandler(
         out: MutableList<Map<String, Any>>,
         queue: ArrayDeque<Pair<String, String>>,
         visited: MutableSet<String>,
+        unreadable: IntArray,
     ) {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         val projection = arrayOf(
@@ -293,6 +332,7 @@ class SafExternalRootsHandler(
                 val mtimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 if (docIdIdx < 0 || nameIdx < 0) {
                     Log.w(TAG, "Missing required SAF columns for $parentDocId")
+                    unreadable[0]++
                     return
                 }
                 while (cursor.moveToNext()) {
@@ -321,12 +361,14 @@ class SafExternalRootsHandler(
                             queue.addLast(docId to relPath)
                         }
                     } catch (rowErr: Exception) {
+                        unreadable[0]++
                         Log.w(TAG, "Skip unreadable SAF entry under $prefix: ${rowErr.message}")
                     }
                 }
             }
         } catch (dirErr: Exception) {
-            // 单个不可读子目录跳过，不阻断整棵树扫描。
+            // 单个不可读子目录跳过，不阻断整棵树扫描，但必须标记"不完整"。
+            unreadable[0]++
             Log.w(TAG, "Skip unreadable SAF directory $prefix: ${dirErr.message}")
         }
     }

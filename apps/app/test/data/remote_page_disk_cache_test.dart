@@ -254,10 +254,10 @@ void main() {
       expect(await repo2.pageImage(bookId, 1), _minimalPng());
       expect(bridge.rangeCalls, callsBeforeOffline);
 
-      // 未缓存的第 2 页在断网时映射为 NetworkFailure
+      // 未缓存的第 2 页在断网时映射为"挂载目录连不上"（比笼统的"连不上服务器"更准确）
       await expectLater(
         repo2.pageImage(bookId, 2),
-        throwsA(isA<NetworkFailure>()),
+        throwsA(isA<MountUnavailableFailure>()),
       );
 
       // 卸载清理该根缓存后，磁盘命中消失

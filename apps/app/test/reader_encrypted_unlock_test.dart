@@ -256,8 +256,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('archive-password-dialog')), findsNothing);
       expect(find.byKey(const Key('reader-unlock-button')), findsNothing);
-      expect(find.text('当前系统暂不支持解锁加密 PDF'), findsOneWidget);
-      expect(find.textContaining('Android 15'), findsOneWidget);
+      // 文案不再把系统差异写死成 Android 15，只说明"这个系统不能解锁加密 PDF"。
+      expect(find.text('这个系统不能解锁加密 PDF'), findsOneWidget);
+      expect(find.textContaining('移除 PDF 密码'), findsOneWidget);
     });
   });
 }

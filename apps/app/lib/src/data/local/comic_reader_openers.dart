@@ -114,33 +114,81 @@ Future<ComicArchiveReader> openFolderComicReader(
     : FolderComicReader.open(dir, sniffDimensions: sniffDimensions);
 
 /// 打开外部散图文件夹：远程或带绝对 URI 页表的目录走 [ExternalFolderComicReader]。
+///
+/// 这里的错误必须**说清原因**：以前挂载根缺失时会退化成"相对路径目录"，
+/// 用户只看到"内容不存在"（甚至更离谱的"已加密"）。现在：
+/// - 页表是 `content://` / `smb://` / `http(s)://` 且挂载根缺失 → 明确要求重新挂载；
+/// - 本地目录挂载用"挂载根 + 相对目录"拼出绝对路径；
+/// - 页表为空（0 页占位）→ 直接报"没有图片页，重新扫描"，不再假装能打开。
 Future<ComicArchiveReader> openExternalFolderOrBridgeReader({
   required ExternalRootsBridge bridge,
   required MountedExternalRoot? root,
   required LocalBooksRow row,
-  required LocalStorageKind kind,
   required List<ArchivePageEntry> entries,
   required bool sniffDimensions,
 }) async {
-  final useBridgeFolder =
-      entries.isNotEmpty &&
-      (kind == LocalStorageKind.remoteFolder ||
-          (root != null &&
-              (root.kind.isRemote ||
-                  entries.first.entryName.contains('://') ||
-                  entries.first.entryName.startsWith('/') ||
-                  entries.first.entryName.contains(r':\'))));
-  if (useBridgeFolder) {
-    return ExternalFolderComicReader(
-      bridge: bridge,
-      root: root,
-      pages: entries,
+  if (entries.isNotEmpty) {
+    final firstEntry = entries.first.entryName;
+    if (_isExternalUri(firstEntry)) {
+      if (root == null && !_isAbsoluteLocalPath(firstEntry)) {
+        throw ArchiveException.mountUnavailable(
+          'Mount root for ${row.relativePath} is missing',
+        );
+      }
+      return ExternalFolderComicReader(
+        bridge: bridge,
+        root: root,
+        pages: entries,
+      );
+    }
+    if (root == null && !_isAbsoluteLocalPath(firstEntry)) {
+      throw ArchiveException.mountUnavailable(
+        'Mount root for ${row.relativePath} is missing',
+      );
+    }
+  }
+
+  final dir = _resolveExternalFolderDir(root: root, row: row);
+  if (dir == null) {
+    throw ArchiveException(
+      ArchiveErrorKind.mountUnavailable,
+      'Cannot resolve folder for ${row.relativePath}',
     );
   }
-  return openFolderComicReader(
-    Directory(row.relativePath),
-    entries,
-    sniffDimensions: sniffDimensions,
+  if (entries.isEmpty && !_isAbsoluteLocalPath(dir.path)) {
+    throw ArchiveException.mountUnavailable(
+      'Mount root for ${row.relativePath} is missing',
+    );
+  }
+  if (entries.isEmpty) {
+    // 0 页占位（历史数据 / 只有 ComicInfo 的空目录）：重新扫描才能得到页表。
+    return FolderComicReader.open(dir, sniffDimensions: sniffDimensions);
+  }
+  return openFolderComicReader(dir, entries, sniffDimensions: sniffDimensions);
+}
+
+bool _isExternalUri(String path) =>
+    path.contains('://') || _isAbsoluteLocalPath(path);
+
+bool _isAbsoluteLocalPath(String path) =>
+    path.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
+
+/// 解析外部散图文件夹的绝对目录：本地目录挂载 = 挂载根 + 相对目录。
+Directory? _resolveExternalFolderDir({
+  required MountedExternalRoot? root,
+  required LocalBooksRow row,
+}) {
+  final rel = row.relativePath.replaceAll(r'\', '/');
+  if (root == null) return Directory(row.relativePath);
+  if (_isAbsoluteLocalPath(rel)) return Directory(rel);
+  if (root.kind != ExternalRootKind.localDirectory) return null;
+  final base = root.uriOrBookmark.replaceAll(r'\', '/');
+  final normalizedBase = base.endsWith('/')
+      ? base.substring(0, base.length - 1)
+      : base;
+  final cleanedRel = rel.startsWith('/') ? rel.substring(1) : rel;
+  return Directory(
+    cleanedRel.isEmpty ? normalizedBase : '$normalizedBase/$cleanedRel',
   );
 }
 

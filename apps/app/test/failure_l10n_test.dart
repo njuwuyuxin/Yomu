@@ -2,10 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/l10n/connection_failure_text.dart';
 import 'package:yomu/src/l10n/failure_text.dart';
+import 'package:yomu/src/l10n/import_failure_text.dart';
 import 'package:yomu/src/session/session_controller.dart';
+import 'package:yomu/src/widgets/remote_directory_picker_sheet.dart';
+import 'package:yomu_platform/yomu_platform.dart';
 
 /// I18N-01：失败类型 → 本地化文案。
 void main() {
@@ -83,6 +87,68 @@ void main() {
     // 文案里不会出现原始异常文本。
     final title = zh.failureTitle(failureKindOf(StateError('boom')));
     expect(title, isNot(contains('boom')));
+  });
+
+  test('扫描失败提示按真实原因区分，不再一律说"连不上远程服务器"', () async {
+    final zh = await load(const Locale('zh'));
+    final en = await load(const Locale('en'));
+
+    expect(
+      remoteMountErrorText(zh, ExternalRootErrorKind.permissionRevoked),
+      contains('授权'),
+    );
+    expect(
+      remoteMountErrorText(zh, ExternalRootErrorKind.treeIncomplete),
+      contains('索引'),
+    );
+    expect(
+      remoteMountErrorText(zh, ExternalRootErrorKind.networkUnreachable),
+      isNot(contains('授权')),
+    );
+    expect(
+      remoteMountErrorText(en, ExternalRootErrorKind.permissionRevoked),
+      isNot(contains('remote server')),
+    );
+    expect(
+      remoteMountErrorText(zh, ExternalRootErrorKind.treeIncomplete),
+      isNot(contains('远程服务器')),
+    );
+  });
+
+  test('导入失败文案按原因准确：损坏的 JPG 绝不说"已加密"', () async {
+    final zh = await load(const Locale('zh'));
+    final en = await load(const Locale('en'));
+
+    const corrupted = ImportFailureItem(
+      fileName: '001.jpg',
+      reason: ImportFailureReason.corrupted,
+    );
+    const encrypted = ImportFailureItem(
+      fileName: 'secret.cbz',
+      reason: ImportFailureReason.encrypted,
+    );
+    expect(zh.importFailureItemText(corrupted), isNot(contains('加密')));
+    expect(zh.importFailureItemText(corrupted), contains('损坏'));
+    expect(zh.importFailureItemText(encrypted), contains('密码'));
+
+    expect(
+      en.importFailureItemText(
+        const ImportFailureItem(
+          fileName: '001.jpg',
+          reason: ImportFailureReason.noImages,
+        ),
+      ),
+      isNot(contains('encrypted')),
+    );
+    expect(
+      zh.importFailureItemText(
+        const ImportFailureItem(
+          fileName: '001.jpg',
+          reason: ImportFailureReason.permissionDenied,
+        ),
+      ),
+      contains('重新授权'),
+    );
   });
 
   test('ARC-11：所有 ConnectionFailureKind 在 en / zh 下均完整本地化，无中英混排', () async {

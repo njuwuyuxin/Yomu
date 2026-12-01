@@ -3,9 +3,19 @@ import 'dart:io';
 import 'package:yomu_platform/src/external_roots.dart';
 
 /// 普通文件系统目录的树扫描实现（用于桌面端、单测以及 iOS `Files.app` 目录，LMB-08）。
-Future<List<ExternalTreeEntry>> listLocalDirectoryTree(String rootPath) async {
+///
+/// 枚举中途遇到 `FileSystemException`（子目录不可读、存储卡被拔）时**不再**
+/// 把半截列表当成完整结果返回：标记 `complete = false`，让增量扫描跳过清理，
+/// 避免"一个目录读不到 → 后面的书全被判定为已删除"。
+Future<ExternalTreeListing> listLocalDirectoryTree(String rootPath) async {
   final dir = Directory(rootPath);
-  if (!await dir.exists()) return const <ExternalTreeEntry>[];
+  if (!await dir.exists()) {
+    return const ExternalTreeListing(
+      entries: <ExternalTreeEntry>[],
+      complete: false,
+      unreadableDirs: 1,
+    );
+  }
   final normRoot = _normalizeDirPrefix(dir.path);
   final out = <ExternalTreeEntry>[];
 
@@ -56,9 +66,13 @@ Future<List<ExternalTreeEntry>> listLocalDirectoryTree(String rootPath) async {
       }
     }
   } on FileSystemException {
-    return out;
+    return ExternalTreeListing(
+      entries: out,
+      complete: false,
+      unreadableDirs: 1,
+    );
   }
-  return out;
+  return ExternalTreeListing(entries: out);
 }
 
 ExternalTreeEntry? parseExternalTreeEntry(Object? raw) {

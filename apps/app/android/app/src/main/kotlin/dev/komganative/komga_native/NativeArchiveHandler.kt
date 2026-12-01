@@ -3,6 +3,7 @@ package dev.komganative.komga_native
 import android.app.Activity
 import com.github.junrar.Archive
 import com.github.junrar.exception.CrcErrorException
+import com.github.junrar.exception.InitDeciphererFailedException
 import com.github.junrar.exception.UnsupportedRarEncryptedException
 import com.github.junrar.exception.UnsupportedRarV5Exception
 import io.flutter.plugin.common.MethodCall
@@ -11,6 +12,7 @@ import org.apache.commons.compress.PasswordRequiredException
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.ExecutorService
 
 /**
@@ -72,23 +74,34 @@ class NativeArchiveHandler(
                 activity.runOnUiThread {
                     result.error("INVALID_PASSWORD", e.message ?: "Encrypted RAR", null)
                 }
-            } catch (e: CrcErrorException) {
+            } catch (e: InitDeciphererFailedException) {
+                // RAR 加密头/数据用错了密码时，junrar 在这里就失败；它只可能出现在解密路径上。
                 activity.runOnUiThread {
-                    result.error("INVALID_PASSWORD", e.message ?: "CRC/Password error", null)
+                    result.error("INVALID_PASSWORD", e.message ?: "Wrong archive password", null)
+                }
+            } catch (e: CrcErrorException) {
+                // CRC 错误是"文件损坏/不完整"，不是密码问题：以前这里被报成"已加密"。
+                activity.runOnUiThread {
+                    result.error("CORRUPTED", e.message ?: "CRC error", null)
                 }
             } catch (e: UnsupportedRarV5Exception) {
                 activity.runOnUiThread {
                     result.error("UNSUPPORTED", "RAR5 compressed stream is not yet supported by junrar", null)
                 }
-            } catch (e: Exception) {
-                val msg = (e.message ?: "").lowercase()
-                val code = when {
-                    msg.contains("password") || msg.contains("encrypted") || msg.contains("wrong key") ->
-                        "INVALID_PASSWORD"
-                    msg.contains("unsupported") -> "UNSUPPORTED"
-                    else -> "CORRUPTED"
+            } catch (e: SecurityException) {
+                activity.runOnUiThread {
+                    result.error("PERMISSION_DENIED", e.message ?: "Archive access denied", null)
                 }
-                activity.runOnUiThread { result.error(code, e.message ?: "Archive error", null) }
+            } catch (e: FileNotFoundException) {
+                activity.runOnUiThread {
+                    result.error("IO_ERROR", e.message ?: "Archive file is missing", null)
+                }
+            } catch (e: Exception) {
+                // 不再靠异常文案猜"是不是密码问题"：只有明确的加密异常才算加密，
+                // 其余一律按损坏/不支持的归档处理，避免把损坏包误报成"已加密"。
+                activity.runOnUiThread {
+                    result.error("CORRUPTED", e.message ?: "Archive error", null)
+                }
             }
         }
     }

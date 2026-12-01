@@ -63,7 +63,10 @@ List<ExternalImageFolderCandidate> collectExternalImageFolderCandidates(
     if (dirKey.isEmpty || archiveDirs.contains(dirKey)) continue;
     final imgs = pair.value;
     final hasComicInfo = comicInfoByDir.containsKey(dirKey);
-    // 至少 2 张图片或带 ComicInfo.xml 才视作散图漫画，避免单张杂图/侧车封面误入库。
+    // 至少 1 张图片才可能成为一本书：只有 ComicInfo.xml、没有图片的目录
+    // 曾经会被建成 0 页"加密占位"书，点开只会报错。
+    if (imgs.isEmpty) continue;
+    // 单张图片 + 无 ComicInfo 视为杂图/侧车封面，不单独成书。
     if (imgs.length < 2 && !hasComicInfo) {
       continue;
     }

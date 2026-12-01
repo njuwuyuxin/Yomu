@@ -150,12 +150,16 @@ final class WebDavClient {
   }
 
   /// 通过 `Depth: 1` 广度优先遍历整个挂载子树，输出与本地挂载完全一致的 [ExternalTreeEntry] 列表。
+  ///
+  /// [maxDepth] 是安全上限（默认 64 层，覆盖常见 `作者/系列/卷/话/页` 深层结构）。
+  /// 超过上限时**抛 [ExternalRootErrorKind.treeIncomplete]** 而不是静默截断：
+  /// 增量扫描会据此保留已有索引，绝不把没枚举到的书当成已删除。
   Future<List<ExternalTreeEntry>> listTree({
     required String baseUrl,
     required String remotePath,
     required MountCredentials credentials,
     TlsTrust? tlsTrust,
-    int maxDepth = 16,
+    int maxDepth = 64,
     int concurrency = 3,
   }) async {
     final rootNorm = normalizeRemoteMountPath(remotePath);
@@ -164,6 +168,7 @@ final class WebDavClient {
     ];
     final visited = <String>{rootNorm};
     final results = <ExternalTreeEntry>[];
+    var depthLimited = false;
 
     while (queue.isNotEmpty) {
       final batch = <({String path, String relPrefix, int depth})>[];
@@ -210,9 +215,17 @@ final class WebDavClient {
                 depth: parent.depth + 1,
               ));
             }
+          } else if (item.isDirectory) {
+            depthLimited = true;
           }
         }
       }
+    }
+    if (depthLimited) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.treeIncomplete,
+        'Remote tree exceeds the $maxDepth level depth limit',
+      );
     }
     return results;
   }

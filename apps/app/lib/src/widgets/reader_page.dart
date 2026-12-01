@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
@@ -111,6 +112,8 @@ class ReaderPage extends ConsumerWidget {
           crop: crop ?? BorderCrop.none,
           half: half,
           decodedImage: decodedImage,
+          palette: palette,
+          onRetry: () => ref.invalidate(readerPageImageProvider(request)),
         );
       }
       return Image.memory(
@@ -129,10 +132,13 @@ class ReaderPage extends ConsumerWidget {
               fit: fit,
               gaplessPlayback: true,
               filterQuality: FilterQuality.low,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             );
           }
           return child;
         },
+        errorBuilder: (context, error, stack) =>
+            _decodeFailed(ref: ref, request: request),
       );
     }
     final image = decodedImage;
@@ -149,6 +155,7 @@ class ReaderPage extends ConsumerWidget {
         fit: fit,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       );
     }
     if (error != null) {
@@ -167,6 +174,18 @@ class ReaderPage extends ConsumerWidget {
       ),
     );
   }
+
+  /// 字节读到了但解码失败（损坏 / 非图片 / 超出设备上限）：给准确提示与重试，
+  /// 而不是让 `Image.memory` 抛个红屏或留一个空白页。
+  Widget _decodeFailed({required WidgetRef ref, required PageRequest request}) {
+    return Center(
+      child: PageError(
+        error: const PageImageDecodeFailure(),
+        palette: palette,
+        onRetry: () => ref.invalidate(readerPageImageProvider(request)),
+      ),
+    );
+  }
 }
 
 /// 按检测到的边框只画页图的中间区域（UI-P3-10）。
@@ -177,6 +196,8 @@ class _CroppedPage extends StatefulWidget {
   const _CroppedPage({
     required this.bytes,
     required this.crop,
+    required this.palette,
+    required this.onRetry,
     this.half = PageHalf.full,
     this.decodedImage,
     super.key,
@@ -186,6 +207,8 @@ class _CroppedPage extends StatefulWidget {
   final BorderCrop crop;
   final PageHalf half;
   final ui.Image? decodedImage;
+  final ReaderPalette palette;
+  final VoidCallback onRetry;
 
   @override
   State<_CroppedPage> createState() => _CroppedPageState();
@@ -196,6 +219,7 @@ class _CroppedPageState extends State<_CroppedPage> {
   ImageStreamListener? _listener;
   ui.Image? _image;
   bool _resolved = false;
+  bool _decodeFailed = false;
 
   @override
   void didChangeDependencies() {
@@ -204,10 +228,16 @@ class _CroppedPageState extends State<_CroppedPage> {
     _resolved = true;
     _stream = MemoryImage(widget.bytes)
         .resolve(createLocalImageConfiguration(context));
-    _listener = ImageStreamListener((ImageInfo info, bool _) {
-      if (!mounted) return;
-      setState(() => _image = info.image);
-    });
+    _listener = ImageStreamListener(
+      (ImageInfo info, bool _) {
+        if (!mounted) return;
+        setState(() => _image = info.image);
+      },
+      onError: (Object error, StackTrace? stack) {
+        if (!mounted) return;
+        setState(() => _decodeFailed = true);
+      },
+    );
     _stream!.addListener(_listener!);
   }
 
@@ -223,7 +253,26 @@ class _CroppedPageState extends State<_CroppedPage> {
   Widget build(BuildContext context) {
     final image = _image ?? widget.decodedImage;
     if (image == null) {
-      return Image.memory(widget.bytes, fit: BoxFit.contain);
+      if (_decodeFailed) {
+        return Center(
+          child: PageError(
+            error: const PageImageDecodeFailure(),
+            palette: widget.palette,
+            onRetry: widget.onRetry,
+          ),
+        );
+      }
+      return Image.memory(
+        widget.bytes,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => Center(
+          child: PageError(
+            error: const PageImageDecodeFailure(),
+            palette: widget.palette,
+            onRetry: widget.onRetry,
+          ),
+        ),
+      );
     }
     return SizedBox.expand(
       child: CustomPaint(

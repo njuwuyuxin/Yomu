@@ -97,11 +97,11 @@ final class LocalComicImporter {
             reason: mapArchiveImportFailure(e.kind),
           ),
         );
-      } on FileSystemException {
+      } on FileSystemException catch (e) {
         failures.add(
           ImportFailureItem(
             fileName: item.name,
-            reason: ImportFailureReason.ioError,
+            reason: mapFileSystemImportFailure(e),
           ),
         );
       }
@@ -185,7 +185,7 @@ final class LocalComicImporter {
         failures: <ImportFailureItem>[
           ImportFailureItem(
             fileName: folderName,
-            reason: ImportFailureReason.ioError,
+            reason: ImportFailureReason.fileMissing,
           ),
         ],
       );

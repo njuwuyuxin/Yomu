@@ -28,8 +28,7 @@ final class FolderComicReader implements ComicArchiveReader {
     bool sniffDimensions = true,
   }) async {
     if (!await directory.exists()) {
-      throw ArchiveException(
-        ArchiveErrorKind.ioError,
+      throw ArchiveException.fileMissing(
         'Directory does not exist: ${directory.path}',
       );
     }
@@ -60,7 +59,7 @@ final class FolderComicReader implements ComicArchiveReader {
         }
       }
     } on FileSystemException catch (e) {
-      throw ArchiveException(ArchiveErrorKind.ioError, e.message);
+      throw archiveExceptionFromFileSystem(e);
     }
 
     if (imageFiles.isEmpty) {
@@ -164,7 +163,7 @@ final class FolderComicReader implements ComicArchiveReader {
     try {
       return await file.readAsBytes();
     } on FileSystemException catch (e) {
-      throw ArchiveException(ArchiveErrorKind.ioError, e.message);
+      throw archiveExceptionFromFileSystem(e);
     }
   }
 

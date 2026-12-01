@@ -292,6 +292,7 @@
   "readerTitle": "Reader",
   "readerOpenFailed": "Failed to open this book",
   "readerPageFailed": "Failed to load this page",
+  "readerPageFailedHint": "Retry, or skip to the next page to keep reading.",
   "readerNoPages": "This book has no pages",
   "readerSmartUnlockedHint": "Encrypted comic auto-unlocked",
   "readerBookFallback": "Book",
@@ -528,10 +529,38 @@
   "failureCertificateHint": "Reconnect and review the certificate before trusting it again.",
   "failureEncryptedTitle": "Encrypted comic",
   "failureEncryptedHint": "This file is password-protected. Enter the password to unlock and read.",
-  "failureEncryptedPdfUnsupportedTitle": "Encrypted PDF unsupported on this Android version",
-  "failureEncryptedPdfUnsupportedHint": "Native password-protected PDF unlocking requires Android 15 or newer. Remove the password or upgrade Android to read.",
+  "failureEncryptedPdfUnsupportedTitle": "This system can't unlock encrypted PDFs",
+  "failureEncryptedPdfUnsupportedHint": "Native PDF decryption is not available here. Remove the PDF password or read it on a newer system.",
   "failureUnexpectedTitle": "Failed to load",
-  "failureUnexpectedHint": "Pull to refresh to try again.",
+  "failureUnexpectedHint": "Pull to refresh and try again.",
+  "failureFileMissingTitle": "File is missing",
+  "failureFileMissingHint": "It may have been moved, renamed, or deleted. Rescan this folder to refresh the shelf.",
+  "failureMountUnavailableTitle": "Mounted folder unreachable",
+  "failureMountUnavailableHint": "Check that the share, NAS, or SD card is still online, then retry.",
+  "failureMountUnsupportedTitle": "Unsupported on this device",
+  "failureMountUnsupportedHint": "This mount or format needs a capability this device does not have. Try another way or another device.",
+  "failurePermissionDeniedTitle": "Folder access revoked",
+  "failurePermissionDeniedHint": "Re-authorize this folder in the local library center to keep reading.",
+  "failureMountAuthFailedTitle": "Share sign-in failed",
+  "failureMountAuthFailedHint": "Check the username and password for this share.",
+  "failureCorruptFileTitle": "File is damaged",
+  "failureCorruptFileHint": "It is incomplete or scrambled. Re-download it or use another copy.",
+  "failureUnsupportedFormatTitle": "Unsupported format",
+  "failureUnsupportedFormatHint": "Yomu reads CBZ, ZIP, EPUB, CBT, PDF, CBR and 7z. Convert this book to CBZ first.",
+  "failureNoImagesTitle": "No comic pages found",
+  "failureNoImagesHint": "There are no readable image pages (JPG, PNG, WebP, AVIF) in this file or folder.",
+  "failureEmptyFileTitle": "File is empty",
+  "failureEmptyFileHint": "The file is 0 bytes — the download probably did not finish.",
+  "failureTextOnlyBookTitle": "Text-only e-book",
+  "failureTextOnlyBookHint": "Yomu reads comics and artbooks; this EPUB has no image pages.",
+  "failurePageOutOfRangeTitle": "Page not found",
+  "failurePageOutOfRangeHint": "The page count may have changed. Reopen the book to refresh it.",
+  "failurePageImageDecodeFailedTitle": "This page can't be shown",
+  "failurePageImageDecodeFailedHint": "The image data is damaged or unsupported. You can skip to the next page.",
+  "failureCloudPlaceholderTitle": "Downloading from iCloud",
+  "failureCloudPlaceholderHint": "This file is still in iCloud. Retry once the download finishes.",
+  "failureCancelledTitle": "Cancelled",
+  "failureCancelledHint": "Nothing was lost — books already indexed are still here.",
   "collectionsTab": "Collections",
   "readListsTab": "Read lists",
   "collectionsEmpty": "No collections yet.",
@@ -843,8 +872,104 @@
       "failed": {"type": "int"}
     }
   },
-  "importFailedUnsupported": "Unsupported or encrypted archive ({name})",
+  "importFailedMore": "…and {count} more",
+  "@importFailedMore": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "importFailedUnsupported": "{name} is in an unsupported format (Yomu reads CBZ, ZIP, EPUB, PDF, CBR and 7z)",
   "@importFailedUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEncrypted": "{name} is password-protected",
+  "@importFailedEncrypted": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEncryptedPdfUnsupported": "{name} is an encrypted PDF this system can't unlock",
+  "@importFailedEncryptedPdfUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCorrupted": "{name} is damaged or incomplete",
+  "@importFailedCorrupted": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedNoImages": "No readable comic images in {name}",
+  "@importFailedNoImages": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedEmpty": "{name} is an empty file",
+  "@importFailedEmpty": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedFileMissing": "{name} is no longer there (it may have been moved or deleted)",
+  "@importFailedFileMissing": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedPermission": "Access to the folder containing {name} was revoked. Re-authorize it in the local library center.",
+  "@importFailedPermission": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedMountAuth": "Can't reach the share containing {name}: the sign-in may have expired",
+  "@importFailedMountAuth": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnreachable": "Can't reach the mounted folder containing {name}. Check the network or device and retry.",
+  "@importFailedUnreachable": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCloud": "{name} is still downloading from iCloud. Retry later.",
+  "@importFailedCloud": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedDiskFull": "Not enough space on this device to store {name}",
+  "@importFailedDiskFull": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedIncomplete": "The folder containing {name} could not be scanned completely. Try again later.",
+  "@importFailedIncomplete": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedCanceled": "Cancelled importing {name}",
+  "@importFailedCanceled": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedIo": "Something went wrong while reading or writing {name}. Try again.",
+  "@importFailedIo": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnknown": "{name} couldn't be imported for an unknown reason",
+  "@importFailedUnknown": {
     "placeholders": {
       "name": {"type": "String"}
     }
@@ -1087,6 +1212,9 @@
   "remoteMountErrorCert": "Untrusted HTTPS certificate.",
   "remoteMountErrorNotFound": "Remote folder not found.",
   "remoteMountErrorUnsupported": "This remote protocol or feature is not supported on this device.",
+  "remoteMountErrorPermission": "Access to this folder was revoked. Re-authorize it and scan again; existing entries were kept.",
+  "remoteMountErrorIo": "Reading or writing this folder failed (disconnected or storage error). Existing entries were kept.",
+  "remoteMountErrorIncomplete": "The folder tree could not be listed completely (unreadable subfolders or too deep). Existing entries were kept and nothing was removed.",
   "remoteMountCertDialogTitle": "Trust this certificate?",
   "remoteMountCertDialogBody": "Server certificate is not trusted by the system.\nHost: {cn}\nIssuer: {issuer}\nSHA-256: {fingerprint}",
   "@remoteMountCertDialogBody": {

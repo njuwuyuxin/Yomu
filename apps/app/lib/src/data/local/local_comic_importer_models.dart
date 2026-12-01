@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -10,19 +11,33 @@ import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
+import 'package:yomu_platform/yomu_platform.dart';
 
 export 'package:yomu/src/data/local/local_import_cleanup.dart'
     show ImportCancellationToken, ImportCancelledException;
 
 /// 单本导入失败的结构化原因（UI 按枚举展示本地化提示）。
+///
+/// 每个值都必须能被准确说清；不允许再出现"任何失败 → 不支持或已加密"
+/// （JPG / 授权失效 / 磁盘满都会因此被误报成加密）。
 enum ImportFailureReason {
   emptyFile,
   unsupportedFormat,
   encrypted,
+  encryptedPdfUnsupported,
   corrupted,
   noImages,
   textOnlyEpub,
+  fileMissing,
+  permissionDenied,
+  mountAuthFailed,
+  mountUnreachable,
+  cloudPlaceholder,
+  diskFull,
+  incomplete,
+  cancelled,
   ioError,
+  unknown,
 }
 
 final class ImportFailureItem {
@@ -61,13 +76,57 @@ ImportFailureReason mapArchiveImportFailure(ArchiveErrorKind kind) =>
       ArchiveErrorKind.unsupportedContainer ||
       ArchiveErrorKind.unsupportedCompression =>
         ImportFailureReason.unsupportedFormat,
-      ArchiveErrorKind.encryptedArchive ||
-      ArchiveErrorKind.encryptedPdfUnsupported => ImportFailureReason.encrypted,
+      ArchiveErrorKind.encryptedArchive => ImportFailureReason.encrypted,
+      ArchiveErrorKind.encryptedPdfUnsupported =>
+        ImportFailureReason.encryptedPdfUnsupported,
       ArchiveErrorKind.corruptedArchive => ImportFailureReason.corrupted,
       ArchiveErrorKind.noImages => ImportFailureReason.noImages,
       ArchiveErrorKind.textOnlyEpub => ImportFailureReason.textOnlyEpub,
-      ArchiveErrorKind.ioError ||
-      ArchiveErrorKind.pageOutOfRange => ImportFailureReason.ioError,
+      ArchiveErrorKind.fileMissing => ImportFailureReason.fileMissing,
+      ArchiveErrorKind.permissionDenied => ImportFailureReason.permissionDenied,
+      ArchiveErrorKind.mountUnavailable => ImportFailureReason.mountUnreachable,
+      ArchiveErrorKind.cloudPlaceholderDownloading =>
+        ImportFailureReason.cloudPlaceholder,
+      ArchiveErrorKind.pageOutOfRange => ImportFailureReason.corrupted,
+      ArchiveErrorKind.ioError => ImportFailureReason.ioError,
+    };
+
+/// `dart:io` 文件系统异常 → 导入失败原因（磁盘满 / 文件没了 / 无权限要分开说）。
+ImportFailureReason mapFileSystemImportFailure(FileSystemException error) =>
+    switch (error.osError?.errorCode) {
+      28 || 112 => ImportFailureReason.diskFull,
+      2 || 3 => ImportFailureReason.fileMissing,
+      5 || 13 => ImportFailureReason.permissionDenied,
+      _ => ImportFailureReason.ioError,
+    };
+
+/// 扫描/导入过程中的任意异常 → 可展示的失败原因。
+///
+/// 以前这里把原因整个丢掉、只留一个 `failed` 计数，横幅只能写"检查目录权限"；
+/// 现在至少能告诉用户到底是损坏、加密、授权失效还是断网。
+ImportFailureReason reasonForScanFailure(Object error) => switch (error) {
+  ArchiveException(:final kind) => mapArchiveImportFailure(kind),
+  ExternalRootException() => mapExternalRootImportFailure(error),
+  FileSystemException() => mapFileSystemImportFailure(error),
+  TimeoutException() => ImportFailureReason.incomplete,
+  _ => ImportFailureReason.unknown,
+};
+
+/// 挂载层异常 → 导入失败原因（区分"授权失效 / 断网 / 路径没了"）。
+ImportFailureReason mapExternalRootImportFailure(ExternalRootException error) =>
+    switch (error.kind) {
+      ExternalRootErrorKind.authFailed => ImportFailureReason.mountAuthFailed,
+      ExternalRootErrorKind.certificateUntrusted ||
+      ExternalRootErrorKind.networkUnreachable =>
+        ImportFailureReason.mountUnreachable,
+      ExternalRootErrorKind.notFound => ImportFailureReason.fileMissing,
+      ExternalRootErrorKind.permissionRevoked =>
+        ImportFailureReason.permissionDenied,
+      ExternalRootErrorKind.cancelled => ImportFailureReason.cancelled,
+      ExternalRootErrorKind.unsupported =>
+        ImportFailureReason.unsupportedFormat,
+      ExternalRootErrorKind.treeIncomplete => ImportFailureReason.incomplete,
+      ExternalRootErrorKind.ioError => ImportFailureReason.ioError,
     };
 
 /// 从已打开的 [ComicArchiveReader] 提取元数据与封面缩略图，并事务写入本地目录表。
@@ -108,28 +167,34 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
       (meta.volume != null ? '${meta.volume}' : inferred.number);
   final numberSort = double.tryParse(number) ?? inferred.numberSort;
 
-  final coverPageNumber = meta.frontCoverPageIndex != null
+  // 0 页容器（如只有 ComicInfo.xml 的空目录）没有可提取的封面；
+  // 这里必须显式跳过，否则 clamp(1, 0) 会抛 ArgumentError 让整次扫描崩掉。
+  final coverPageNumber = reader.pages.isEmpty
+      ? null
+      : meta.frontCoverPageIndex != null
       ? (meta.frontCoverPageIndex! + 1).clamp(1, reader.pages.length)
       : 1;
   String? coverRelPath;
   try {
-    final rawCover =
-        await reader.readCoverImage() ??
-        (reader is NativePdfComicReader
-            ? await reader.renderAtWidth(
-                coverPageNumber,
-                targetWidthPx: NativePdfComicReader.defaultThumbnailWidthPx,
-              )
-            : await reader.readPage(coverPageNumber));
-    final encoded = await coverEncoder(
-      rawCover,
-      direction: meta.readingDirection,
-    );
-    if (encoded != null && encoded.isNotEmpty) {
-      coverRelPath = 'covers/$safeFolder.png';
-      final coverFile = await storage.resolveFile(coverRelPath);
-      await coverFile.parent.create(recursive: true);
-      await coverFile.writeAsBytes(encoded, flush: true);
+    if (coverPageNumber != null) {
+      final rawCover =
+          await reader.readCoverImage() ??
+          (reader is NativePdfComicReader
+              ? await reader.renderAtWidth(
+                  coverPageNumber,
+                  targetWidthPx: NativePdfComicReader.defaultThumbnailWidthPx,
+                )
+              : await reader.readPage(coverPageNumber));
+      final encoded = await coverEncoder(
+        rawCover,
+        direction: meta.readingDirection,
+      );
+      if (encoded != null && encoded.isNotEmpty) {
+        coverRelPath = 'covers/$safeFolder.png';
+        final coverFile = await storage.resolveFile(coverRelPath);
+        await coverFile.parent.create(recursive: true);
+        await coverFile.writeAsBytes(encoded, flush: true);
+      }
     }
   } on Exception {
     coverRelPath = null;

@@ -227,7 +227,8 @@ String remoteMountErrorText(
   ExternalRootErrorKind.notFound => l10n.remoteMountErrorNotFound,
   ExternalRootErrorKind.unsupported => l10n.remoteMountErrorUnsupported,
   ExternalRootErrorKind.cancelled => l10n.localCenterScanCancelled,
-  ExternalRootErrorKind.networkUnreachable ||
-  ExternalRootErrorKind.permissionRevoked ||
-  ExternalRootErrorKind.ioError => l10n.remoteMountErrorNetwork,
+  ExternalRootErrorKind.permissionRevoked => l10n.remoteMountErrorPermission,
+  ExternalRootErrorKind.treeIncomplete => l10n.remoteMountErrorIncomplete,
+  ExternalRootErrorKind.networkUnreachable => l10n.remoteMountErrorNetwork,
+  ExternalRootErrorKind.ioError => l10n.remoteMountErrorIo,
 };

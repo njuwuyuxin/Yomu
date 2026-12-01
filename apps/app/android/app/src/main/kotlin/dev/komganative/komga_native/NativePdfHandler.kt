@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.LinkedHashMap
 import java.util.concurrent.ExecutorService
 import kotlin.math.min
@@ -29,6 +30,9 @@ class NativePdfHandler(
     private val activity: Activity,
     private val ioExecutor: ExecutorService,
 ) {
+    /** 打开文件本身失败（路径没了 / 授权被回收），与"PDF 需要密码"必须区分开。 */
+    private class PdfAccessException(val code: String, message: String) : Exception(message)
+
     private class OpenPdf(
         val pfd: ParcelFileDescriptor,
         val renderer: PdfRenderer,
@@ -59,7 +63,11 @@ class NativePdfHandler(
                     try {
                         val info = inspectDocument(path, password)
                         activity.runOnUiThread { result.success(info) }
+                    } catch (e: PdfAccessException) {
+                        activity.runOnUiThread { result.error(e.code, e.message, null) }
                     } catch (e: SecurityException) {
+                        // PdfRenderer 只在文档确实受密码保护时才抛 SecurityException；
+                        // 文件/授权问题已在 acquire() 里转成 PdfAccessException。
                         activity.runOnUiThread {
                             if (Build.VERSION.SDK_INT < 35) {
                                 result.error(
@@ -100,6 +108,8 @@ class NativePdfHandler(
                             password,
                         )
                         activity.runOnUiThread { result.success(pngBytes) }
+                    } catch (e: PdfAccessException) {
+                        activity.runOnUiThread { result.error(e.code, e.message, null) }
                     } catch (e: SecurityException) {
                         activity.runOnUiThread {
                             if (Build.VERSION.SDK_INT < 35) {
@@ -152,15 +162,22 @@ class NativePdfHandler(
             openDocs.remove(path)
             closeQuietly(existing)
         }
-        val pfd = if (path.startsWith("content://")) {
-            activity.applicationContext.contentResolver.openFileDescriptor(Uri.parse(path), "r")
-                ?: throw IllegalStateException("Unable to open SAF PDF URI: $path")
-        } else {
-            val file = File(path)
-            if (!file.exists()) {
-                throw IllegalStateException("PDF file does not exist: $path")
+        // 打开文件失败 = 路径没了 / SAF 授权被回收，绝不能落到"需要密码"分支。
+        val pfd = try {
+            if (path.startsWith("content://")) {
+                activity.applicationContext.contentResolver.openFileDescriptor(Uri.parse(path), "r")
+                    ?: throw PdfAccessException("PERMISSION_DENIED", "Unable to open SAF PDF URI: $path")
+            } else {
+                val file = File(path)
+                if (!file.exists()) {
+                    throw PdfAccessException("IO_ERROR", "PDF file does not exist: $path")
+                }
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             }
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (e: SecurityException) {
+            throw PdfAccessException("PERMISSION_DENIED", e.message ?: "PDF access denied: $path")
+        } catch (e: FileNotFoundException) {
+            throw PdfAccessException("IO_ERROR", e.message ?: "PDF file is missing: $path")
         }
         val renderer = try {
             if (Build.VERSION.SDK_INT >= 35 && !password.isNullOrEmpty()) {

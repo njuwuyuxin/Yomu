@@ -33,6 +33,12 @@ class MainActivity : FlutterActivity() {
     private var dartConsumedInitial = false
     private val pendingIncomingFiles = CopyOnWriteArrayList<Map<String, String>>()
     private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    /**
+     * 页图 / 归档 / PDF 读取使用独立线程池：扫描整棵大目录时 `ioExecutor` 会被
+     * `listTree` 长时间占用，共用一个线程会让"扫描中打开书"一直转圈。
+     */
+    private val readExecutor = Executors.newFixedThreadPool(3)
     private var pendingStoragePermissionCallback: ((Boolean) -> Unit)? = null
 
     /** 只有阅读器在前台时才消费音量键（由 Dart 侧 setActive 切换）。 */
@@ -56,6 +62,7 @@ class MainActivity : FlutterActivity() {
         nativePdfHandler?.closeAll()
         smbBridgeHandler?.closeAll()
         ioExecutor.shutdown()
+        readExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -132,7 +139,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        val rootsHandler = SafExternalRootsHandler(this, ioExecutor)
+        val rootsHandler = SafExternalRootsHandler(this, ioExecutor, readExecutor)
         externalRootsHandler = rootsHandler
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -141,7 +148,7 @@ class MainActivity : FlutterActivity() {
             rootsHandler.handle(call, result)
         }
 
-        val pdfHandler = NativePdfHandler(this, ioExecutor)
+        val pdfHandler = NativePdfHandler(this, readExecutor)
         nativePdfHandler = pdfHandler
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -150,7 +157,7 @@ class MainActivity : FlutterActivity() {
             pdfHandler.handle(call, result)
         }
 
-        val archiveHandler = NativeArchiveHandler(this, ioExecutor)
+        val archiveHandler = NativeArchiveHandler(this, readExecutor)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NativeArchiveHandler.CHANNEL,
@@ -166,7 +173,7 @@ class MainActivity : FlutterActivity() {
             updaterHandler.handle(call, result)
         }
 
-        val smbHandler = SmbBridgeHandler(this, ioExecutor)
+        val smbHandler = SmbBridgeHandler(this, readExecutor)
         smbBridgeHandler = smbHandler
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

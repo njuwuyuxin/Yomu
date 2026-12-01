@@ -59,18 +59,36 @@ final class LocalComicsStorage {
 }
 
 /// 将底层本地归档异常映射为 UI 可识别的 [ShelfFailure]。
-ShelfFailure shelfFailureFromArchive(ArchiveException error) {
+///
+/// `ioError` 的语义取决于这本书在哪里：受管沙盒里多半是"文件被删了"，
+/// 外部网盘挂载则是"挂载掉线"，所以由调用方用 [ioKind] 指明上下文；
+/// 其余种类一律给出**准确**原因，绝不再把损坏 / 格式不支持 / 无图片页
+/// 统一说成"已加密"或"加载失败"。
+ShelfFailure shelfFailureFromArchive(
+  ArchiveException error, {
+  ShelfFailureKind ioKind = ShelfFailureKind.fileMissing,
+}) {
   return switch (error.kind) {
-    ArchiveErrorKind.ioError ||
-    ArchiveErrorKind.pageOutOfRange => const NotFoundFailure(),
+    ArchiveErrorKind.fileMissing => const FileMissingFailure(),
+    ArchiveErrorKind.ioError => switch (ioKind) {
+      ShelfFailureKind.mountUnavailable => const MountUnavailableFailure(),
+      ShelfFailureKind.permissionDenied => const PermissionDeniedFailure(),
+      ShelfFailureKind.mountUnsupported => const MountUnsupportedFailure(),
+      _ => const FileMissingFailure(),
+    },
+    ArchiveErrorKind.permissionDenied => const PermissionDeniedFailure(),
+    ArchiveErrorKind.mountUnavailable => const MountUnavailableFailure(),
+    ArchiveErrorKind.cloudPlaceholderDownloading =>
+      const CloudPlaceholderFailure(),
+    ArchiveErrorKind.pageOutOfRange => const PageOutOfRangeFailure(),
     ArchiveErrorKind.encryptedArchive => const EncryptedArchiveFailure(),
     ArchiveErrorKind.encryptedPdfUnsupported =>
       const EncryptedPdfUnsupportedFailure(),
-    ArchiveErrorKind.emptyFile ||
+    ArchiveErrorKind.emptyFile => const EmptyFileFailure(),
     ArchiveErrorKind.unsupportedContainer ||
-    ArchiveErrorKind.corruptedArchive ||
-    ArchiveErrorKind.unsupportedCompression ||
-    ArchiveErrorKind.noImages ||
-    ArchiveErrorKind.textOnlyEpub => UnexpectedFailure(error.toString()),
+    ArchiveErrorKind.unsupportedCompression => const UnsupportedFormatFailure(),
+    ArchiveErrorKind.corruptedArchive => const CorruptFileFailure(),
+    ArchiveErrorKind.noImages => const NoImagesFailure(),
+    ArchiveErrorKind.textOnlyEpub => const TextOnlyBookFailure(),
   };
 }

@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'package:yomu_platform/yomu_platform.dart';
 
 /// 组合外部挂载根目录桥接器：按 `root.kind` 透明路由到本地（SAF/iOS/目录）、WebDAV 或 SMB 桥接实现。
-final class CompositeExternalRootsBridge implements ExternalRootsBridge {
+final class CompositeExternalRootsBridge
+    implements ExternalRootsBridge, ExternalTreeListingBridge {
   CompositeExternalRootsBridge({
     required ExternalRootsBridge local,
     ExternalRootsBridge? webdav,
@@ -51,6 +52,15 @@ final class CompositeExternalRootsBridge implements ExternalRootsBridge {
   @override
   Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async =>
       _resolve(root).listTree(root);
+
+  @override
+  ExternalTreeListingStatus lastListingStatus(MountedExternalRoot root) {
+    final bridge = _resolve(root);
+    if (bridge is ExternalTreeListingBridge) {
+      return (bridge as ExternalTreeListingBridge).lastListingStatus(root);
+    }
+    return const ExternalTreeListingStatus();
+  }
 
   @override
   Future<bool> checkPermission(MountedExternalRoot root) async {

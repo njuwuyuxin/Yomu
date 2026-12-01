@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 /// 通过文件头魔数（Magic Bytes）识别出的真实容器格式。
@@ -35,7 +36,19 @@ enum ArchiveErrorKind {
   /// 请求的 1 基页码越界。
   pageOutOfRange,
 
-  /// 底层文件不存在、权限丢失或磁盘读取失败。
+  /// 文件或目录已不存在（被移动、重命名或删除）。
+  fileMissing,
+
+  /// 底层文件句柄被系统拒绝（SAF / iCloud 授权失效、存储权限被回收）。
+  permissionDenied,
+
+  /// 外部挂载根已失效（挂载被卸载或记录缺失），需要重新授权 / 重新挂载。
+  mountUnavailable,
+
+  /// iCloud 云端占位文件尚未下载到本机。
+  cloudPlaceholderDownloading,
+
+  /// 其他底层读取失败（磁盘错误、短读、通道异常）。
   ioError,
 }
 
@@ -48,6 +61,18 @@ final class ArchiveException implements Exception {
     this.detail,
   ]) : kind = ArchiveErrorKind.unsupportedContainer;
 
+  const ArchiveException.fileMissing([this.detail])
+    : kind = ArchiveErrorKind.fileMissing,
+      detectedMagic = null;
+
+  const ArchiveException.permissionDenied([this.detail])
+    : kind = ArchiveErrorKind.permissionDenied,
+      detectedMagic = null;
+
+  const ArchiveException.mountUnavailable([this.detail])
+    : kind = ArchiveErrorKind.mountUnavailable,
+      detectedMagic = null;
+
   final ArchiveErrorKind kind;
   final String? detail;
 
@@ -58,6 +83,21 @@ final class ArchiveException implements Exception {
   String toString() => detail == null
       ? 'ArchiveException(${kind.name})'
       : 'ArchiveException(${kind.name}: $detail)';
+}
+
+/// 把 `dart:io` 的文件系统异常翻译成结构化归档异常。
+///
+/// 之前所有读写失败都被压成 `ioError`，UI 只能笼统提示；按 errno 区分
+/// 「文件不在了」（ENOENT）与「没有权限」（EACCES / Windows 拒绝访问）后，
+/// 用户才能看到可操作的提示（重新授权 vs 重新扫描）。
+ArchiveException archiveExceptionFromFileSystem(FileSystemException error) {
+  final code = error.osError?.errorCode;
+  final kind = switch (code) {
+    2 || 3 => ArchiveErrorKind.fileMissing,
+    5 || 13 => ArchiveErrorKind.permissionDenied,
+    _ => ArchiveErrorKind.ioError,
+  };
+  return ArchiveException(kind, error.message);
 }
 
 /// 读取文件起始字节（建议 ≥ 8 字节）嗅探真实容器类型。

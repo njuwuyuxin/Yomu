@@ -70,3 +70,4 @@
 | **Phase 3** | `RM-08` | 远程 `PDF / CBR / CB7` 扫描期轻量索引 + `RemoteStagingCache` 按需暂存与回填 | [x] |
 | **Phase 3** | `RM-09` | 散图文件夹原位挂载阅读器 `ExternalFolderComicReader`（本地 + 网盘外部挂载统一支持） | [x] |
 | **Phase 3** | `RM-10` | 远程挂载书按需「导入到本机离线保存」、文件夹树/详情角标与凭据过期快捷修复、文档同步与全量回归验证 | [x] |
+| **Phase 3** | `ERR-01` | 本地/挂载失败语义细分（文件丢失 / 授权失效 / 挂载掉线 / 损坏 / 格式不支持 / 无图片页 / 解码失败）、扫描不完整不清理索引、WebDAV/SMB 深度上限 64、扫描与读页线程分离；见 [local-error-handling.md](local-error-handling.md) | [x] |

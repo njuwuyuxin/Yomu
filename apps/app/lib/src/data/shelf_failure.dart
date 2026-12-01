@@ -1,5 +1,7 @@
 import 'package:komga_api/komga_api.dart';
 
+part 'shelf_failure_local.dart';
+
 /// 书架层对 UI 暴露的失败类型。
 ///
 /// 为什么不让 UI 直接用 `KomgaError`：`screens/**` 禁止 import `komga_api`
@@ -8,6 +10,10 @@ import 'package:komga_api/komga_api.dart';
 ///
 /// 文案暂用英文，与其余 UI 一致；i18n 切片会连同 ARB 与中文字体一起处理。
 /// 失败的种类（I18N-01）：UI 按它查本地化文案，不再显示数据层写死的英文。
+///
+/// 本地文件/挂载相关失败**必须**按真实原因分类：以前 `corrupted` / `unsupported` /
+/// `noImages` / `permissionRevoked` 全被压进 `unexpected`（"加载失败，下拉刷新"），
+/// 而导入失败又统一显示"不支持或已加密"，导致"JPG 打不开却提示已加密"这种误导。
 ///
 /// `unexpected` 是兜底：未知类型也必须有一句人话，不能把裸异常扔给用户。
 enum ShelfFailureKind {
@@ -20,6 +26,48 @@ enum ShelfFailureKind {
   encrypted,
   encryptedPdfUnsupported,
   unexpected,
+
+  /// 文件或目录已不存在（被移动、重命名或删除）。
+  fileMissing,
+
+  /// 外部挂载目录当前不可达（NAS / 网盘 / 存储卡离线）。
+  mountUnavailable,
+
+  /// 当前设备/版本不支持这个挂载协议或文件格式的读取方式。
+  mountUnsupported,
+
+  /// 目录授权被系统回收（SAF / iCloud bookmark），需要重新授权。
+  permissionDenied,
+
+  /// 挂载账号密码失效（WebDAV / SMB）。
+  mountAuthFailed,
+
+  /// 文件不完整、中央目录损坏或页面数据错乱。
+  corruptFile,
+
+  /// 容器或压缩算法不受支持。
+  unsupportedFormat,
+
+  /// 容器/文件夹里没有可识别的漫画图片页。
+  noImages,
+
+  /// 文件大小为 0 字节（多半没下载完）。
+  emptyFile,
+
+  /// 纯文字电子书（无图片页）。
+  textOnlyBook,
+
+  /// 页码越界或页表与文件不一致。
+  pageOutOfRange,
+
+  /// 图片字节读到了，但无法解码（损坏 / 超大 / 非图片）。
+  pageImageDecodeFailed,
+
+  /// iCloud 云端占位文件尚未下载。
+  cloudPlaceholder,
+
+  /// 用户主动取消（不是故障）。
+  cancelled,
 }
 
 sealed class ShelfFailure implements Exception {
@@ -121,30 +169,6 @@ class BadRequestFailure extends ShelfFailure {
     : super(
         'Request rejected by server',
         hint: 'Refresh from the server and try again.',
-      );
-}
-
-/// 本地加密归档或加密 PDF 需要密码解锁。
-class EncryptedArchiveFailure extends ShelfFailure {
-  @override
-  ShelfFailureKind get kind => ShelfFailureKind.encrypted;
-
-  const EncryptedArchiveFailure()
-    : super(
-        'Encrypted comic',
-        hint: 'This file is password-protected. Enter the password to unlock.',
-      );
-}
-
-/// 加密 PDF 在当前 Android 版本（Android 14 及以下）不支持原生密码解锁。
-class EncryptedPdfUnsupportedFailure extends ShelfFailure {
-  @override
-  ShelfFailureKind get kind => ShelfFailureKind.encryptedPdfUnsupported;
-
-  const EncryptedPdfUnsupportedFailure()
-    : super(
-        'Encrypted PDF unsupported on this Android version',
-        hint: 'Native password-protected PDF unlocking requires Android 15 or newer.',
       );
 }
 

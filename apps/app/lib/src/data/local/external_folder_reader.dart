@@ -92,7 +92,7 @@ final class ExternalFolderComicReader implements ComicArchiveReader {
     final bytes = builder.takeBytes();
     if (bytes.isEmpty) {
       throw ArchiveException(
-        ArchiveErrorKind.ioError,
+        ArchiveErrorKind.emptyFile,
         'Empty external image page: $uri',
       );
     }

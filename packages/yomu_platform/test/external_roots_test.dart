@@ -188,5 +188,77 @@ void main() {
         expect(await bridge.ensureNomedia(webdavRoot), isFalse);
       },
     );
+
+    test('listTree 解析新版 {entries, complete} 返回并暴露完整性状态', () async {
+      const channel = MethodChannel('yomu/external_roots_status_test');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            if (call.method != 'listTree') return null;
+            return <String, Object?>{
+              'entries': <Object?>[
+                <String, Object?>{
+                  'uri': 'content://tree/1/A/001.jpg',
+                  'relativePath': 'A/001.jpg',
+                  'name': '001.jpg',
+                  'isDirectory': false,
+                  'sizeBytes': 10,
+                  'lastModifiedMs': 1,
+                },
+              ],
+              'complete': false,
+              'unreadableDirs': 2,
+              'depthLimited': false,
+            };
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final bridge = ChannelExternalRootsBridge(channel: channel);
+      const safRoot = MountedExternalRoot(
+        id: 'saf_status',
+        displayName: 'SD Card',
+        uriOrBookmark: 'content://tree/1',
+        kind: ExternalRootKind.androidSaf,
+      );
+      final entries = await bridge.listTree(safRoot);
+      expect(entries, hasLength(1));
+      expect(entries.single.relativePath, 'A/001.jpg');
+      final status = bridge.lastListingStatus(safRoot);
+      expect(status.complete, isFalse);
+      expect(status.unreadableDirs, 2);
+      expect(status.isTruncated, isTrue);
+    });
+
+    test('旧版数组返回保持兼容，完整性默认视为完整', () async {
+      const channel = MethodChannel('yomu/external_roots_legacy_test');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            if (call.method != 'listTree') return null;
+            return <Object?>[
+              <String, Object?>{
+                'uri': 'content://tree/1/A/001.jpg',
+                'relativePath': 'A/001.jpg',
+                'name': '001.jpg',
+                'isDirectory': false,
+              },
+            ];
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final bridge = ChannelExternalRootsBridge(channel: channel);
+      const safRoot = MountedExternalRoot(
+        id: 'saf_legacy',
+        displayName: 'SD Card',
+        uriOrBookmark: 'content://tree/1',
+        kind: ExternalRootKind.androidSaf,
+      );
+      expect(await bridge.listTree(safRoot), hasLength(1));
+      expect(bridge.lastListingStatus(safRoot).isTruncated, isFalse);
+    });
   });
 }

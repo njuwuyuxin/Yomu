@@ -84,6 +84,9 @@ class ReaderFailure extends StatelessWidget {
 }
 
 /// 单页加载失败时的占位（还能翻页/退出）。
+///
+/// 文案按真实原因区分：读页失败（文件/挂载问题）与"字节读到了但解不出来"
+/// 是两件事，后者用 [PageImageDecodeFailure] 明确说"图片损坏或格式不支持"。
 class PageError extends StatelessWidget {
   const PageError({
     required this.error,
@@ -98,8 +101,20 @@ class PageError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    // 组件级测试可能没有 Localizations 作用域：此时回退到数据层的英文文案，
+    // 绝不因为找不到 l10n 就抛 null check（那是调试信息，不是内容本身）。
+    final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
     final message = error is ShelfFailure ? error as ShelfFailure : null;
+    final title = l10n != null
+        ? (message == null
+              ? l10n.readerPageFailed
+              : l10n.failureTitle(message.kind))
+        : (message?.message ?? 'Failed to load this page');
+    final hint = l10n != null
+        ? (message == null
+              ? l10n.readerPageFailedHint
+              : l10n.failureHint(message.kind))
+        : (message?.hint ?? 'Retry, or skip to the next page to keep reading.');
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -110,13 +125,18 @@ class PageError extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          message == null
-              ? l10n.readerPageFailed
-              : l10n.failureTitle(message.kind),
+          title,
           style: TextStyle(color: palette.onBackgroundMuted),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          hint,
+          style: TextStyle(color: palette.onBackgroundMuted),
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: AppSpacing.sm),
-        TextButton(onPressed: onRetry, child: Text(l10n.retry)),
+        TextButton(onPressed: onRetry, child: Text(l10n?.retry ?? 'Retry')),
       ],
     );
   }

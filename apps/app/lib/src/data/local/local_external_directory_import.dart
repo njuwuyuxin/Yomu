@@ -1,9 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:yomu/src/data/local/comic_file_picker.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
+import 'package:yomu/src/data/local/external_tree_io.dart';
 import 'package:yomu/src/data/local/local_archive_import_stream.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -11,9 +11,6 @@ import 'package:yomu/src/data/local/local_import_cleanup.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
-
-const int _externalCopyChunkBytes = 256 * 1024;
-const int _maxExternalSidecarBytes = 20 * 1024 * 1024;
 
 /// 判断文件名是否属于受本地导入器支持的漫画归档/文档格式。
 bool isSupportedLocalArchiveName(String name) {
@@ -74,12 +71,21 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
   final List<ExternalTreeEntry> entries;
   try {
     entries = await bridge.listTree(root);
-  } on Exception {
+  } on ExternalRootException catch (error) {
     return LocalImportBatchResult(
       failures: <ImportFailureItem>[
         ImportFailureItem(
           fileName: folderName,
-          reason: ImportFailureReason.ioError,
+          reason: mapExternalRootImportFailure(error),
+        ),
+      ],
+    );
+  } on FileSystemException catch (error) {
+    return LocalImportBatchResult(
+      failures: <ImportFailureItem>[
+        ImportFailureItem(
+          fileName: folderName,
+          reason: mapFileSystemImportFailure(error),
         ),
       ],
     );
@@ -128,7 +134,7 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
           name: item.name,
           sizeBytes: item.sizeBytes,
           openRead: () =>
-              _openExternalFileStream(bridge: bridge, root: root, entry: item),
+              openExternalFileStream(bridge: bridge, root: root, entry: item),
         ),
     ];
     final result = await importer.importArchiveFiles(
@@ -141,7 +147,7 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
     if (!result.cancelled &&
         sidecarCover != null &&
         result.importedSeriesIds.length == 1) {
-      final coverBytes = await _readSmallExternalBytes(
+      final coverBytes = await readExternalSmallBytes(
         bridge: bridge,
         root: root,
         entry: sidecarCover,
@@ -187,7 +193,7 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
       final outFile = File('${destDir.path}/$safeRel');
       await outFile.parent.create(recursive: true);
       await writeStreamToFile(
-        _openExternalFileStream(bridge: bridge, root: root, entry: item),
+        openExternalFileStream(bridge: bridge, root: root, entry: item),
         outFile,
         cancelToken: cancelToken,
       );
@@ -195,7 +201,7 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
     }
 
     if (comicInfoEntry != null) {
-      final xmlBytes = await _readSmallExternalBytes(
+      final xmlBytes = await readExternalSmallBytes(
         bridge: bridge,
         root: root,
         entry: comicInfoEntry,
@@ -258,7 +264,7 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
         ),
       ],
     );
-  } on FileSystemException {
+  } on FileSystemException catch (e) {
     await tryCloseArchiveReader(managedReader);
     if (committedBookId != null) {
       await rollbackCommittedLocalBook(
@@ -272,64 +278,10 @@ Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
       failures: <ImportFailureItem>[
         ImportFailureItem(
           fileName: folderName,
-          reason: ImportFailureReason.ioError,
+          reason: mapFileSystemImportFailure(e),
         ),
       ],
     );
-  }
-}
-
-Stream<List<int>> _openExternalFileStream({
-  required ExternalRootsBridge bridge,
-  required MountedExternalRoot root,
-  required ExternalTreeEntry entry,
-}) async* {
-  final knownLen = entry.sizeBytes > 0
-      ? entry.sizeBytes
-      : await bridge.fileLength(entry.uri, root: root);
-  var offset = 0;
-  while (true) {
-    final remaining = knownLen != null
-        ? knownLen - offset
-        : _externalCopyChunkBytes;
-    if (knownLen != null && remaining <= 0) break;
-    final toRead = remaining < _externalCopyChunkBytes
-        ? remaining
-        : _externalCopyChunkBytes;
-    final chunk = await bridge.readFileRange(
-      entry.uri,
-      offset,
-      toRead,
-      root: root,
-    );
-    if (chunk == null) {
-      throw FileSystemException(
-        'Failed to read external file range',
-        entry.uri,
-      );
-    }
-    if (chunk.isEmpty) break;
-    yield chunk;
-    offset += chunk.length;
-    if (knownLen == null && chunk.length < toRead) break;
-  }
-}
-
-Future<Uint8List?> _readSmallExternalBytes({
-  required ExternalRootsBridge bridge,
-  required MountedExternalRoot root,
-  required ExternalTreeEntry entry,
-}) async {
-  try {
-    final len = entry.sizeBytes > 0
-        ? entry.sizeBytes
-        : await bridge.fileLength(entry.uri, root: root);
-    if (len == null || len <= 0 || len > _maxExternalSidecarBytes) {
-      return null;
-    }
-    return await bridge.readFileRange(entry.uri, 0, len, root: root);
-  } on Exception {
-    return null;
   }
 }
 

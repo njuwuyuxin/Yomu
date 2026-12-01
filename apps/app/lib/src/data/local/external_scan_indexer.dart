@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
@@ -19,7 +17,15 @@ import 'package:yomu_platform/yomu_platform.dart';
 enum ExternalArchiveIndexStatus { added, updated, skipped, failed }
 
 /// 索引单个外部挂载目录条目（封装异常降级、加密静默解锁/锁定占位建索引、iCloud 占位与封面落盘）。
-Future<({String? seriesId, ExternalArchiveIndexStatus status})>
+///
+/// 失败时同时返回结构化原因，供扫描横幅给出"为什么没导入"。
+Future<
+  ({
+    String? seriesId,
+    ExternalArchiveIndexStatus status,
+    ImportFailureReason? reason,
+  })
+>
 scanExternalArchiveCandidate({
   required ProgressDatabase db,
   required LocalComicsStorage storage,
@@ -37,7 +43,7 @@ scanExternalArchiveCandidate({
   required DateTime? nowOverride,
 }) async {
   try {
-    return await _indexExternalArchiveEntry(
+    final indexed = await _indexExternalArchiveEntry(
       db: db,
       storage: storage,
       bridge: bridge,
@@ -53,38 +59,17 @@ scanExternalArchiveCandidate({
       existing: existing,
       nowOverride: nowOverride,
     );
-  } on ExternalRootException catch (error) {
+    return (seriesId: indexed.seriesId, status: indexed.status, reason: null);
+  } on Object catch (error, stack) {
     debugPrint(
-      'ExternalDirectoryScanner: remote error ${entry.relativePath} ($error)',
+      'ExternalDirectoryScanner: skip ${entry.relativePath} ($error)\n$stack',
     );
-  } on ArchiveException catch (error) {
-    debugPrint('ExternalDirectoryScanner: skip ${entry.relativePath} ($error)');
-  } on FileSystemException catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: io error ${entry.relativePath} ($error)',
-    );
-  } on TimeoutException catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: timeout ${entry.relativePath} ($error)',
-    );
-  } on PlatformException catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: platform error ${entry.relativePath} ($error)',
-    );
-  } on FormatException catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: format error ${entry.relativePath} ($error)',
-    );
-  } on RangeError catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: range error ${entry.relativePath} ($error)',
-    );
-  } on StateError catch (error) {
-    debugPrint(
-      'ExternalDirectoryScanner: state error ${entry.relativePath} ($error)',
+    return (
+      seriesId: null,
+      status: ExternalArchiveIndexStatus.failed,
+      reason: reasonForScanFailure(error),
     );
   }
-  return (seriesId: null, status: ExternalArchiveIndexStatus.failed);
 }
 
 Future<({String seriesId, ExternalArchiveIndexStatus status})>
