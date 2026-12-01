@@ -53,17 +53,21 @@ Future<void> backfillLazyBookIfNeeded({
   }
 }
 
-/// 尝试使用已存密码打开；遇到加密错误时静默回退尝试常用密码词典，命中后按 `bookId` 持久记忆。
+/// 尝试使用已存密码打开；遇到加密错误时按需静默回退尝试常用密码词典，命中后按 `bookId` 持久记忆。
 Future<ComicArchiveReader> openWithPasswordDictionaryFallback({
   required String bookId,
   required String? savedPassword,
   required ArchivePasswordStore? passwordStore,
   required Future<ComicArchiveReader> Function(String? password) opener,
+  bool allowDictionaryFallback = true,
 }) async {
   try {
     return await opener(savedPassword);
   } on ArchiveException catch (error) {
-    if (error.kind != ArchiveErrorKind.encryptedArchive) rethrow;
+    if (!allowDictionaryFallback ||
+        error.kind != ArchiveErrorKind.encryptedArchive) {
+      rethrow;
+    }
   }
 
   final store = passwordStore;
@@ -198,6 +202,7 @@ Future<ComicArchiveReader> openExternalPdfWithBackfill({
   required MountedExternalRoot? root,
   required List<ArchivePageEntry> entries,
   required String? password,
+  bool allowDictionaryFallback = true,
 }) async {
   final path = await resolveExternalNativePath(
     externalRoots: externalRoots,
@@ -210,6 +215,7 @@ Future<ComicArchiveReader> openExternalPdfWithBackfill({
     bookId: row.id,
     savedPassword: password,
     passwordStore: passwordStore,
+    allowDictionaryFallback: allowDictionaryFallback,
     opener: (String? pwd) =>
         openPdfComicReader(pdfBridge, path, entries, password: pwd),
   );
@@ -234,6 +240,7 @@ Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
   required List<ArchivePageEntry> entries,
   required String? password,
   required bool sniffDimensions,
+  bool allowDictionaryFallback = true,
 }) async {
   final path = await resolveExternalNativePath(
     externalRoots: externalRoots,
@@ -246,6 +253,7 @@ Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
     bookId: row.id,
     savedPassword: password,
     passwordStore: passwordStore,
+    allowDictionaryFallback: allowDictionaryFallback,
     opener: (String? pwd) => openNativeArchiveComicReader(
       archiveBridge,
       path,

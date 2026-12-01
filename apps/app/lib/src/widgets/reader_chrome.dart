@@ -28,6 +28,9 @@ class ReaderFailure extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final message = failure is ShelfFailure ? failure as ShelfFailure : null;
     final canUnlock = message is EncryptedArchiveFailure && onUnlock != null;
+    final isLocked =
+        message is EncryptedArchiveFailure ||
+        message is EncryptedPdfUnsupportedFailure;
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -42,7 +45,7 @@ class ReaderFailure extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
-                canUnlock ? Icons.lock_outline : Icons.broken_image_outlined,
+                isLocked ? Icons.lock_outline : Icons.broken_image_outlined,
                 size: AppSpacing.xxl,
                 color: palette.onBackgroundMuted,
               ),

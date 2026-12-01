@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_domain/yomu_domain.dart';
+import 'package:yomu/src/data/local/local_reader_repository.dart';
 import 'package:yomu/src/data/missing_source_repository.dart';
 import 'package:yomu/src/data/page_border_crop.dart';
 import 'package:yomu/src/data/page_edge_color.dart';
@@ -23,6 +24,36 @@ final Provider<ReaderRepository> readerRepositoryProvider =
       final active = ref.watch(activeSourceProvider);
       return ref.watch(activeSourceBundleProvider)?.reader ??
           MissingSourceRepository(active.sourceKey);
+    });
+
+/// 校验并解锁本地加密漫画的意图签名（先校验密码再持久化，UI 层不直碰具体仓储实现）。
+typedef UnlockEncryptedBookAction = Future<bool> Function({
+  required String? sourceKey,
+  required String bookId,
+  required String password,
+  bool saveToDictionary,
+});
+
+/// 校验并解锁本地加密漫画的 Provider（测试可直接 override）。
+final Provider<UnlockEncryptedBookAction> unlockEncryptedBookProvider =
+    Provider<UnlockEncryptedBookAction>((Ref ref) {
+      return ({
+        required String? sourceKey,
+        required String bookId,
+        required String password,
+        bool saveToDictionary = false,
+      }) async {
+        final key = resolveEffectiveSourceKey(ref, sourceKey);
+        final repo = ref.read(readerRepositoryForSourceProvider(key));
+        if (repo is LocalReaderRepository) {
+          return repo.unlockWithPassword(
+            bookId,
+            password,
+            saveToDictionary: saveToDictionary,
+          );
+        }
+        return false;
+      };
     });
 
 /// 按源寻址单本书的查询键。

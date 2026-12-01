@@ -244,6 +244,9 @@ _openReaderOrTryUnlock({
     );
     return (reader: reader, password: null);
   } on ArchiveException catch (error) {
+    if (error.kind == ArchiveErrorKind.encryptedPdfUnsupported) {
+      return null;
+    }
     if (error.kind != ArchiveErrorKind.encryptedArchive) rethrow;
   }
 

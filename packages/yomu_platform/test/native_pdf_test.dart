@@ -17,6 +17,12 @@ void main() {
               final args = call.arguments as Map<Object?, Object?>;
               switch (call.method) {
                 case 'inspect':
+                  if (args['filePath'] == '/legacy_locked.pdf') {
+                    throw PlatformException(
+                      code: 'PDF_PASSWORD_UNSUPPORTED',
+                      message: 'Requires Android 15+',
+                    );
+                  }
                   if (args['filePath'] == '/locked.pdf' &&
                       args['password'] != 'secret') {
                     throw PlatformException(
@@ -96,6 +102,18 @@ void main() {
           password: 'secret',
         );
         expect(unlocked.pageCount, 2);
+
+        // Android 14 及以下加密 PDF 明确抛出 passwordUnsupported
+        await expectLater(
+          () => bridge.inspect('/legacy_locked.pdf'),
+          throwsA(
+            isA<PdfPlatformException>().having(
+              (e) => e.kind,
+              'kind',
+              PdfOpenErrorKind.passwordUnsupported,
+            ),
+          ),
+        );
 
         await bridge.closeDocument('/comic.pdf');
       },

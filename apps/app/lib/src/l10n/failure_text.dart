@@ -14,6 +14,8 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.notFound => failureNotFoundTitle,
     ShelfFailureKind.certificate => failureCertificateTitle,
     ShelfFailureKind.encrypted => failureEncryptedTitle,
+    ShelfFailureKind.encryptedPdfUnsupported =>
+      failureEncryptedPdfUnsupportedTitle,
     ShelfFailureKind.unexpected => failureUnexpectedTitle,
   };
 
@@ -25,6 +27,8 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.notFound => failureNotFoundHint,
     ShelfFailureKind.certificate => failureCertificateHint,
     ShelfFailureKind.encrypted => failureEncryptedHint,
+    ShelfFailureKind.encryptedPdfUnsupported =>
+      failureEncryptedPdfUnsupportedHint,
     ShelfFailureKind.unexpected => failureUnexpectedHint,
   };
 }

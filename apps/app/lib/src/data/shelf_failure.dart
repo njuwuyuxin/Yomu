@@ -18,6 +18,7 @@ enum ShelfFailureKind {
   notFound,
   certificate,
   encrypted,
+  encryptedPdfUnsupported,
   unexpected,
 }
 
@@ -132,6 +133,18 @@ class EncryptedArchiveFailure extends ShelfFailure {
     : super(
         'Encrypted comic',
         hint: 'This file is password-protected. Enter the password to unlock.',
+      );
+}
+
+/// 加密 PDF 在当前 Android 版本（Android 14 及以下）不支持原生密码解锁。
+class EncryptedPdfUnsupportedFailure extends ShelfFailure {
+  @override
+  ShelfFailureKind get kind => ShelfFailureKind.encryptedPdfUnsupported;
+
+  const EncryptedPdfUnsupportedFailure()
+    : super(
+        'Encrypted PDF unsupported on this Android version',
+        hint: 'Native password-protected PDF unlocking requires Android 15 or newer.',
       );
 }
 

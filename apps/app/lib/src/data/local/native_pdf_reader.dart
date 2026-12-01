@@ -160,6 +160,8 @@ final class NativePdfComicReader implements ComicArchiveReader {
   static ArchiveException _mapPdfError(PdfPlatformException e) {
     final kind = switch (e.kind) {
       PdfOpenErrorKind.invalidPassword => ArchiveErrorKind.encryptedArchive,
+      PdfOpenErrorKind.passwordUnsupported =>
+        ArchiveErrorKind.encryptedPdfUnsupported,
       PdfOpenErrorKind.corrupted => ArchiveErrorKind.corruptedArchive,
       PdfOpenErrorKind.unsupported => ArchiveErrorKind.unsupportedContainer,
       PdfOpenErrorKind.ioError => ArchiveErrorKind.ioError,

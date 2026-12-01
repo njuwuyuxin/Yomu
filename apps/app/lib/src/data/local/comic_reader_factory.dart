@@ -43,18 +43,23 @@ final class ComicReaderFactory {
   final RemoteStagingCache _stagingCache;
 
   /// 按 `row` 的存储格式与挂载位置打开对应 [ComicArchiveReader]。
+  ///
+  /// 传入 [passwordOverride] 时严格使用该密码校验（不回退词典），供交互式解锁弹窗预校验。
   Future<ComicArchiveReader> open(
     LocalBooksRow row, {
     List<ArchivePageEntry> entries = const <ArchivePageEntry>[],
     bool sniffDimensions = true,
+    String? passwordOverride,
   }) async {
-    final password = await _readSavedPassword(row.id);
+    final allowDict = passwordOverride == null;
+    final password = passwordOverride ?? await _readSavedPassword(row.id);
     if (row.mountRootId != null) {
       return _openExternal(
         row,
         entries: entries,
         password: password,
         sniffDimensions: sniffDimensions,
+        allowDictionaryFallback: allowDict,
       );
     }
     return _openManaged(
@@ -166,6 +171,7 @@ final class ComicReaderFactory {
     required List<ArchivePageEntry> entries,
     required String? password,
     required bool sniffDimensions,
+    required bool allowDictionaryFallback,
   }) async {
     final rootRow = await _db.mountedRootById(row.mountRootId!);
     final root = rootRow == null ? null : mountedRootFromRow(rootRow);
@@ -207,6 +213,7 @@ final class ComicReaderFactory {
           root: root,
           entries: entries,
           password: password,
+          allowDictionaryFallback: allowDictionaryFallback,
         );
 
       case LocalStorageKind.cb7:
@@ -227,6 +234,7 @@ final class ComicReaderFactory {
           entries: entries,
           password: password,
           sniffDimensions: sniffDimensions,
+          allowDictionaryFallback: allowDictionaryFallback,
         );
 
       case LocalStorageKind.tar:
@@ -256,6 +264,7 @@ final class ComicReaderFactory {
           bookId: row.id,
           savedPassword: password,
           passwordStore: _passwordStore,
+          allowDictionaryFallback: allowDictionaryFallback,
           opener: (String? pwd) async {
             final source = await _openExternalByteSource(
               row,

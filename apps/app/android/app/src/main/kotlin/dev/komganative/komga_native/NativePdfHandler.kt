@@ -58,7 +58,15 @@ class NativePdfHandler(
                         activity.runOnUiThread { result.success(info) }
                     } catch (e: SecurityException) {
                         activity.runOnUiThread {
-                            result.error("INVALID_PASSWORD", e.message ?: "Password required", null)
+                            if (Build.VERSION.SDK_INT < 35) {
+                                result.error(
+                                    "PDF_PASSWORD_UNSUPPORTED",
+                                    "Encrypted PDF unlocking requires Android 15 or newer",
+                                    null,
+                                )
+                            } else {
+                                result.error("INVALID_PASSWORD", e.message ?: "Password required", null)
+                            }
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread {
@@ -82,7 +90,15 @@ class NativePdfHandler(
                         activity.runOnUiThread { result.success(pngBytes) }
                     } catch (e: SecurityException) {
                         activity.runOnUiThread {
-                            result.error("INVALID_PASSWORD", e.message ?: "Password required", null)
+                            if (Build.VERSION.SDK_INT < 35) {
+                                result.error(
+                                    "PDF_PASSWORD_UNSUPPORTED",
+                                    "Encrypted PDF unlocking requires Android 15 or newer",
+                                    null,
+                                )
+                            } else {
+                                result.error("INVALID_PASSWORD", e.message ?: "Password required", null)
+                            }
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread {

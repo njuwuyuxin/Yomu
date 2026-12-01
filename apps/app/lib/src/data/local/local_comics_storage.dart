@@ -64,6 +64,8 @@ ShelfFailure shelfFailureFromArchive(ArchiveException error) {
     ArchiveErrorKind.ioError ||
     ArchiveErrorKind.pageOutOfRange => const NotFoundFailure(),
     ArchiveErrorKind.encryptedArchive => const EncryptedArchiveFailure(),
+    ArchiveErrorKind.encryptedPdfUnsupported =>
+      const EncryptedPdfUnsupportedFailure(),
     ArchiveErrorKind.emptyFile ||
     ArchiveErrorKind.unsupportedContainer ||
     ArchiveErrorKind.corruptedArchive ||

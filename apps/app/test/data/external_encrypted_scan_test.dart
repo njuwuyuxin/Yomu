@@ -227,7 +227,25 @@ void main() {
         throwsA(isA<EncryptedArchiveFailure>()),
       );
 
-      await passwordStore.saveBookPassword(book1.id, 'alpha99');
+      // 输错密码时返回 false，且绝不写入单书存储或常用密码词典
+      final wrongOk = await readerRepo.unlockWithPassword(
+        book1.id,
+        'wrong_pwd',
+        saveToDictionary: true,
+      );
+      expect(wrongOk, isFalse);
+      expect(await passwordStore.getBookPassword(book1.id), isNull);
+      expect(await passwordStore.loadCommonPasswords(), isEmpty);
+
+      // 输入正确密码校验通过后写入单书存储（并按选项写入词典）并回填页表
+      final rightOk = await readerRepo.unlockWithPassword(
+        book1.id,
+        'alpha99',
+        saveToDictionary: true,
+      );
+      expect(rightOk, isTrue);
+      expect(await passwordStore.getBookPassword(book1.id), 'alpha99');
+      expect(await passwordStore.loadCommonPasswords(), <String>['alpha99']);
       final unlockedPages = await readerRepo.pages(book1.id);
       expect(unlockedPages, hasLength(3));
       expect((await db.localBookRowById(book1.id))?.pagesCount, 3);
@@ -245,6 +263,56 @@ void main() {
       )).firstWhere((b) => b.sourceRelativePath == 'SecretSeries/secret2.pdf');
       expect(book2.pagesCount, 3);
       expect(book2.coverThumbPath, isNotNull);
+    });
+
+    test('Android 14 及以下返回 passwordUnsupported 时仍保留占位索引且阅读器抛 EncryptedPdfUnsupportedFailure', () async {
+      const entries = <ExternalTreeEntry>[
+        ExternalTreeEntry(
+          uri: 'content://tree/legacy/enc.pdf',
+          relativePath: 'Legacy/enc.pdf',
+          name: 'enc.pdf',
+          sizeBytes: 1024,
+          lastModifiedMs: 300,
+          isDirectory: false,
+        ),
+      ];
+      final legacyPdfBridge = _UnsupportedEncryptedPdfBridge();
+      final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
+      final bridge = _StaticTreeBridge(entries);
+      final scanner = ExternalDirectoryScanner(
+        db: db,
+        storage: storage,
+        bridge: bridge,
+        pdfBridge: legacyPdfBridge,
+        passwordStore: passwordStore,
+      );
+      const root = MountedExternalRoot(
+        id: 'root_legacy',
+        displayName: 'Legacy',
+        uriOrBookmark: 'content://tree/legacy',
+        kind: ExternalRootKind.androidSaf,
+      );
+      await db.upsertMountedRoot(root);
+
+      final summary = await scanner.scanRoot(root);
+      expect(summary.added, 1);
+      expect(summary.failed, 0);
+      expect(legacyPdfBridge.inspectCalls, 1);
+
+      final book = (await db.booksForMountedRoot(root.id)).single;
+      final readerRepo = LocalReaderRepository(
+        db,
+        storage,
+        externalRoots: bridge,
+        pdfBridge: legacyPdfBridge,
+        passwordStore: passwordStore,
+      );
+      addTearDown(readerRepo.dispose);
+
+      await expectLater(
+        readerRepo.pages(book.id),
+        throwsA(isA<EncryptedPdfUnsupportedFailure>()),
+      );
     });
   });
 }
@@ -296,6 +364,35 @@ final class _PasswordAwarePdfBridge implements NativePdfBridge {
   }) async {
     _check(filePath, password);
     return _fakePng(480, 720);
+  }
+
+  @override
+  Future<void> closeDocument(String filePath) async {}
+}
+
+final class _UnsupportedEncryptedPdfBridge implements NativePdfBridge {
+  int inspectCalls = 0;
+
+  @override
+  Future<PdfDocumentInfo> inspect(String filePath, {String? password}) async {
+    inspectCalls++;
+    throw const PdfPlatformException(
+      PdfOpenErrorKind.passwordUnsupported,
+      'Encrypted PDF requires Android 15+',
+    );
+  }
+
+  @override
+  Future<Uint8List> renderPage({
+    required String filePath,
+    required int pageNumber,
+    required int targetWidthPx,
+    String? password,
+  }) async {
+    throw const PdfPlatformException(
+      PdfOpenErrorKind.passwordUnsupported,
+      'Encrypted PDF requires Android 15+',
+    );
   }
 
   @override

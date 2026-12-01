@@ -61,7 +61,8 @@ ImportFailureReason mapArchiveImportFailure(ArchiveErrorKind kind) =>
       ArchiveErrorKind.unsupportedContainer ||
       ArchiveErrorKind.unsupportedCompression =>
         ImportFailureReason.unsupportedFormat,
-      ArchiveErrorKind.encryptedArchive => ImportFailureReason.encrypted,
+      ArchiveErrorKind.encryptedArchive ||
+      ArchiveErrorKind.encryptedPdfUnsupported => ImportFailureReason.encrypted,
       ArchiveErrorKind.corruptedArchive => ImportFailureReason.corrupted,
       ArchiveErrorKind.noImages => ImportFailureReason.noImages,
       ArchiveErrorKind.textOnlyEpub => ImportFailureReason.textOnlyEpub,

@@ -197,13 +197,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 pages: ref.watch(readerPagesProvider(bookQuery)),
                 palette: ReaderPalette.of(isEink: isEink),
                 onRetry: () => ref.invalidate(readerPagesProvider(bookQuery)),
-                onUnlock: () => unawaited(
-                  unlockEncryptedReaderBook(
-                    context: context,
-                    ref: ref,
-                    bookQuery: bookQuery,
-                    bookName: book?.name ?? widget.bookId,
-                  ),
+                onUnlock: () => unlockEncryptedReaderBook(
+                  context: context,
+                  ref: ref,
+                  bookQuery: bookQuery,
+                  bookName: book?.name ?? widget.bookId,
                 ),
                 builder: (List<PageInfo> pages) => _buildPages(
                   context,

@@ -527,6 +527,8 @@
   "failureCertificateHint": "Reconnect and review the certificate before trusting it again.",
   "failureEncryptedTitle": "Encrypted comic",
   "failureEncryptedHint": "This file is password-protected. Enter the password to unlock and read.",
+  "failureEncryptedPdfUnsupportedTitle": "Encrypted PDF unsupported on this Android version",
+  "failureEncryptedPdfUnsupportedHint": "Native password-protected PDF unlocking requires Android 15 or newer. Remove the password or upgrade Android to read.",
   "failureUnexpectedTitle": "Failed to load",
   "failureUnexpectedHint": "Pull to refresh to try again.",
   "collectionsTab": "Collections",

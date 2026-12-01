@@ -35,6 +35,7 @@ final class LocalReaderRepository implements ReaderRepository {
     RemotePageDiskCache? remotePageCache,
     RemoteStagingCache? stagingCache,
   }) : _pages = ByteLruCache(capacity: pageCacheCapacity),
+       _passwordStore = passwordStore,
        _remotePageCache = remotePageCache,
        _readerFactory = ComicReaderFactory(
          db: _db,
@@ -47,6 +48,7 @@ final class LocalReaderRepository implements ReaderRepository {
        );
 
   final ProgressDatabase _db;
+  final ArchivePasswordStore? _passwordStore;
   final ComicReaderFactory _readerFactory;
   final RemotePageDiskCache? _remotePageCache;
   final ByteLruCache _pages;
@@ -81,6 +83,35 @@ final class LocalReaderRepository implements ReaderRepository {
       debugPrint(
         'LocalReaderRepository: closeBookHandle($bookId) failed: $error',
       );
+    }
+  }
+
+  /// 先用候选密码校验能否打开加密漫画；校验通过后才持久化单书密码与常用词典并缓存句柄，失败返回 `false`。
+  Future<bool> unlockWithPassword(
+    String bookId,
+    String password, {
+    bool saveToDictionary = false,
+  }) async {
+    if (password.isEmpty) return false;
+    final row = await _db.localBookRowById(bookId);
+    if (row == null) throw const NotFoundFailure();
+
+    await closeBookHandle(bookId);
+    try {
+      final reader = await _readerFactory.open(row, passwordOverride: password);
+      _openReaders[bookId] = Future<ComicArchiveReader>.value(reader);
+      await _passwordStore?.saveBookPassword(bookId, password);
+      if (saveToDictionary) {
+        await _passwordStore?.addCommonPassword(password);
+      }
+      return true;
+    } on ArchiveException catch (error) {
+      if (error.kind == ArchiveErrorKind.encryptedArchive) {
+        return false;
+      }
+      throw shelfFailureFromArchive(error);
+    } on ExternalRootException catch (error) {
+      throw _shelfFailureFromExternalRoot(error);
     }
   }
 

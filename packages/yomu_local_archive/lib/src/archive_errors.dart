@@ -20,6 +20,9 @@ enum ArchiveErrorKind {
   /// 压缩包带密码加密。
   encryptedArchive,
 
+  /// 加密 PDF 在当前系统版本不支持原生密码解锁（如 Android 14 及以下）。
+  encryptedPdfUnsupported,
+
   /// 使用了非 Stored(0) / Deflate(8) 的冷门压缩算法（如 BZip2 / LZMA）。
   unsupportedCompression,
 

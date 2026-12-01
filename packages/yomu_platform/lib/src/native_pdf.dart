@@ -1,7 +1,13 @@
 import 'package:flutter/services.dart';
 
 /// 原生 PDF 引擎抛出的结构化错误分类（LMB-11 / LMB-13）。
-enum PdfOpenErrorKind { invalidPassword, corrupted, unsupported, ioError }
+enum PdfOpenErrorKind {
+  invalidPassword,
+  passwordUnsupported,
+  corrupted,
+  unsupported,
+  ioError,
+}
 
 final class PdfPlatformException implements Exception {
   const PdfPlatformException(this.kind, [this.message]);
@@ -183,6 +189,7 @@ class ChannelNativePdfBridge implements NativePdfBridge {
   static PdfPlatformException _mapPlatformError(PlatformException e) {
     final kind = switch (e.code) {
       'INVALID_PASSWORD' => PdfOpenErrorKind.invalidPassword,
+      'PDF_PASSWORD_UNSUPPORTED' => PdfOpenErrorKind.passwordUnsupported,
       'CORRUPTED' => PdfOpenErrorKind.corrupted,
       'UNSUPPORTED' => PdfOpenErrorKind.unsupported,
       _ => PdfOpenErrorKind.ioError,
