@@ -21,17 +21,21 @@ final class PdfPlatformException implements Exception {
       : 'PdfPlatformException(${kind.name}: $message)';
 }
 
-/// PDF 单页尺寸（单位：PDF 点，1 基页码）。
+/// PDF 单页尺寸（单位：PDF 点，1 基页码），超长条漫页附带可选水平留白带。
 final class PdfPageMetrics {
   const PdfPageMetrics({
     required this.pageNumber,
     required this.widthPt,
     required this.heightPt,
+    this.gutterBands = const <({int startPt, int endPt})>[],
   });
 
   final int pageNumber;
   final int widthPt;
   final int heightPt;
+
+  /// 原生低清探针扫描出的水平纯色留白带（PDF 点闭开区间 `[startPt, endPt)`）。
+  final List<({int startPt, int endPt})> gutterBands;
 }
 
 /// PDF 内嵌大纲（Outline / Bookmark）条目（1 基页码）。
@@ -64,11 +68,13 @@ abstract interface class NativePdfBridge {
   /// 检查 PDF 文档页数、每页尺寸、标题作者与内嵌大纲；若文档加密且密码缺失或错误抛出 [PdfOpenErrorKind.invalidPassword]。
   Future<PdfDocumentInfo> inspect(String filePath, {String? password});
 
-  /// 按指定目标宽度像素按需光栅化单页为 PNG 字节（支持标准清晰度与缩放后高清重绘）。
+  /// 按指定目标宽度像素按需光栅化单页（或纵向归一化区间 `[clipTopFraction, clipBottomFraction]`）为 PNG 字节。
   Future<Uint8List> renderPage({
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   });
 
@@ -107,6 +113,7 @@ class ChannelNativePdfBridge implements NativePdfBridge {
               pageNumber: (item['pageNumber'] as int?) ?? (i + 1),
               widthPt: (item['width'] as int?) ?? 800,
               heightPt: (item['height'] as int?) ?? 1200,
+              gutterBands: _parseGutterBands(item['gutterBands']),
             ),
           );
         }
@@ -144,18 +151,24 @@ class ChannelNativePdfBridge implements NativePdfBridge {
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   }) async {
     try {
-      final bytes = await _channel.invokeMethod<Uint8List>(
-        'renderPage',
-        <String, Object?>{
-          'filePath': filePath,
-          'pageNumber': pageNumber,
-          'targetWidthPx': targetWidthPx.clamp(240, 3200),
-          'password': password,
-        },
-      );
+      final args = <String, Object?>{
+        'filePath': filePath,
+        'pageNumber': pageNumber,
+        'targetWidthPx': targetWidthPx.clamp(240, 3200),
+        'password': password,
+      };
+      if (clipTopFraction != null && clipBottomFraction != null) {
+        final top = clipTopFraction.clamp(0.0, 1.0);
+        final bottom = clipBottomFraction.clamp(top, 1.0);
+        args['clipTopFraction'] = top;
+        args['clipBottomFraction'] = bottom;
+      }
+      final bytes = await _channel.invokeMethod<Uint8List>('renderPage', args);
       if (bytes == null || bytes.isEmpty) {
         throw const PdfPlatformException(
           PdfOpenErrorKind.corrupted,
@@ -200,5 +213,20 @@ class ChannelNativePdfBridge implements NativePdfBridge {
   static String? _cleanOpt(String? raw) {
     final trimmed = raw?.trim() ?? '';
     return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static List<({int startPt, int endPt})> _parseGutterBands(Object? raw) {
+    if (raw is! List<Object?> || raw.length < 2) {
+      return const <({int startPt, int endPt})>[];
+    }
+    final out = <({int startPt, int endPt})>[];
+    for (var i = 0; i + 1 < raw.length; i += 2) {
+      final s = raw[i];
+      final e = raw[i + 1];
+      if (s is int && e is int && e > s) {
+        out.add((startPt: s, endPt: e));
+      }
+    }
+    return List<({int startPt, int endPt})>.unmodifiable(out);
   }
 }

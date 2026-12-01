@@ -320,25 +320,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   void _onVolumeKey(PageTurnKey key) {
-    final pages = ref.read(readerPagesProvider(_bookQuery)).value;
-    if (pages == null || pages.isEmpty) return;
-    final prefs = ref.read(readerPrefsProvider);
-    _requestTurn(
-      key == PageTurnKey.next ? 1 : -1,
-      _nav.resolveMode(prefs: prefs, config: _effectiveConfig(prefs)),
-    );
+    final mode = _currentLayout()?.mode;
+    if (mode != null) _requestTurn(key == PageTurnKey.next ? 1 : -1, mode);
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    final pages = ref.read(readerPagesProvider(_bookQuery)).value;
-    if (pages == null || pages.isEmpty) return KeyEventResult.ignored;
-    final prefs = ref.read(readerPrefsProvider);
-    final config = _effectiveConfig(prefs);
+    final layout = _currentLayout();
+    if (layout == null) return KeyEventResult.ignored;
+    final config = _effectiveConfig(ref.read(readerPrefsProvider));
     final action = _nav.resolveKeyEvent(event, config);
     if (action == null) return KeyEventResult.ignored;
     switch (action) {
       case ReaderTurnAction(:final delta):
-        _requestTurn(delta, _nav.resolveMode(prefs: prefs, config: config));
+        _requestTurn(delta, layout.mode);
       case ReaderExitAction():
         unawaited(Navigator.of(context).maybePop());
     }

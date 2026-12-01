@@ -85,17 +85,32 @@ class ReaderNavigationState {
   int jumpToken = 0;
   int jumpPage = 1;
 
-  /// 结合当前横竖屏、设备形态与阅读方向解析实际阅读模式。
+  /// 结合当前横竖屏、设备形态、阅读方向与页几何特征解析实际阅读模式。
   ReadingMode resolveMode({
     required ReaderPrefs prefs,
     required ReaderConfig config,
+    List<PageInfo> pages = const <PageInfo>[],
   }) => resolveReaderMode(
     mode: config.mode,
     tabletLayout: prefs.tabletLayout,
-    direction: direction,
+    direction: _effectiveDirectionForPages(direction, pages),
     landscape: landscape,
     tablet: tablet,
   );
+
+  static ReadingDirection _effectiveDirectionForPages(
+    ReadingDirection raw,
+    List<PageInfo> pages,
+  ) {
+    if (raw != ReadingDirection.unknown || pages.isEmpty) return raw;
+    final tallStrip = isTallStripBookPages(
+      pages.map(
+        (PageInfo p) =>
+            (width: p.width, height: p.height, fromTallStrip: p.fromTallStrip),
+      ),
+    );
+    return tallStrip ? ReadingDirection.webtoon : raw;
+  }
 
   /// 计算当前有效 1 基页码。
   int resolvePage({required int total, required int? resumedPage}) {
@@ -118,7 +133,10 @@ class ReaderNavigationState {
     bool? landscape,
     bool? tablet,
   }) {
-    final effectiveDirection = direction ?? this.direction;
+    final effectiveDirection = _effectiveDirectionForPages(
+      direction ?? this.direction,
+      pages,
+    );
     final effectiveLandscape = landscape ?? this.landscape;
     final effectiveTablet = tablet ?? this.tablet;
     final mode = resolveReaderMode(

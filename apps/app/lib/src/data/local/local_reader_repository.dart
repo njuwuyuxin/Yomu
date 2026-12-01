@@ -9,6 +9,7 @@ import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
+import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
@@ -26,7 +27,7 @@ final class LocalReaderRepository implements ReaderRepository {
 
   LocalReaderRepository(
     this._db,
-    LocalComicsStorage storage, {
+    this._storage, {
     int pageCacheCapacity = defaultPageCacheCapacity,
     ExternalRootsBridge? externalRoots,
     NativePdfBridge? pdfBridge,
@@ -39,7 +40,7 @@ final class LocalReaderRepository implements ReaderRepository {
        _remotePageCache = remotePageCache,
        _readerFactory = ComicReaderFactory(
          db: _db,
-         storage: storage,
+         storage: _storage,
          externalRoots: externalRoots,
          pdfBridge: pdfBridge,
          archiveBridge: archiveBridge,
@@ -48,6 +49,7 @@ final class LocalReaderRepository implements ReaderRepository {
        );
 
   final ProgressDatabase _db;
+  final LocalComicsStorage _storage;
   final ArchivePasswordStore? _passwordStore;
   final ComicReaderFactory _readerFactory;
   final RemotePageDiskCache? _remotePageCache;
@@ -124,22 +126,13 @@ final class LocalReaderRepository implements ReaderRepository {
     if (bookRow == null) throw const NotFoundFailure();
 
     final indexed = await _db.localPagesForBook(bookId);
-    if (indexed.isNotEmpty) {
-      return <PageInfo>[
-        for (final p in indexed)
-          PageInfo(
-            number: p.pageNumber,
-            width: p.width,
-            height: p.height,
-            mediaType: p.mediaType,
-            sizeBytes: p.uncompressedSize,
-          ),
-      ];
+    if (indexed.isNotEmpty && !needsTallPdfSliceUpgrade(bookRow, indexed)) {
+      return localPageRowsToPageInfos(indexed);
     }
 
     try {
       final reader = await _acquireReader(bookId, bookRow);
-      return reader.pages.map((e) => e.toPageInfo()).toList(growable: false);
+      return archiveEntriesToPageInfos(reader.pages);
     } on ArchiveException catch (e) {
       _openReaders.remove(bookId)?.ignore();
       throw shelfFailureFromArchive(e);
@@ -275,22 +268,20 @@ final class LocalReaderRepository implements ReaderRepository {
     LocalBooksRow row,
   ) async {
     final indexedRows = await _db.localPagesForBook(bookId);
-    final entries = <ArchivePageEntry>[
-      for (final p in indexedRows)
-        ArchivePageEntry(
-          number: p.pageNumber,
-          entryName: p.entryName,
-          uncompressedSize: p.uncompressedSize,
-          compressedSize: p.compressedSize,
-          localHeaderOffset: p.localHeaderOffset,
-          compressionMethod: p.compressionMethod,
-          width: p.width,
-          height: p.height,
-          mediaType: p.mediaType,
-        ),
-    ];
-
-    return _readerFactory.open(row, entries: entries);
+    final upgrading = needsTallPdfSliceUpgrade(row, indexedRows);
+    final entries = upgrading
+        ? const <ArchivePageEntry>[]
+        : localPageRowsToArchiveEntries(indexedRows);
+    final reader = await _readerFactory.open(row, entries: entries);
+    if (upgrading && reader is NativePdfComicReader) {
+      await persistUpgradedTallPdfBook(
+        db: _db,
+        storage: _storage,
+        bookRow: row,
+        reader: reader,
+      );
+    }
+    return reader;
   }
 }
 

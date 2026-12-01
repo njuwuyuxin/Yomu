@@ -236,6 +236,8 @@ final class _FakePdfBridge implements NativePdfBridge {
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   }) async {
     lastPassword = password;

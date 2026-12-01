@@ -1,26 +1,31 @@
 import 'dart:typed_data';
 
+import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+import 'package:yomu_reader/yomu_reader.dart';
 
 /// 基于平台原生 PDF 引擎（Android `PdfRenderer` / iOS `PDFKit`）的漫画读取器适配器（LMB-11）。
 ///
 /// 实现统一 [ComicArchiveReader] 接口，零拷贝按需光栅化指定页，并支持：
 /// - 缩略图快速渲染（480px 宽）；
 /// - 标准阅读渲染（1600px 宽）；
-/// - 缩放后高清重绘（最高 3200px 宽）；
-/// - PDF 内嵌大纲直接映射为单本书内部章节目录。
+/// - 缩放后高清重绘（最高 2800px 宽）；
+/// - 超长条漫单页（`h/w > 3.0`）自动按分镜留白切分为无缝连续的虚拟页，并按裁剪区间高清渲染；
+/// - PDF 内嵌大纲直接映射为单本书内部章节目录（切分后自动重映射到虚拟页码）。
 final class NativePdfComicReader implements ComicArchiveReader {
   NativePdfComicReader._({
     required NativePdfBridge bridge,
     required String filePath,
     required List<ArchivePageEntry> pages,
+    required List<PdfPageSlice> slices,
     required ComicInfoMetadata? metadata,
     required List<ArchiveChapter> chapters,
     String? password,
   }) : _bridge = bridge,
        _filePath = filePath,
        _password = password,
+       _slices = List<PdfPageSlice>.unmodifiable(slices),
        pages = List<ArchivePageEntry>.unmodifiable(pages),
        embeddedMetadata = metadata,
        chapters = List<ArchiveChapter>.unmodifiable(chapters);
@@ -46,38 +51,61 @@ final class NativePdfComicReader implements ComicArchiveReader {
     }
 
     final pages = <ArchivePageEntry>[];
+    final slices = <PdfPageSlice>[];
+    var anySplit = false;
+
     for (var i = 0; i < info.pageCount; i++) {
       final metrics = i < info.pages.length ? info.pages[i] : null;
       final wPt = metrics?.widthPt ?? 800;
       final hPt = metrics?.heightPt ?? 1200;
-      pages.add(
-        ArchivePageEntry(
-          number: i + 1,
-          entryName: 'page_${(i + 1).toString().padLeft(4, '0')}.png',
-          uncompressedSize: 0,
-          width: wPt * 2,
-          height: hPt * 2,
-          mediaType: 'image/png',
-        ),
+      final gutters = <TallPageGutterBand>[
+        if (metrics != null)
+          for (final band in metrics.gutterBands)
+            TallPageGutterBand(startPt: band.startPt, endPt: band.endPt),
+      ];
+      final pageSlices = computeTallPdfPageSlices(
+        physicalPageNumber: i + 1,
+        widthPt: wPt,
+        heightPt: hPt,
+        gutters: gutters,
       );
+      if (pageSlices.length > 1) anySplit = true;
+      for (final slice in pageSlices) {
+        slices.add(slice);
+        pages.add(
+          ArchivePageEntry(
+            number: pages.length + 1,
+            entryName: slice.toEntryName(),
+            uncompressedSize: 0,
+            width: slice.pageWidthPt * 2,
+            height: slice.sliceHeightPt * 2,
+            mediaType: 'image/png',
+          ),
+        );
+      }
     }
 
     final chapters = <ArchiveChapter>[];
     final seenPages = <int>{};
     for (final item in info.outline) {
-      final clamped = item.startPage.clamp(1, info.pageCount);
-      if (seenPages.add(clamped)) {
-        chapters.add(ArchiveChapter(title: item.title, startPage: clamped));
+      final clampedPhysical = item.startPage.clamp(1, info.pageCount);
+      final mapped = remapPhysicalPageToVirtual(clampedPhysical, slices);
+      if (seenPages.add(mapped)) {
+        chapters.add(ArchiveChapter(title: item.title, startPage: mapped));
       }
     }
     chapters.sort((a, b) => a.startPage.compareTo(b.startPage));
 
-    final metadata = (info.title != null || info.author != null)
+    final hasMeta = info.title != null || info.author != null || anySplit;
+    final metadata = hasMeta
         ? ComicInfoMetadata(
             title: info.title,
             authors: info.author != null
                 ? <String>[info.author!]
                 : const <String>[],
+            readingDirection: anySplit
+                ? ReadingDirection.webtoon
+                : ReadingDirection.unknown,
           )
         : null;
 
@@ -85,23 +113,56 @@ final class NativePdfComicReader implements ComicArchiveReader {
       bridge: bridge,
       filePath: filePath,
       pages: pages,
+      slices: slices,
       metadata: metadata,
       chapters: chapters,
       password: password,
     );
   }
 
-  /// 利用数据库已缓存的页尺寸直接构造，打开阅读器时零 inspect 延迟。
+  /// 利用数据库已缓存的页尺寸与分片键直接构造，打开阅读器时零 inspect 延迟。
   factory NativePdfComicReader.fromIndexedPages(
     NativePdfBridge bridge,
     String filePath,
     List<ArchivePageEntry> indexedPages, {
     String? password,
   }) {
+    final slices = <PdfPageSlice>[];
+    for (var i = 0; i < indexedPages.length; i++) {
+      final entry = indexedPages[i];
+      final parsed = parsePdfSliceEntryName(entry.entryName);
+      if (parsed != null) {
+        final widthPt = ((entry.width ?? 1600) / 2).round().clamp(1, 100000);
+        slices.add(
+          PdfPageSlice(
+            physicalPageNumber: parsed.physicalPageNumber,
+            sliceIndex: i,
+            topPt: parsed.topPt,
+            bottomPt: parsed.bottomPt,
+            pageWidthPt: widthPt,
+            pageHeightPt: parsed.totalHeightPt,
+          ),
+        );
+      } else {
+        final widthPt = ((entry.width ?? 1600) / 2).round().clamp(1, 100000);
+        final heightPt = ((entry.height ?? 2400) / 2).round().clamp(1, 100000);
+        slices.add(
+          PdfPageSlice(
+            physicalPageNumber: entry.number,
+            sliceIndex: 0,
+            topPt: 0,
+            bottomPt: heightPt,
+            pageWidthPt: widthPt,
+            pageHeightPt: heightPt,
+          ),
+        );
+      }
+    }
     return NativePdfComicReader._(
       bridge: bridge,
       filePath: filePath,
       pages: indexedPages,
+      slices: slices,
       metadata: null,
       chapters: const <ArchiveChapter>[],
       password: password,
@@ -111,6 +172,13 @@ final class NativePdfComicReader implements ComicArchiveReader {
   final NativePdfBridge _bridge;
   final String _filePath;
   final String? _password;
+  final List<PdfPageSlice> _slices;
+
+  /// 虚拟页切片元数据（与 [pages] 一一对应，供旧进度重映射与调试使用）。
+  List<PdfPageSlice> get slices => _slices;
+
+  /// 本 PDF 是否包含经虚拟切分的超长条漫页。
+  bool get hasTallSlices => _slices.any((s) => !s.isFullPage);
 
   @override
   final List<ArchivePageEntry> pages;
@@ -128,7 +196,7 @@ final class NativePdfComicReader implements ComicArchiveReader {
   Future<Uint8List> readPage(int pageNumber) =>
       renderAtWidth(pageNumber, targetWidthPx: defaultDisplayWidthPx);
 
-  /// 按指定宽度像素光栅化单页（供缩略图 480px 或缩放高清重绘 2800px 使用）。
+  /// 按指定宽度像素光栅化单页或虚拟分片（供缩略图 480px、阅读 1600px 或缩放高清 2800px 使用）。
   Future<Uint8List> renderAtWidth(
     int pageNumber, {
     required int targetWidthPx,
@@ -139,11 +207,14 @@ final class NativePdfComicReader implements ComicArchiveReader {
         'PDF page $pageNumber out of 1..${pages.length}',
       );
     }
+    final slice = _slices[pageNumber - 1];
     try {
       return await _bridge.renderPage(
         filePath: _filePath,
-        pageNumber: pageNumber,
+        pageNumber: slice.physicalPageNumber,
         targetWidthPx: targetWidthPx,
+        clipTopFraction: slice.isFullPage ? null : slice.clipTopFraction,
+        clipBottomFraction: slice.isFullPage ? null : slice.clipBottomFraction,
         password: _password,
       );
     } on PdfPlatformException catch (e) {

@@ -11,6 +11,7 @@ void main() {
       () async {
         const channel = MethodChannel('yomu/native_pdf_test');
         final capturedWidths = <int>[];
+        final capturedClips = <({double? top, double? bottom})>[];
 
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (MethodCall call) async {
@@ -42,8 +43,9 @@ void main() {
                       },
                       <String, Object?>{
                         'pageNumber': 2,
-                        'width': 1200,
-                        'height': 900,
+                        'width': 720,
+                        'height': 15000,
+                        'gutterBands': <int>[1200, 1280, 2400, 2500],
                       },
                     ],
                     'outline': <Map<String, Object?>>[
@@ -53,6 +55,10 @@ void main() {
                   };
                 case 'renderPage':
                   capturedWidths.add(args['targetWidthPx']! as int);
+                  capturedClips.add((
+                    top: args['clipTopFraction'] as double?,
+                    bottom: args['clipBottomFraction'] as double?,
+                  ));
                   return Uint8List.fromList(<int>[0x89, 0x50, 0x4E, 0x47]);
                 case 'closeDocument':
                   return null;
@@ -69,11 +75,15 @@ void main() {
         final info = await bridge.inspect('/comic.pdf');
         expect(info.pageCount, 2);
         expect(info.title, 'Artbook Vol.1');
-        expect(info.pages[1].widthPt, 1200);
+        expect(info.pages[1].widthPt, 720);
+        expect(info.pages[1].gutterBands, <({int startPt, int endPt})>[
+          (startPt: 1200, endPt: 1280),
+          (startPt: 2400, endPt: 2500),
+        ]);
         expect(info.outline, hasLength(2));
         expect(info.outline[1].title, 'Spread');
 
-        // 标准渲染与缩放高清重绘（上限夹紧到 3200）
+        // 标准渲染、高清重绘与垂直区域裁剪渲染
         await bridge.renderPage(
           filePath: '/comic.pdf',
           pageNumber: 1,
@@ -84,7 +94,16 @@ void main() {
           pageNumber: 1,
           targetWidthPx: 5000,
         );
-        expect(capturedWidths, <int>[1600, 3200]);
+        await bridge.renderPage(
+          filePath: '/comic.pdf',
+          pageNumber: 2,
+          targetWidthPx: 1600,
+          clipTopFraction: 0.1,
+          clipBottomFraction: 0.25,
+        );
+        expect(capturedWidths, <int>[1600, 3200, 1600]);
+        expect(capturedClips[0], (top: null, bottom: null));
+        expect(capturedClips[2], (top: 0.1, bottom: 0.25));
 
         // 加密 PDF 无密码抛出 invalidPassword，带正确密码放行
         await expectLater(

@@ -360,6 +360,8 @@ final class _PasswordAwarePdfBridge implements NativePdfBridge {
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   }) async {
     _check(filePath, password);
@@ -387,6 +389,8 @@ final class _UnsupportedEncryptedPdfBridge implements NativePdfBridge {
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   }) async {
     throw const PdfPlatformException(

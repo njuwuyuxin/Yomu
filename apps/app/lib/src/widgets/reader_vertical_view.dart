@@ -236,6 +236,9 @@ class _ReaderVerticalViewState extends State<ReaderVerticalView>
                               pageIndex: slot.pageIndex,
                               palette: widget.palette,
                               trimBorders: widget.trimBorders,
+                              fit: widget.pages[slot.pageIndex].fromTallStrip
+                                  ? BoxFit.fill
+                                  : BoxFit.contain,
                             )
                           : ReaderTallPageTile(
                               bookId: widget.bookId,

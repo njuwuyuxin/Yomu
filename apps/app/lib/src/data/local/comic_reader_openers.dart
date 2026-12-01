@@ -6,6 +6,7 @@ import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
+import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -50,6 +51,9 @@ Future<void> backfillLazyBookIfNeeded({
       pages: reader.pages,
       chapters: reader.chapters,
     );
+    if (reader is NativePdfComicReader && reader.hasTallSlices) {
+      await upgradeSeriesDirectionToWebtoonIfUnknown(db, row.seriesId);
+    }
   }
 }
 

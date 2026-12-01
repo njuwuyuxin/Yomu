@@ -32,6 +32,7 @@ class ReaderPage extends ConsumerWidget {
     this.decodedImage,
     this.trimBorders = false,
     this.half = PageHalf.full,
+    this.fit = BoxFit.contain,
     super.key,
   });
 
@@ -47,6 +48,9 @@ class ReaderPage extends ConsumerWidget {
 
   /// 宽页自动切分时的水平半幅裁切（LMB-01）。
   final PageHalf half;
+
+  /// 图片在容器内的缩放方式；条漫虚拟切片在纵向视图中用 `BoxFit.fill` 避免亚像素接缝。
+  final BoxFit fit;
 
   /// 同一页已经解好的卷页位图，由 CurlSheets 持有；这里只借用，不释放。
   /// 字节缓存命中不等于 MemoryImage 的首帧已解码，交接时用它填补解码空窗。
@@ -66,7 +70,7 @@ class ReaderPage extends ConsumerWidget {
     }
     return RawImage(
       image: image,
-      fit: BoxFit.contain,
+      fit: fit,
       filterQuality: FilterQuality.medium,
     );
   }
@@ -112,7 +116,7 @@ class ReaderPage extends ConsumerWidget {
       return Image.memory(
         bytes,
         key: Key('reader-image-$pageIndex'),
-        fit: BoxFit.contain,
+        fit: fit,
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
         frameBuilder: (context, child, frame, synchronous) {
@@ -122,7 +126,7 @@ class ReaderPage extends ConsumerWidget {
           if (thumbBytes != null) {
             return Image.memory(
               thumbBytes,
-              fit: BoxFit.contain,
+              fit: fit,
               gaplessPlayback: true,
               filterQuality: FilterQuality.low,
             );
@@ -142,7 +146,7 @@ class ReaderPage extends ConsumerWidget {
       return Image.memory(
         thumbBytes,
         key: Key('reader-thumb-preview-$pageIndex'),
-        fit: BoxFit.contain,
+        fit: fit,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
       );

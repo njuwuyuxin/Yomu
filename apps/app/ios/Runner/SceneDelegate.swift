@@ -281,11 +281,21 @@ final class NativePdfBridgePlugin: NSObject {
         case .success(let doc):
           var pages: [[String: Any]] = []
           for idx in 0..<doc.pageCount {
-            let bounds = doc.page(at: idx)?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 800, height: 1200)
+            let pdfPage = doc.page(at: idx)
+            let bounds = pdfPage?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 800, height: 1200)
+            let wPt = max(1, Int(bounds.width.rounded()))
+            let hPt = max(1, Int(bounds.height.rounded()))
+            let gutters: [Int]
+            if let pdfPage = pdfPage, Double(hPt) / Double(wPt) > 3.0 {
+              gutters = Self.detectGutterBands(page: pdfPage, bounds: bounds, pageW: wPt, pageH: hPt)
+            } else {
+              gutters = []
+            }
             pages.append([
               "pageNumber": idx + 1,
-              "width": max(1, Int(bounds.width.rounded())),
-              "height": max(1, Int(bounds.height.rounded())),
+              "width": wPt,
+              "height": hPt,
+              "gutterBands": gutters,
             ])
           }
           var outline: [[String: Any]] = []
@@ -312,6 +322,8 @@ final class NativePdfBridgePlugin: NSObject {
       }
       let pageNumber = (args?["pageNumber"] as? Int) ?? 1
       let targetWidth = max(240, min(3200, (args?["targetWidthPx"] as? Int) ?? 1600))
+      let clipTop = (args?["clipTopFraction"] as? NSNumber)?.doubleValue
+      let clipBottom = (args?["clipBottomFraction"] as? NSNumber)?.doubleValue
       let password = args?["password"] as? String
       queue.async { [weak self] in
         guard let self = self else { return }
@@ -329,8 +341,16 @@ final class NativePdfBridgePlugin: NSObject {
           let bounds = page.bounds(for: .mediaBox)
           let safeW = max(1.0, bounds.width)
           let safeH = max(1.0, bounds.height)
-          let scale = CGFloat(targetWidth) / safeW
-          let size = CGSize(width: CGFloat(targetWidth), height: max(1.0, min(6400.0, safeH * scale)))
+          let topFrac = min(1.0, max(0.0, clipTop ?? 0.0))
+          let bottomFrac = min(1.0, max(topFrac, clipBottom ?? 1.0))
+          let regionTopPt = CGFloat(topFrac) * safeH
+          let regionHeightPt = max(1.0, CGFloat(bottomFrac - topFrac) * safeH)
+          let desiredScale = CGFloat(targetWidth) / safeW
+          let maxScaleForHeight = CGFloat(6400.0) / regionHeightPt
+          let scale = min(desiredScale, maxScaleForHeight)
+          let renderW = max(1.0, min(3200.0, (safeW * scale).rounded()))
+          let renderH = max(1.0, min(6400.0, (regionHeightPt * scale).rounded()))
+          let size = CGSize(width: renderW, height: renderH)
           let format = UIGraphicsImageRendererFormat()
           format.scale = 1.0
           format.opaque = true
@@ -338,8 +358,9 @@ final class NativePdfBridgePlugin: NSObject {
           let image = renderer.image { ctx in
             UIColor.white.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
-            ctx.cgContext.translateBy(x: 0, y: size.height)
+            ctx.cgContext.translateBy(x: 0, y: (safeH - regionTopPt) * scale)
             ctx.cgContext.scaleBy(x: scale, y: -scale)
+            ctx.cgContext.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
             page.draw(with: .mediaBox, to: ctx.cgContext)
           }
           guard let data = image.pngData() else {
@@ -404,6 +425,93 @@ final class NativePdfBridgePlugin: NSObject {
       }
       collectOutline(node: child, in: doc, into: &out)
     }
+  }
+
+  private static func detectGutterBands(
+    page: PDFPage,
+    bounds: CGRect,
+    pageW: Int,
+    pageH: Int
+  ) -> [Int] {
+    let safeW = max(1.0, bounds.width)
+    let safeH = max(1.0, bounds.height)
+    let scale = min(144.0 / safeW, 4096.0 / safeH)
+    let probeW = max(32, min(144, Int((safeW * scale).rounded())))
+    let probeH = max(64, min(4096, Int((safeH * scale).rounded())))
+    let bytesPerRow = probeW * 4
+    var pixels = [UInt8](repeating: 255, count: bytesPerRow * probeH)
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+    let drawn: Bool = pixels.withUnsafeMutableBytes { buf in
+      guard let base = buf.baseAddress,
+            let ctx = CGContext(
+              data: base,
+              width: probeW,
+              height: probeH,
+              bitsPerComponent: 8,
+              bytesPerRow: bytesPerRow,
+              space: colorSpace,
+              bitmapInfo: bitmapInfo
+            )
+      else { return false }
+      ctx.setFillColor(UIColor.white.cgColor)
+      ctx.fill(CGRect(x: 0, y: 0, width: probeW, height: probeH))
+      ctx.scaleBy(x: CGFloat(probeW) / safeW, y: CGFloat(probeH) / safeH)
+      ctx.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
+      page.draw(with: .mediaBox, to: ctx)
+      return true
+    }
+    guard drawn else { return [] }
+
+    let margin = min(probeW / 6, max(0, Int(Double(probeW) * 0.03)))
+    let xStart = margin
+    let xEnd = max(xStart + 1, probeW - margin)
+    var bands: [Int] = []
+    var runStart = -1
+
+    for y in 0..<probeH {
+      let rowOffset = y * bytesPerRow
+      var minR: UInt8 = 255
+      var maxR: UInt8 = 0
+      var minG: UInt8 = 255
+      var maxG: UInt8 = 0
+      var minB: UInt8 = 255
+      var maxB: UInt8 = 0
+      for x in xStart..<xEnd {
+        let p = rowOffset + x * 4
+        let r = pixels[p]
+        let g = pixels[p + 1]
+        let b = pixels[p + 2]
+        if r < minR { minR = r }
+        if r > maxR { maxR = r }
+        if g < minG { minG = g }
+        if g > maxG { maxG = g }
+        if b < minB { minB = b }
+        if b > maxB { maxB = b }
+      }
+      let uniform = Int(maxR - minR) <= 20 && Int(maxG - minG) <= 20 && Int(maxB - minB) <= 20
+      if uniform {
+        if runStart < 0 { runStart = y }
+      } else if runStart >= 0 {
+        if y - runStart >= 2 {
+          let sPt = (runStart * pageH) / probeH
+          let ePt = (y * pageH) / probeH
+          if ePt > sPt {
+            bands.append(sPt)
+            bands.append(ePt)
+          }
+        }
+        runStart = -1
+      }
+    }
+    if runStart >= 0 && probeH - runStart >= 2 {
+      let sPt = (runStart * pageH) / probeH
+      if pageH > sPt {
+        bands.append(sPt)
+        bands.append(pageH)
+      }
+    }
+    return bands
   }
 }
 

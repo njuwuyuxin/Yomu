@@ -89,6 +89,7 @@ class PageInfo {
     this.height,
     this.mediaType,
     this.sizeBytes,
+    this.fromTallStrip = false,
   });
 
   /// 1 基页码。
@@ -99,6 +100,9 @@ class PageInfo {
   final int? height;
   final String? mediaType;
   final int? sizeBytes;
+
+  /// 是否由超长条漫单页（如 1:28 长图 PDF）虚拟切分而来。
+  final bool fromTallStrip;
 
   double? get aspectRatio {
     final w = width;

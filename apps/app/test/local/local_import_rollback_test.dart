@@ -145,6 +145,8 @@ final class _CloseFailingPdfBridge implements NativePdfBridge {
     required String filePath,
     required int pageNumber,
     required int targetWidthPx,
+    double? clipTopFraction,
+    double? clipBottomFraction,
     String? password,
   }) async => _pageBytes;
 
