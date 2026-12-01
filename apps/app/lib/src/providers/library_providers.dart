@@ -149,6 +149,21 @@ class ReadStatusEpoch extends Notifier<int> {
 final NotifierProvider<ReadStatusEpoch, int> readStatusEpochProvider =
     NotifierProvider<ReadStatusEpoch, int>(ReadStatusEpoch.new);
 
+/// 本机编目变更纪元：导入、扫描、删除、改元数据/封面与卸载挂载根后自增。
+///
+/// 搜索结果是靠 [PagedListController] 缓存在 family provider 里的（搜索页常驻分支，
+/// provider 默认也不会 autoDispose），所以本机书库一变就必须让它们重新查库；
+/// 否则卸载外部目录后搜索页仍会展示已删除的书（封面为空、点开报错）。
+class LocalCatalogEpoch extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final NotifierProvider<LocalCatalogEpoch, int> localCatalogEpochProvider =
+    NotifierProvider<LocalCatalogEpoch, int>(LocalCatalogEpoch.new);
+
 /// 继续阅读：跨源无感汇聚（本机 + 所有已配置远程服务器）。
 ///
 /// 直接复用 [crossSourceOndeckProvider] 实例，避免 `ref.invalidate(ondeckProvider)`
@@ -178,6 +193,7 @@ final FutureProvider<List<Series>> allLocalSeriesProvider =
 /// 本机书库发生导入、扫描、传书或元数据/分卷增删改后，统一失效相关缓存并原地刷新本机书架，
 /// 确保已缓存的系列详情与分卷列表立即反映新卷而无需手动下拉刷新。
 void invalidateLocalCatalogProviders(Ref ref, {bool includeCuration = false}) {
+  ref.read(localCatalogEpochProvider.notifier).bump();
   ref.read(localLibraryRepositoryProvider).evictCoverCache();
   ref.invalidate(allLocalSeriesProvider);
   ref.invalidate(seriesCoverProvider);

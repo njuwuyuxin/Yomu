@@ -32,9 +32,13 @@ class SearchBooksController extends PagedListController<Book> {
   int get pageSize => kListPageSize;
 
   @override
-  Future<PageResult<Book>> fetchPage(int page, int size) => ref
-      .watch(libraryRepositoryProvider)
-      .searchBooks(search.query, page: page, size: size);
+  Future<PageResult<Book>> fetchPage(int page, int size) {
+    // 本机编目变更（导入/扫描/删除/卸载挂载根）后自动重查，避免搜索结果残留已删条目。
+    ref.watch(localCatalogEpochProvider);
+    return ref
+        .watch(libraryRepositoryProvider)
+        .searchBooks(search.query, page: page, size: size);
+  }
 }
 
 final searchBooksProvider =
@@ -54,15 +58,19 @@ class SearchSeriesController extends PagedListController<Series> {
   int get pageSize => kListPageSize;
 
   @override
-  Future<PageResult<Series>> fetchPage(int page, int size) => ref
-      .watch(libraryRepositoryProvider)
-      .series(
-        query: search.query,
-        page: page,
-        size: size,
-        readStatus: search.readStatus,
-        tag: search.tag,
-      );
+  Future<PageResult<Series>> fetchPage(int page, int size) {
+    // 本机编目变更（导入/扫描/删除/卸载挂载根）后自动重查，避免搜索结果残留已删条目。
+    ref.watch(localCatalogEpochProvider);
+    return ref
+        .watch(libraryRepositoryProvider)
+        .series(
+          query: search.query,
+          page: page,
+          size: size,
+          readStatus: search.readStatus,
+          tag: search.tag,
+        );
+  }
 }
 
 final searchSeriesProvider =
@@ -78,6 +86,7 @@ final searchTagFacetsProvider =
       Ref ref,
       SearchQuery q,
     ) async {
+      ref.watch(localCatalogEpochProvider);
       final page = await ref
           .watch(libraryRepositoryProvider)
           .series(query: q.query, size: 50);
