@@ -16,6 +16,25 @@ extension ExternalRootsDao on ProgressDatabase {
     localMountedRootsRows,
   )..where((t) => t.id.equals(rootId))).getSingleOrNull();
 
+  /// 查询指向同一外部目录（协议 + URI/路径）的全部挂载根，按创建时间升序。
+  ///
+  /// 挂载根的身份是「协议 + 外部引用」而不是每次选择目录时新生成的 id：
+  /// 旧版本重复挂载同一目录会留下多行，读取、挂载与卸载都要按该身份收敛。
+  Future<List<LocalMountedRootsRow>> mountedRootsForReference({
+    required String uriOrBookmark,
+    required ExternalRootKind kind,
+  }) =>
+      (select(localMountedRootsRows)
+            ..where(
+              (t) =>
+                  t.uriOrBookmark.equals(uriOrBookmark) &
+                  t.kind.equals(kind.name),
+            )
+            ..orderBy(<OrderClauseGenerator<LocalMountedRootsRows>>[
+              (t) => OrderingTerm(expression: t.createdAt),
+            ]))
+          .get();
+
   Stream<Set<TableUpdate>> mountedRootsUpdates() =>
       tableUpdates(TableUpdateQuery.onTable(localMountedRootsRows));
 

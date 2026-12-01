@@ -19,6 +19,7 @@
 - 扩展 `ExternalRootKind` 增加 `webdav` 与 `smb`，与 `androidSaf` / `iosBookmark` / `localDirectory` 并列存储于 `LocalMountedRootsRows`；
 - 非敏感连接元数据（主备地址、证书指纹、共享名、路径、端口、域）以 JSON 存于 `LocalMountedRootsRows.configJson`，账号密码仅加密存于系统钥匙串（`MountCredentialStore`），**绝不以明文或 `user:pass@` URL 写入 SQLite**；
 - 协议只读：绝不向 WebDAV / SMB 发起写入、删除或 `.nomedia` 创建操作；卸载仅删除本机索引、缩略图、页缓存与钥匙串凭据。
+- **挂载根身份 = 协议 + 外部引用（URI / 路径）**：同一目录再次选择挂载时复用既有根 id（扫描、阅读进度、文件夹树都挂在它上面），并清理历史遗留的重复行及其索引；列表按该身份去重。否则同一目录会被显示两次，卸载其中一行后另一行仍会残留成"幽灵行"。
 
 ### 2. 协议实现选型：WebDAV 纯 Dart 零新增依赖；SMB 走统一 `yomu/smb` 平台通道
 

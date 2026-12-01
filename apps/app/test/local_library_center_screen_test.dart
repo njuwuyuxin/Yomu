@@ -15,6 +15,7 @@ import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu/src/screens/local_library_center_screen.dart';
+import 'package:yomu/src/widgets/local_mounted_root_tile.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -95,6 +96,24 @@ final class _FakeMountBridge extends ChannelExternalRootsBridge {
     uriOrBookmark: _dirToPick.path,
     kind: ExternalRootKind.localDirectory,
   );
+}
+
+/// 每次选择目录都返回全新 id（贴近系统选择器的真实行为），用于复现重复挂载。
+final class _RepeatingMountBridge extends ChannelExternalRootsBridge {
+  _RepeatingMountBridge(this._dirToPick);
+  final Directory _dirToPick;
+  int picks = 0;
+
+  @override
+  Future<MountedExternalRoot?> pickDirectory() async {
+    picks++;
+    return MountedExternalRoot(
+      id: 'root_pick_$picks',
+      displayName: 'SD Manga',
+      uriOrBookmark: _dirToPick.path,
+      kind: ExternalRootKind.localDirectory,
+    );
+  }
 }
 
 void main() {
@@ -205,6 +224,100 @@ void main() {
 
     expect(find.byKey(const Key('local-center-roots-empty')), findsOneWidget);
     expect(cbzFile.existsSync(), isTrue);
+  });
+
+  testWidgets('重复挂载同一外部目录只在列表中显示一行', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 920 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    final extDir = Directory.systemTemp.createTempSync('yomu_center_dup_');
+    final sandboxDir = Directory.systemTemp.createTempSync(
+      'yomu_center_dupsb_',
+    );
+    File('${extDir.path}/Vol.1.cbz').writeAsBytesSync(
+      _buildCbz(<String, List<int>>{'01.png': _fakePng(800, 1200)}),
+    );
+    final db = ProgressDatabase(NativeDatabase.memory());
+    final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
+    final bridge = _RepeatingMountBridge(extDir);
+
+    addTearDown(() async {
+      await db.close();
+      if (extDir.existsSync()) extDir.deleteSync(recursive: true);
+      if (sandboxDir.existsSync()) sandboxDir.deleteSync(recursive: true);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          progressDatabaseProvider.overrideWithValue(db),
+          localComicsStorageProvider.overrideWithValue(storage),
+          externalRootsBridgeProvider.overrideWithValue(bridge),
+          externalDirectoryScannerProvider.overrideWithValue(
+            ExternalDirectoryScanner(
+              db: db,
+              storage: storage,
+              bridge: bridge,
+              coverEncoder: (
+                Uint8List raw, {
+                required ReadingDirection direction,
+              }) async => raw,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.light(),
+          home: const LocalLibraryCenterScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LocalLibraryCenterScreen)),
+    );
+
+    Future<void> mountAndWaitForScan({required int expectedSkipped}) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('local-center-mount-root')),
+        200,
+      );
+      await tester.tap(find.byKey(const Key('local-center-mount-root')));
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while ((container.read(localLibraryScanProvider).lastSummary?.skipped ??
+                  -1) !=
+              expectedSkipped &&
+          DateTime.now().isBefore(deadline)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await mountAndWaitForScan(expectedSkipped: 0);
+    // 第二次选择同一目录：目录选择器会给出全新 id，但列表与库里都必须只有一条挂载根。
+    await mountAndWaitForScan(expectedSkipped: 1);
+
+    expect(bridge.picks, 2);
+    expect(await db.allMountedRoots(), hasLength(1));
+    expect(
+      await db.booksForMountedRoot((await db.allMountedRoots()).single.id),
+      hasLength(1),
+    );
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('mounted-root-root_pick_1')),
+      200,
+    );
+    expect(find.byType(LocalMountedRootTile), findsOneWidget);
+    expect(find.byKey(const Key('mounted-root-root_pick_1')), findsOneWidget);
+    expect(find.byKey(const Key('mounted-root-root_pick_2')), findsNothing);
   });
 
   testWidgets('扫描含失败文件时展示失败计数横幅', (WidgetTester tester) async {

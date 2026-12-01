@@ -11,6 +11,7 @@ import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
+import 'package:yomu/src/providers/local_library_scan_state.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -19,6 +20,7 @@ export 'package:yomu/src/data/local/external_directory_scanner.dart';
 export 'package:yomu/src/data/local/external_roots_dao.dart';
 export 'package:yomu/src/data/local/mounted_root_summary.dart';
 export 'package:yomu/src/providers/external_roots_providers.dart';
+export 'package:yomu/src/providers/local_library_scan_state.dart';
 
 final Provider<ExternalDirectoryScanner> externalDirectoryScannerProvider =
     Provider<ExternalDirectoryScanner>((Ref ref) {
@@ -46,62 +48,22 @@ MountedRootSummary _summaryFromRow(LocalMountedRootsRow row) {
 }
 
 /// 已挂载外部漫画目录的实时流（对外仅暴露纯视图模型 [MountedRootSummary]，屏蔽 Drift 行类型）。
+///
+/// 同一外部目录（协议 + URI/路径）只展示一次：历史遗留的重复挂载行在这里收敛，
+/// 否则管理页会把同一个目录显示成两行（其中一行卸载后仍以幽灵行残留）。
 final StreamProvider<List<MountedRootSummary>> mountedRootsProvider =
     StreamProvider<List<MountedRootSummary>>((Ref ref) async* {
       final db = ref.watch(progressDatabaseProvider);
-      yield (await db.allMountedRoots()).map(_summaryFromRow).toList();
+      Future<List<MountedRootSummary>> readRoots() async =>
+          dedupeMountedRoots((await db.allMountedRoots()).map(_summaryFromRow));
+
+      yield await readRoots();
       await for (final _ in db.mountedRootsUpdates()) {
-        yield (await db.allMountedRoots()).map(_summaryFromRow).toList();
+        yield await readRoots();
       }
     });
 
-/// 本地书库扫描控制器状态。
-final class LocalLibraryScanState {
-  const LocalLibraryScanState({
-    this.scanning = false,
-    this.cancelling = false,
-    this.currentRootName = '',
-    this.scanned = 0,
-    this.total = 0,
-    this.lastSummary,
-    this.lastError,
-    this.lastErrorKind,
-  });
-
-  final bool scanning;
-  final bool cancelling;
-  final String currentRootName;
-  final int scanned;
-  final int total;
-  final ExternalScanSummary? lastSummary;
-  final String? lastError;
-  final ExternalRootErrorKind? lastErrorKind;
-
-  LocalLibraryScanState copyWith({
-    bool? scanning,
-    bool? cancelling,
-    String? currentRootName,
-    int? scanned,
-    int? total,
-    ExternalScanSummary? lastSummary,
-    String? lastError,
-    ExternalRootErrorKind? lastErrorKind,
-    bool clearLastError = false,
-  }) => LocalLibraryScanState(
-    scanning: scanning ?? this.scanning,
-    cancelling: cancelling ?? this.cancelling,
-    currentRootName: currentRootName ?? this.currentRootName,
-    scanned: scanned ?? this.scanned,
-    total: total ?? this.total,
-    lastSummary: lastSummary ?? this.lastSummary,
-    lastError: clearLastError ? null : (lastError ?? this.lastError),
-    lastErrorKind: clearLastError
-        ? null
-        : (lastErrorKind ?? this.lastErrorKind),
-  );
-}
-
-/// 本地书库管理中心控制器：外部目录挂载、增量扫描、取消扫描、`.nomedia` 保护与安全卸载。
+/// 本地书库扫描控制器：外部目录挂载、增量扫描、取消扫描、`.nomedia` 保护与安全卸载。
 class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
   ScanCancellationToken? _activeCancel;
 
@@ -127,8 +89,12 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
     if (!hasNomedia && picked.kind.supportsNomedia) {
       hasNomedia = await bridge.ensureNomedia(picked);
     }
-    final root = picked.copyWith(hasNomedia: hasNomedia);
-    await ref.read(progressDatabaseProvider).upsertMountedRoot(root);
+    final db = ref.read(progressDatabaseProvider);
+    final root = await _reuseMountedRootReference(
+      db,
+      picked.copyWith(hasNomedia: hasNomedia),
+    );
+    await db.upsertMountedRoot(root);
     return scanSingleRoot(root);
   }
 
@@ -138,13 +104,50 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
     required MountCredentials credentials,
     bool scanNow = true,
   }) async {
-    await ref.read(mountCredentialStoreProvider).save(root.id, credentials);
-    await ref.read(progressDatabaseProvider).upsertMountedRoot(root);
+    final db = ref.read(progressDatabaseProvider);
+    // 编辑既有挂载根时保留它自己的 id；新建挂载则按外部引用复用已挂载的根，
+    // 避免同一地址被保存成两个根（列表出现两个同名目录）。
+    final isNewRoot = await db.mountedRootById(root.id) == null;
+    final target = isNewRoot
+        ? await _reuseMountedRootReference(db, root)
+        : root;
+    await ref.read(mountCredentialStoreProvider).save(target.id, credentials);
+    await db.upsertMountedRoot(target);
     if (!scanNow) {
       _refreshShelf();
       return null;
     }
-    return scanSingleRoot(root);
+    return scanSingleRoot(target);
+  }
+
+  /// 同一外部目录（协议 + URI/路径）只保留一个挂载根。
+  ///
+  /// 再次选择同一目录时复用最早那一行的 id（扫描、阅读进度与文件夹树都挂在它上面），
+  /// 并清掉历史遗留的重复行及其索引，避免「同一个目录显示两次」。
+  Future<MountedExternalRoot> _reuseMountedRootReference(
+    ProgressDatabase db,
+    MountedExternalRoot root,
+  ) async {
+    final existing = await db.mountedRootsForReference(
+      uriOrBookmark: root.uriOrBookmark,
+      kind: root.kind,
+    );
+    if (existing.isEmpty) return root;
+
+    final kept = existing.first;
+    for (final duplicate in existing.skip(1)) {
+      await _purgeRootIndex(db, mountedRootFromRow(duplicate));
+    }
+    return MountedExternalRoot(
+      id: kept.id,
+      displayName: root.displayName.isEmpty
+          ? kept.displayName
+          : root.displayName,
+      uriOrBookmark: root.uriOrBookmark,
+      kind: root.kind,
+      hasNomedia: root.hasNomedia || kept.hasNomedia,
+      configJson: root.configJson ?? kept.configJson,
+    );
   }
 
   /// 对单个已挂载目录执行增量扫描。
@@ -289,11 +292,34 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
   }
 
   /// 安全卸载外部挂载目录（仅清库索引、缩略图缓存与钥匙串凭据，绝不删外部源文件）。
+  ///
+  /// 同一外部目录的历史重复挂载行会被一起卸载，避免卸载一行后另一行继续残留。
   Future<void> unmountRoot(MountedRootSummary summary) async {
     final root = summary.toExternalRoot();
     final db = ref.read(progressDatabaseProvider);
+    final duplicates = await db.mountedRootsForReference(
+      uriOrBookmark: root.uriOrBookmark,
+      kind: root.kind,
+    );
+    final targets = duplicates.isEmpty
+        ? <MountedExternalRoot>[root]
+        : <MountedExternalRoot>[
+            for (final row in duplicates) mountedRootFromRow(row),
+          ];
+    for (final target in targets) {
+      await _purgeRootIndex(db, target);
+    }
+    await ref.read(externalRootsBridgeProvider).releasePermission(root);
+    _refreshShelf();
+  }
+
+  /// 删除单个挂载根的本机索引、缩略图、远程页缓存与钥匙串凭据（绝不触碰外部源文件）。
+  Future<void> _purgeRootIndex(
+    ProgressDatabase db,
+    MountedExternalRoot root,
+  ) async {
     final storage = ref.read(localComicsStorageProvider);
-    final coverPaths = await db.unmountExternalRootFromDb(summary.id);
+    final coverPaths = await db.unmountExternalRootFromDb(root.id);
     for (final rel in coverPaths) {
       try {
         final f = await storage.resolveFile(rel);
@@ -302,13 +328,11 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
         // 缩略图清理失败不阻断卸载。
       }
     }
-    await ref.read(mountCredentialStoreProvider).delete(summary.id);
     if (root.kind.isRemote) {
-      await ref.read(remotePageDiskCacheProvider).clearRoot(summary.id);
-      await ref.read(remoteStagingCacheProvider).clearRoot(summary.id);
+      await ref.read(remotePageDiskCacheProvider).clearRoot(root.id);
+      await ref.read(remoteStagingCacheProvider).clearRoot(root.id);
     }
-    await ref.read(externalRootsBridgeProvider).releasePermission(root);
-    _refreshShelf();
+    await ref.read(mountCredentialStoreProvider).delete(root.id);
   }
 
   void _refreshShelf() {
