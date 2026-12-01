@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/app_info_provider.dart';
@@ -56,6 +57,14 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
               : null,
         ),
         if (selfUpdateEnabled) ..._buildUpdateTiles(context, l10n),
+        ListTile(
+          key: const Key('settings-diagnostics'),
+          leading: const Icon(Icons.bug_report_outlined),
+          title: Text(l10n.diagnosticsTitle),
+          subtitle: Text(l10n.diagnosticsSettingsHint),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => GoRouter.maybeOf(context)?.push('/diagnostics'),
+        ),
         ListTile(
           key: const Key('settings-licenses'),
           leading: const Icon(Icons.description_outlined),

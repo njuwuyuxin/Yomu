@@ -54,6 +54,7 @@ dart run tool/ci.dart install  # 构建 release 装到模拟器并启动（保�
 - **API 真值校验**：`packages/komga_api` 同时通过 OpenAPI 规格契约测试（`contract_test.dart`）与真实 Komga 1.30.1 响应 fixture（`fixtures_test.dart`）校验 URL 与解析层，详见 [komga-api-verification.md](komga-api-verification.md)。
 - **黄金图确定性**：基线平台固定为 Windows（与 GitHub Actions `windows-latest` 一致），测试中禁止直接读取系统时钟（`DateTime.now()`），中文排版通过测试专用 Noto Sans SC 子集字体回归（见 [ADR 0004](adr/0004-cjk-font.md)）。
 - **Release APK 权限备忘**：Android release 构建仅合并 `apps/app/android/app/src/main/AndroidManifest.xml` 中的权限（不包含 `src/debug`）；`INTERNET` 权限已由 `apps/app/test/platform/android_manifest_test.dart` 钉住，必要时也可用 `aapt2 dump permissions app-release.apk` 复核。
+- **诊断日志底座与分享导出**：`apps/app/lib/src/data/logging/` 在启动时通过 `AppLogger.installGlobalHooks` 自动收拢 `debugPrint`、`FlutterError.onError` 与 `PlatformDispatcher.instance.onError`，经 `LogSanitizer` 隐私脱敏后滚动落盘（`ApplicationSupportDirectory/logs/`，默认 4 × 256 KB）；设置页「关于 → 诊断日志」（`/diagnostics`）支持查看、按级别筛选、复制与通过 `share_plus` 导出 `.txt` 附件（如邮件发送），并可通过 `--dart-define=YOMU_SUPPORT_EMAIL=...` 在构建期注入推荐反馈邮箱。
 
 ---
 

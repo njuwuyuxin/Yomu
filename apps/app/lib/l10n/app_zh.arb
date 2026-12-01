@@ -950,5 +950,51 @@
   "localCenterScanCancelled": "扫描已取消，已扫描的书籍已保留。",
   "saveRemoteBookOffline": "保存到本机离线阅读",
   "saveRemoteBookOfflineDone": "已保存到本机",
-  "saveRemoteBookOfflineFailed": "保存到本机失败"
+  "saveRemoteBookOfflineFailed": "保存到本机失败",
+  "diagnosticsTitle": "诊断日志",
+  "diagnosticsSettingsHint": "查看并分享已脱敏的运行日志以便排查问题",
+  "diagnosticsStatusHeader": "日志存储",
+  "diagnosticsStorageSummary": "{files} 个文件 · {size} · 最近 {entries} 条记录",
+  "@diagnosticsStorageSummary": {
+    "placeholders": {
+      "files": {"type": "int"},
+      "size": {"type": "String"},
+      "entries": {"type": "int"}
+    }
+  },
+  "diagnosticsStorageEmpty": "暂未记录运行日志",
+  "diagnosticsPrivacyNote": "导出前会自动隐藏服务器地址、账号凭据、IP 地址、邮箱与本机用户名路径。",
+  "diagnosticsShareTitle": "分享日志文件",
+  "diagnosticsShareHint": "通过邮件附件或其他应用发送脱敏后的 .txt 日志文件",
+  "diagnosticsShareHintWithEmail": "建议通过邮件附件发送至 {email}，或分享到其他应用",
+  "@diagnosticsShareHintWithEmail": {
+    "placeholders": {
+      "email": {"type": "String"}
+    }
+  },
+  "diagnosticsShareSubject": "Yomu 诊断日志（{version}）",
+  "@diagnosticsShareSubject": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "diagnosticsShareBody": "请在上方简单描述遇到的问题及复现步骤，脱敏后的 Yomu 诊断日志文件已作为附件随附。",
+  "diagnosticsShareBodyWithEmail": "请将此邮件发送至 {email}，并在上方简单描述遇到的问题及复现步骤，脱敏后的 Yomu 诊断日志文件已作为附件随附。",
+  "@diagnosticsShareBodyWithEmail": {
+    "placeholders": {
+      "email": {"type": "String"}
+    }
+  },
+  "diagnosticsCopyTitle": "复制脱敏日志",
+  "diagnosticsCopyHint": "将环境信息与脱敏日志复制到剪贴板",
+  "diagnosticsCopyDone": "已复制脱敏诊断日志到剪贴板",
+  "diagnosticsClearTitle": "清除日志",
+  "diagnosticsClearHint": "删除本地滚动日志文件与内存日志记录",
+  "diagnosticsClearConfirmTitle": "清除诊断日志？",
+  "diagnosticsClearConfirmBody": "所有本地保存的运行日志文件将被永久删除。",
+  "diagnosticsClearDone": "诊断日志已清除",
+  "diagnosticsPreviewHeader": "最近日志预览（已脱敏）",
+  "diagnosticsFilterAll": "全部",
+  "diagnosticsFilterErrors": "仅警告与错误",
+  "diagnosticsPreviewEmpty": "暂无符合条件的日志记录。"
 }

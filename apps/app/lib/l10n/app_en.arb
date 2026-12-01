@@ -1111,5 +1111,51 @@
   "localCenterScanCancelled": "Scan cancelled. Indexed books were kept.",
   "saveRemoteBookOffline": "Save to device for offline reading",
   "saveRemoteBookOfflineDone": "Saved to device",
-  "saveRemoteBookOfflineFailed": "Failed to save to device"
+  "saveRemoteBookOfflineFailed": "Failed to save to device",
+  "diagnosticsTitle": "Diagnostic logs",
+  "diagnosticsSettingsHint": "View and share redacted runtime logs for troubleshooting",
+  "diagnosticsStatusHeader": "LOG STORAGE",
+  "diagnosticsStorageSummary": "{files, plural, =1{1 file} other{{files} files}} · {size} · {entries} recent entries",
+  "@diagnosticsStorageSummary": {
+    "placeholders": {
+      "files": {"type": "int"},
+      "size": {"type": "String"},
+      "entries": {"type": "int"}
+    }
+  },
+  "diagnosticsStorageEmpty": "No logs recorded yet",
+  "diagnosticsPrivacyNote": "Server URLs, credentials, IP addresses, emails, and user home paths are automatically redacted before export.",
+  "diagnosticsShareTitle": "Share log file",
+  "diagnosticsShareHint": "Send the redacted .txt attachment via email or another app",
+  "diagnosticsShareHintWithEmail": "Send the redacted .txt attachment via email (recommended: {email}) or another app",
+  "@diagnosticsShareHintWithEmail": {
+    "placeholders": {
+      "email": {"type": "String"}
+    }
+  },
+  "diagnosticsShareSubject": "Yomu Diagnostic Logs ({version})",
+  "@diagnosticsShareSubject": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
+  "diagnosticsShareBody": "Please describe what happened and how to reproduce the issue above. The redacted Yomu diagnostic log file is attached.",
+  "diagnosticsShareBodyWithEmail": "Please send this report to {email} and describe what happened above. The redacted Yomu diagnostic log file is attached.",
+  "@diagnosticsShareBodyWithEmail": {
+    "placeholders": {
+      "email": {"type": "String"}
+    }
+  },
+  "diagnosticsCopyTitle": "Copy redacted logs",
+  "diagnosticsCopyHint": "Copy device metadata and recent redacted logs to clipboard",
+  "diagnosticsCopyDone": "Redacted diagnostic logs copied to clipboard",
+  "diagnosticsClearTitle": "Clear logs",
+  "diagnosticsClearHint": "Delete all local rolling log files and in-memory history",
+  "diagnosticsClearConfirmTitle": "Clear diagnostic logs?",
+  "diagnosticsClearConfirmBody": "All locally stored runtime log files will be permanently deleted.",
+  "diagnosticsClearDone": "Diagnostic logs cleared",
+  "diagnosticsPreviewHeader": "RECENT LOGS (REDACTED)",
+  "diagnosticsFilterAll": "All",
+  "diagnosticsFilterErrors": "Warnings & errors",
+  "diagnosticsPreviewEmpty": "No matching log entries yet."
 }

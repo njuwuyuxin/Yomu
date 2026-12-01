@@ -20,3 +20,9 @@ const String kUpdateRepoName = String.fromEnvironment(
   'YOMU_UPDATE_REPO_NAME',
   defaultValue: 'Yomu',
 );
+
+/// 问题反馈与日志上报的推荐收件邮箱（构建期可选注入，留空时不展示特定地址）。
+const String kSupportEmail = String.fromEnvironment(
+  'YOMU_SUPPORT_EMAIL',
+  defaultValue: '',
+);
