@@ -57,6 +57,17 @@ jobs:
         shell: bash
         run: touch apps/app/lib/src/data/progress/progress_database.g.dart apps/app/lib/src/data/cache/http_cache_database.g.dart
 
+      - name: Cache sqlite3 native binary
+        uses: actions/cache@v6
+        with:
+          path: .dart_tool/hooks_runner/shared/sqlite3/build
+          key: sqlite3-native-v1-linux-x64-${{ hashFiles('pubspec.lock') }}
+
+      - name: Prefetch sqlite3 native binary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run tool/prefetch_sqlite3.dart linux-x64
+
       - name: Gate (non-golden)
         # 与本地共用 tool/ci.dart，避免"CI 能过本地不能"的双轨问题。
         run: dart run tool/ci.dart check --no-goldens
@@ -93,6 +104,17 @@ jobs:
         if: steps.drift-cache.outputs.cache-hit == 'true'
         shell: bash
         run: touch apps/app/lib/src/data/progress/progress_database.g.dart apps/app/lib/src/data/cache/http_cache_database.g.dart
+
+      - name: Cache sqlite3 native binary
+        uses: actions/cache@v6
+        with:
+          path: .dart_tool/hooks_runner/shared/sqlite3/build
+          key: sqlite3-native-v1-windows-x64-${{ hashFiles('pubspec.lock') }}
+
+      - name: Prefetch sqlite3 native binary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run tool/prefetch_sqlite3.dart windows-x64
 
       - name: Golden tests
         run: dart run tool/ci.dart check-golden

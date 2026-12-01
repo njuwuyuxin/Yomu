@@ -72,6 +72,17 @@ jobs:
         shell: bash
         run: touch apps/app/lib/src/data/progress/progress_database.g.dart apps/app/lib/src/data/cache/http_cache_database.g.dart
 
+      - name: Cache sqlite3 native binaries
+        uses: actions/cache@v6
+        with:
+          path: .dart_tool/hooks_runner/shared/sqlite3/build
+          key: sqlite3-native-v1-android-${{ hashFiles('pubspec.lock') }}
+
+      - name: Prefetch sqlite3 native binaries
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run tool/prefetch_sqlite3.dart android
+
       - name: Generate code (drift + l10n)
         # 生成物（*.g.dart / app_localizations*.dart）不入库，CI 是全新 clone：
         # 少了它们 AOT 编译会以 "The getter 'cachedResponses' isn't defined" 失败。

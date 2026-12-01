@@ -62,6 +62,17 @@ jobs:
         shell: bash
         run: touch apps/app/lib/src/data/progress/progress_database.g.dart apps/app/lib/src/data/cache/http_cache_database.g.dart
 
+      - name: Cache sqlite3 native binary
+        uses: actions/cache@v6
+        with:
+          path: .dart_tool/hooks_runner/shared/sqlite3/build
+          key: sqlite3-native-v1-ios-${{ hashFiles('pubspec.lock') }}
+
+      - name: Prefetch sqlite3 native binary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run tool/prefetch_sqlite3.dart ios
+
       - name: Generate code (drift + l10n)
         # 同 build-android.yml：生成物不入库，全新 clone 必须先跑 codegen，
         # 否则编译期找不到 drift 的 part 文件。

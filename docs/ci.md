@@ -64,10 +64,10 @@
 
 | 文件 | 触发 | 机器 | 做什么 |
 |---|---|---|---|
-| `ci.yml` | push to main、PR（忽略 `docs/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 分析 + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart` |
-| `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
-| `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 缓存/按需生成 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
-| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
+| `ci.yml` | push to main、PR（忽略 `docs/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 分析 + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
+| `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
+| `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
+| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
 
 **为什么黄金图单独留在 Windows、其余门禁放到 Ubuntu**：黄金图基线以 Windows 为唯一平台（`AGENTS.md` 的约定），在 Linux/macOS 上跑会因字体光栅化差异失配；但 Windows runner 的 Flutter 环境恢复与全量单测显著慢于 Ubuntu，因此把非黄金门禁与全量测试拆到 `ubuntu-latest` 与 `windows-latest` 并行执行，大幅缩短单次 CI 墙钟时间。两端都走同一个 `tool/ci.dart`（`check --no-goldens` 与 `check-golden`），本地仍只需跑 `dart run tool/ci.dart check`。
 
@@ -178,6 +178,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
 | `golden` 失配，diff 百分比很小 | 字体/平台/Flutter 版本不一致 | 确认 runner 是 windows-latest 且 Flutter 版本 = `.fvmrc`；必要时本地 `dart run tool/ci.dart golden` 重生成 |
 | `golden` 失配，**本地却全绿**，diff 只有几个像素（通常是一个数字） | 测试读了系统时钟：基线在本地那天/那个时区烙的，CI 跑 UTC、或者已经隔天 | 把"今天"注入进页面（如 `InsightsScreen(now:)`），黄金图里传固定值。门禁的 `goldens` 步会拦住 `test/golden` 里的 `DateTime.now()` |
 | `flutter pub get` 超时 | runner 访问 pub.dev 抖动 | 重跑；持续失败再考虑镜像（但要写进 AGENTS.md，否则本地/CI 不一致） |
+| `Building assets for package:sqlite3 failed` / `618 jwt:expired` | `sqlite3` 原生库首次从 GitHub Releases 下载时 CDN 返回过期 JWT | 四条工作流已接入 `.dart_tool/hooks_runner/shared/sqlite3/build` 缓存与 `tool/prefetch_sqlite3.dart`（带退避重试 + GitHub API 回退）；如仍偶发失败可重跑 |
 | `Build APK` / `Build iOS` 报 `isn't defined`、`Target of URI hasn't been generated` | 全新 clone 没有 drift 生成物 | 确认该 workflow 在 build 前有 `dart run tool/ci.dart codegen`；本地用干净 worktree 复现 |
 | iOS job 报 `not acquired by Runner of type hosted` | GitHub macOS 容量不足，不是代码问题 | 直接 Re-run failed jobs |
 | Gradle 下载超时 | 依赖没命中缓存 | 首次必慢；检查 `actions/cache` 的 key 是否因 `pubspec.lock` 变化频繁失效 |
