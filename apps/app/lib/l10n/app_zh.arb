@@ -222,6 +222,7 @@
   "readerOpenFailed": "打开这本书失败",
   "readerPageFailed": "加载这一页失败",
   "readerNoPages": "这本书没有页面",
+  "readerSmartUnlockedHint": "已智能解锁加密漫画",
   "readerBookFallback": "书",
   "offlineSavedPages": "离线 · 显示已保存的页面",
   "pageThumbnailsTooltip": "页面缩略图",

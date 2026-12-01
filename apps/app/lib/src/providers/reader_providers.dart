@@ -8,6 +8,7 @@ import 'package:yomu/src/data/page_border_crop.dart';
 import 'package:yomu/src/data/page_edge_color.dart';
 import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
+import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 import 'package:yomu_reader/yomu_reader.dart';
@@ -55,6 +56,22 @@ final Provider<UnlockEncryptedBookAction> unlockEncryptedBookProvider =
         return false;
       };
     });
+
+/// 当前本地书籍是否通过词典 / 文件名提示 / 单书记忆密码自动解锁（供阅读器底部轻提示气泡使用）。
+final readerAutoUnlockedHintProvider =
+    FutureProvider.family<bool, ReaderBookQuery>((
+      Ref ref,
+      ReaderBookQuery query,
+    ) async {
+      final key = resolveEffectiveSourceKey(ref, query.sourceKey);
+      if (key != kLocalSourceKey) return false;
+      final pages = await ref.watch(readerPagesProvider(query).future);
+      if (pages.isEmpty) return false;
+      final pwd = await ref
+          .watch(archivePasswordStoreProvider)
+          .getBookPassword(query.bookId);
+      return pwd != null && pwd.isNotEmpty;
+    }, isAutoDispose: true);
 
 /// 按源寻址单本书的查询键。
 typedef ReaderBookQuery = ({String? sourceKey, String bookId});

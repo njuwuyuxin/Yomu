@@ -293,6 +293,7 @@
   "readerOpenFailed": "Failed to open this book",
   "readerPageFailed": "Failed to load this page",
   "readerNoPages": "This book has no pages",
+  "readerSmartUnlockedHint": "Encrypted comic auto-unlocked",
   "readerBookFallback": "Book",
   "offlineSavedPages": "Offline · showing saved pages",
   "pageThumbnailsTooltip": "Page thumbnails",

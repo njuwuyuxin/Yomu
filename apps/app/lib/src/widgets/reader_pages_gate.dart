@@ -8,14 +8,15 @@ import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/widgets/archive_password_dialog.dart';
+import 'package:yomu/src/widgets/reader_auto_unlock_bubble.dart';
 import 'package:yomu/src/widgets/reader_chrome.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 /// 弹出加密漫画密码输入框并先校验密码：
-/// - 校验失败时保留弹窗体验（重弹并显示「密码错误，请重试」），**绝不**将错误密码写入单书存储或常用词典；
-/// - 校验通过后持久化密码、刷新页表/封面并立即进入阅读。
-Future<void> unlockEncryptedReaderBook({
+/// - 校验失败时重弹并显示「密码错误，请重试」，**绝不**将错误密码写入单书存储或常用词典；
+/// - 校验通过后持久化密码、刷新页表/封面并返回 `true`，用户取消或失败返回 `false`。
+Future<bool> unlockEncryptedReaderBook({
   required BuildContext context,
   required WidgetRef ref,
   required ReaderBookQuery bookQuery,
@@ -29,7 +30,7 @@ Future<void> unlockEncryptedReaderBook({
       fileName: bookName,
       wrongAttempt: wrongAttempt,
     );
-    if (submission == null || submission.password.isEmpty) return;
+    if (submission == null || submission.password.isEmpty) return false;
 
     try {
       final ok = await unlock(
@@ -44,7 +45,7 @@ Future<void> unlockEncryptedReaderBook({
       }
     } on ShelfFailure {
       ref.invalidate(readerPagesProvider(bookQuery));
-      return;
+      return false;
     }
 
     ref
@@ -62,15 +63,15 @@ Future<void> unlockEncryptedReaderBook({
     if (bookQuery.sourceKey == kLocalSourceKey) {
       ref.invalidate(seriesBooksProvider);
     }
-    return;
+    return true;
   }
+  return false;
 }
 
 /// 页列表的三种"还不能读"：加载中 / 失败 / 空书。都过了才调用 [builder]。
 ///
-/// 从 `ReaderScreen` 拆出来，页面只处理"有页可读"的情况。
 /// 首次遇到 [EncryptedArchiveFailure] 且提供 [onUnlock] 时自动弹出一次密码输入框；
-/// 用户取消后停留在解锁引导页，不再循环弹窗，点击「解锁」按钮可随时重新唤起。
+/// 若未触发手动解锁而直接进入正文且该书为自动解锁加密漫画，则在底部轻提示「已智能解锁加密漫画」。
 class ReaderPagesGate extends StatefulWidget {
   const ReaderPagesGate({
     required this.pages,
@@ -78,13 +79,17 @@ class ReaderPagesGate extends StatefulWidget {
     required this.onRetry,
     required this.builder,
     this.onUnlock,
+    this.autoUnlockBookQuery,
+    this.chromeVisible = true,
     super.key,
   });
 
   final AsyncValue<List<PageInfo>> pages;
   final ReaderPalette palette;
   final VoidCallback onRetry;
-  final Future<void> Function()? onUnlock;
+  final Future<bool> Function()? onUnlock;
+  final ReaderBookQuery? autoUnlockBookQuery;
+  final bool chromeVisible;
   final Widget Function(List<PageInfo> pages) builder;
 
   @override
@@ -94,6 +99,7 @@ class ReaderPagesGate extends StatefulWidget {
 class _ReaderPagesGateState extends State<ReaderPagesGate> {
   bool _autoPrompted = false;
   bool _unlockInFlight = false;
+  bool _manuallyUnlocked = false;
 
   void _maybeAutoPrompt(Object? error) {
     if (error is! EncryptedArchiveFailure) {
@@ -112,7 +118,10 @@ class _ReaderPagesGateState extends State<ReaderPagesGate> {
     if (_unlockInFlight || onUnlock == null) return;
     _unlockInFlight = true;
     try {
-      await onUnlock();
+      final unlocked = await onUnlock();
+      if (unlocked && mounted) {
+        setState(() => _manuallyUnlocked = true);
+      }
     } finally {
       _unlockInFlight = false;
     }
@@ -151,6 +160,19 @@ class _ReaderPagesGateState extends State<ReaderPagesGate> {
         onRetry: widget.onRetry,
       );
     }
-    return widget.builder(value);
+    final content = widget.builder(value);
+    final query = widget.autoUnlockBookQuery;
+    if (query == null || _manuallyUnlocked) return content;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        content,
+        ReaderAutoUnlockBubble(
+          bookQuery: query,
+          palette: widget.palette,
+          chromeVisible: widget.chromeVisible,
+        ),
+      ],
+    );
   }
 }

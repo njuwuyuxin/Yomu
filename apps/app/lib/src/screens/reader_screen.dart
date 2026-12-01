@@ -196,6 +196,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               ReaderPagesGate(
                 pages: ref.watch(readerPagesProvider(bookQuery)),
                 palette: ReaderPalette.of(isEink: isEink),
+                autoUnlockBookQuery: bookQuery,
+                chromeVisible: _nav.chromeVisible,
                 onRetry: () => ref.invalidate(readerPagesProvider(bookQuery)),
                 onUnlock: () => unlockEncryptedReaderBook(
                   context: context,

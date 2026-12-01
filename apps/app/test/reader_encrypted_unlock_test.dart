@@ -46,6 +46,8 @@ void main() {
                 PageInfo(number: 1, width: 800, height: 1200),
               ];
             }),
+            readerAutoUnlockedHintProvider(query)
+                .overrideWith((Ref ref) async => unlocked),
             unlockEncryptedBookProvider.overrideWithValue(({
               required String? sourceKey,
               required String bookId,
@@ -65,6 +67,7 @@ void main() {
               return ReaderPagesGate(
                 pages: ref.watch(readerPagesProvider(query)),
                 palette: ReaderPalette.of(isEink: false),
+                autoUnlockBookQuery: query,
                 onRetry: () => ref.invalidate(readerPagesProvider(query)),
                 onUnlock: () => unlockEncryptedReaderBook(
                   context: context,
@@ -116,6 +119,85 @@ void main() {
       expect(attempted, <String>['0000', '6491']);
       expect(find.byKey(const Key('archive-password-dialog')), findsNothing);
       expect(find.text('OPENED:1'), findsOneWidget);
+      // 本次通过弹窗手动解锁，不重复展示「已智能解锁加密漫画」气泡
+      expect(find.byKey(const Key('reader-smart-unlock-bubble')), findsNothing);
+    });
+
+    testWidgets('自动解锁的加密漫画进入阅读器时在底部展示「已智能解锁加密漫画」气泡并自动淡出', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        buildHarness(
+          overrides: <Override>[
+            readerPagesProvider(query).overrideWith(
+              (Ref ref) async => const <PageInfo>[
+                PageInfo(number: 1, width: 800, height: 1200),
+              ],
+            ),
+            readerAutoUnlockedHintProvider(query)
+                .overrideWith((Ref ref) async => true),
+          ],
+          child: Consumer(
+            builder: (BuildContext context, WidgetRef ref, Widget? _) {
+              return ReaderPagesGate(
+                pages: ref.watch(readerPagesProvider(query)),
+                palette: ReaderPalette.of(isEink: false),
+                autoUnlockBookQuery: query,
+                onRetry: () => ref.invalidate(readerPagesProvider(query)),
+                builder: (List<PageInfo> pages) => Scaffold(
+                  body: Center(child: Text('OPENED:${pages.length}')),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const Key('reader-smart-unlock-bubble')),
+        findsOneWidget,
+      );
+      expect(find.text('已智能解锁加密漫画'), findsOneWidget);
+
+      // 超过展示时长后自动淡出并卸载
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reader-smart-unlock-bubble')), findsNothing);
+    });
+
+    testWidgets('未加密漫画进入阅读器不展示智能解锁气泡', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        buildHarness(
+          overrides: <Override>[
+            readerPagesProvider(query).overrideWith(
+              (Ref ref) async => const <PageInfo>[
+                PageInfo(number: 1, width: 800, height: 1200),
+              ],
+            ),
+            readerAutoUnlockedHintProvider(query)
+                .overrideWith((Ref ref) async => false),
+          ],
+          child: Consumer(
+            builder: (BuildContext context, WidgetRef ref, Widget? _) {
+              return ReaderPagesGate(
+                pages: ref.watch(readerPagesProvider(query)),
+                palette: ReaderPalette.of(isEink: false),
+                autoUnlockBookQuery: query,
+                onRetry: () => ref.invalidate(readerPagesProvider(query)),
+                builder: (List<PageInfo> pages) => Scaffold(
+                  body: Center(child: Text('OPENED:${pages.length}')),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('OPENED:1'), findsOneWidget);
+      expect(find.byKey(const Key('reader-smart-unlock-bubble')), findsNothing);
     });
 
     testWidgets('Android < 15 加密 PDF 不弹密码框，直接展示系统版本限制提示', (
