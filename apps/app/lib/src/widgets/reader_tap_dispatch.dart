@@ -56,7 +56,6 @@ mixin _TapDispatch on _PageTurn {
       width: width,
       height: _viewport.height,
       rightToLeft: widget.rightToLeft,
-      inverted: widget.invertTapZones,
     );
     if (zone == TapZoneAction.previous) {
       turn(-1);

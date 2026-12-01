@@ -8,7 +8,6 @@ void main() {
     double x, {
     double y = 0.5,
     bool rtl = false,
-    bool inverted = false,
   }) => resolveTapZone(
     preset: preset,
     dx: x * 1000,
@@ -16,7 +15,6 @@ void main() {
     width: 1000,
     height: 1000,
     rightToLeft: rtl,
-    inverted: inverted,
   );
 
   group('leftRight', () {
@@ -26,25 +24,15 @@ void main() {
       expect(tap(TapZonePreset.leftRight, 0.9), TapZoneAction.next);
     });
 
-    test('RTL 镜像', () {
+    test('RTL 镜像且不改 chrome 区', () {
       expect(tap(TapZonePreset.leftRight, 0.1, rtl: true), TapZoneAction.next);
+      expect(
+        tap(TapZonePreset.leftRight, 0.5, rtl: true),
+        TapZoneAction.toggleChrome,
+      );
       expect(
         tap(TapZonePreset.leftRight, 0.9, rtl: true),
         TapZoneAction.previous,
-      );
-    });
-
-    test('invert 与 RTL 叠加等于镜像回去', () {
-      expect(
-        tap(TapZonePreset.leftRight, 0.1, rtl: true, inverted: true),
-        TapZoneAction.previous,
-      );
-    });
-
-    test('invert 不改 chrome 区', () {
-      expect(
-        tap(TapZonePreset.leftRight, 0.5, inverted: true),
-        TapZoneAction.toggleChrome,
       );
     });
   });

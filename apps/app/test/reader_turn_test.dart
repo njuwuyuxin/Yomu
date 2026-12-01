@@ -706,4 +706,132 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('4–5 / 6'), findsOneWidget);
   });
+
+  testWidgets('单页 LTR 卷页与 RTL 严格对称：点右侧/右往左滑从右掀起向左卷，书脊在左', (
+    WidgetTester tester,
+  ) async {
+    final repository = FakeReaderRepository(pageCount: 5);
+    await pumpReader(
+      tester,
+      repository: repository,
+      book: demoReaderBook(),
+      direction: ReadingDirection.leftToRight,
+      initialPrefs: const ReaderPrefs(
+        global: ReaderConfig(direction: ReaderDirectionChoice.leftToRight),
+      ),
+    );
+    await tester.runAsync(() async {
+      await PageCurlProgram.ensureLoaded();
+      for (var p = 1; p <= 5; p++) {
+        final bytes = await repository.pageImage('b1', p);
+        final decoded = await decodeThroughImageCache(bytes);
+        decoded?.dispose();
+      }
+    });
+    await tester.pump();
+
+    final rect = tester.getRect(find.byKey(const Key('reader-tap-layer')));
+    // 点击右侧 → 下一页，书脊在左侧，右下角掀起向左卷（mirrored=true, dirX>0）。
+    await tester.tapAt(Offset(rect.right - rect.width * 0.1, rect.center.dy));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    var painter =
+        tester
+                .widget<CustomPaint>(find.byKey(const Key('reader-curl-layer')))
+                .painter!
+            as PageCurlPainter;
+    expect(painter.frame.mirrored, isTrue, reason: 'LTR 单页书脊在左');
+    expect(painter.spineX, closeTo(painter.sheetRect.left, 0.5));
+    expect(painter.frame.dirX, greaterThan(0), reason: 'LTR 从右侧掀起向左卷');
+
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 5'), findsOneWidget);
+
+    // 点击左侧 → 上一页，沿同一左侧书脊对称卷回。
+    await tester.tapAt(Offset(rect.left + rect.width * 0.1, rect.center.dy));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    painter =
+        tester
+                .widget<CustomPaint>(find.byKey(const Key('reader-curl-layer')))
+                .painter!
+            as PageCurlPainter;
+    expect(painter.frame.mirrored, isTrue);
+    expect(painter.spineX, closeTo(painter.sheetRect.left, 0.5));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 5'), findsOneWidget);
+  });
+
+  testWidgets('双页 LTR 卷页与 RTL 严格对称：点右侧/右往左滑掀起右半页向左盖过书脊', (
+    WidgetTester tester,
+  ) async {
+    final repository = FakeReaderRepository(pageCount: 6);
+    await pumpReader(
+      tester,
+      repository: repository,
+      book: Book(
+        id: 'b1',
+        seriesId: 's1',
+        name: 'Vol. 1',
+        number: '1',
+        pagesCount: 6,
+        readProgress: ReadProgress(
+          page: 2,
+          completed: false,
+          lastModified: DateTime.utc(2026, 1, 1),
+        ),
+      ),
+      direction: ReadingDirection.leftToRight,
+      initialPrefs: const ReaderPrefs(
+        global: ReaderConfig(
+          mode: ReaderModeChoice.double,
+          direction: ReaderDirectionChoice.leftToRight,
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await PageCurlProgram.ensureLoaded();
+      for (var p = 1; p <= 6; p++) {
+        final bytes = await repository.pageImage('b1', p);
+        final decoded = await decodeThroughImageCache(bytes);
+        decoded?.dispose();
+      }
+    });
+    await tester.pump();
+    expect(find.text('2–3 / 6'), findsOneWidget);
+
+    final state = tester.state<ReaderPagedViewState>(
+      find.byType(ReaderPagedView),
+    );
+    final rect = tester.getRect(find.byKey(const Key('reader-tap-layer')));
+
+    // 点右侧 → 下一跨页，铰接在中间书脊，掀起右半页向左翻盖到左半页。
+    await tester.tapAt(Offset(rect.right - rect.width * 0.1, rect.center.dy));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(state.debugCurling, isTrue);
+    expect(state.debugHinged, isTrue);
+    final painter =
+        tester
+                .widget<CustomPaint>(find.byKey(const Key('reader-curl-layer')))
+                .painter!
+            as PageCurlPainter;
+    expect(painter.frame.mirrored, isTrue, reason: 'LTR 双页向右半页掀、向左翻');
+    expect(painter.frame.dirX, greaterThan(0));
+    expect(painter.spineX, closeTo(painter.sheetRect.left, 0.5));
+    expect(painter.backRect.right, closeTo(painter.spineX, 0.5));
+
+    await tester.pumpAndSettle();
+    expect(find.text('4–5 / 6'), findsOneWidget);
+
+    // 从左往右滑 → 回到上一跨页（与 RTL 镜像对称）。
+    await tester.drag(
+      find.byKey(const Key('reader-tap-layer')),
+      Offset(rect.width * 0.5, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2–3 / 6'), findsOneWidget);
+  });
 }

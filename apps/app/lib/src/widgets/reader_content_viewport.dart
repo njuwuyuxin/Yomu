@@ -73,7 +73,6 @@ class ReaderContentViewport extends StatelessWidget {
         lockZoom: config.lockZoom,
         trimBorders: config.trimBorders,
         tapZone: config.tapZone,
-        invertTapZones: config.invertTapZones,
         doubleTapZoom: config.doubleTapZoom,
         nextSpread: layout.neighbour(1),
         previousSpread: layout.neighbour(-1),

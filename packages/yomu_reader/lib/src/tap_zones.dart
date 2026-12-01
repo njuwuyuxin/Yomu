@@ -24,8 +24,8 @@ enum TapZoneAction { previous, next, toggleChrome }
 
 /// 解析点击落在哪个区（纯函数，单测直接钉住）。
 ///
-/// [dx]/[dy] 是相对视口的坐标；[rightToLeft] 与 [inverted] 都只**交换前后页**，
-/// 不改变"哪块区域是翻页区"——否则反转会连 chrome 区一起挪走，很难解释。
+/// [dx]/[dy] 是相对视口的坐标；[rightToLeft] 只**交换前后页**，
+/// 不改变"哪块区域是翻页区"。
 TapZoneAction resolveTapZone({
   required TapZonePreset preset,
   required double dx,
@@ -33,7 +33,6 @@ TapZoneAction resolveTapZone({
   required double width,
   required double height,
   bool rightToLeft = false,
-  bool inverted = false,
 }) {
   if (width <= 0 || height <= 0) return TapZoneAction.toggleChrome;
   final x = (dx / width).clamp(0.0, 1.0);
@@ -67,9 +66,8 @@ TapZoneAction resolveTapZone({
   }
 
   if (turned == null) return TapZoneAction.toggleChrome;
-  // 日漫从右往左：左右语义整体镜像；`inverted` 再在用户层面翻一次。
-  final mirrored = rightToLeft != inverted;
-  if (!mirrored) return turned;
+  // 日漫从右往左：左右语义整体镜像。
+  if (!rightToLeft) return turned;
   return turned == TapZoneAction.next
       ? TapZoneAction.previous
       : TapZoneAction.next;

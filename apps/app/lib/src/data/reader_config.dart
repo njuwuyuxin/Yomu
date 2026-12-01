@@ -21,7 +21,6 @@ class ReaderConfig {
     this.splitWidePages = WidePageSplitMode.off,
     this.pageTurn = ReaderPageTurnChoice.curl,
     this.tapZone = TapZonePreset.automatic,
-    this.invertTapZones = false,
     this.doubleTapZoom = true,
     this.autoScrollSpeed = 5,
     this.showSessionTime = true,
@@ -42,7 +41,6 @@ class ReaderConfig {
   final WidePageSplitMode splitWidePages;
   final ReaderPageTurnChoice pageTurn;
   final TapZonePreset tapZone;
-  final bool invertTapZones;
   final bool doubleTapZoom;
   final int autoScrollSpeed;
   final bool showSessionTime;
@@ -100,7 +98,6 @@ class ReaderConfig {
     WidePageSplitMode? splitWidePages,
     ReaderPageTurnChoice? pageTurn,
     TapZonePreset? tapZone,
-    bool? invertTapZones,
     bool? doubleTapZoom,
     int? autoScrollSpeed,
     bool? showSessionTime,
@@ -117,7 +114,6 @@ class ReaderConfig {
     splitWidePages: splitWidePages ?? this.splitWidePages,
     pageTurn: pageTurn ?? this.pageTurn,
     tapZone: tapZone ?? this.tapZone,
-    invertTapZones: invertTapZones ?? this.invertTapZones,
     doubleTapZoom: doubleTapZoom ?? this.doubleTapZoom,
     autoScrollSpeed: (autoScrollSpeed ?? this.autoScrollSpeed).clamp(1, 10),
     showSessionTime: showSessionTime ?? this.showSessionTime,
@@ -136,7 +132,6 @@ class ReaderConfig {
     'splitWidePages': splitWidePages.name,
     'pageTurn': pageTurn.name,
     'tapZone': tapZone.name,
-    'invertTapZones': invertTapZones,
     'doubleTapZoom': doubleTapZoom,
     'autoScrollSpeed': autoScrollSpeed,
     'showSessionTime': showSessionTime,
@@ -188,7 +183,6 @@ class ReaderConfig {
         TapZonePreset.values,
         TapZonePreset.automatic,
       ),
-      invertTapZones: json['invertTapZones'] == true,
       doubleTapZoom: json['doubleTapZoom'] != false,
       autoScrollSpeed:
           (json['autoScrollSpeed'] is int ? json['autoScrollSpeed']! as int : 5)
@@ -210,7 +204,6 @@ class ReaderConfig {
     splitWidePages,
     pageTurn,
     tapZone,
-    invertTapZones,
     doubleTapZoom,
     autoScrollSpeed,
     showSessionTime,

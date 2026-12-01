@@ -139,7 +139,6 @@
   "settingsAutoScrollSpeed": "自动滚动速度",
   "settingsAutoScrollSpeedHint": "只在纵向（条漫）模式生效，一碰屏幕就暂停。",
   "settingsTapZonesHint": "点哪里翻页。",
-  "settingsInvertTapZones": "反转翻页方向",
   "settingsDoubleTapZoom": "双击放大",
   "tapZoneAutomatic": "自动",
   "tapZoneLeftRight": "左右",

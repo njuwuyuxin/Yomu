@@ -177,7 +177,6 @@
   "settingsAutoScrollSpeed": "Auto-scroll speed",
   "settingsAutoScrollSpeedHint": "Used in vertical (webtoon) mode. Touch pauses it.",
   "settingsTapZonesHint": "Where taps turn the page.",
-  "settingsInvertTapZones": "Swap page turn sides",
   "settingsDoubleTapZoom": "Double tap to zoom",
   "tapZoneAutomatic": "Auto",
   "tapZoneLeftRight": "Left-right",

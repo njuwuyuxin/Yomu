@@ -98,28 +98,27 @@ void main() {
     test('默认值与往返', () {
       const defaults = ReaderPrefs();
       expect(defaults.global.tapZone, TapZonePreset.automatic);
-      expect(defaults.global.invertTapZones, isFalse);
       expect(defaults.global.doubleTapZoom, isTrue);
 
       final saved = defaults.copyWith(
         global: defaults.global.copyWith(
           tapZone: TapZonePreset.kindle,
-          invertTapZones: true,
           doubleTapZoom: false,
         ),
       );
       final restored = ReaderPrefs.fromJson(saved.toJson());
       expect(restored.global.tapZone, TapZonePreset.kindle);
-      expect(restored.global.invertTapZones, isTrue);
       expect(restored.global.doubleTapZoom, isFalse);
       expect(restored, saved);
     });
 
-    test('坏值回默认', () {
+    test('坏值回默认，且兼容忽略已移除的 invertTapZones 旧字段', () {
       final restored = ReaderPrefs.fromJson(<String, Object?>{
         'tapZone': 'diagonal',
+        'invertTapZones': true,
       });
       expect(restored.global.tapZone, TapZonePreset.automatic);
+      expect(restored.toJson().containsKey('invertTapZones'), isFalse);
     });
   });
 

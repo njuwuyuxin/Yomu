@@ -140,7 +140,7 @@ class ReaderPrefsController extends Notifier<ReaderPrefs> {
     serverKey: serverKey,
   );
 
-  /// 点击区预设 / 反转 / 双击缩放（RDR-07）：都随 [ReaderConfig] 支持按系列覆盖。
+  /// 点击区预设 / 双击缩放（RDR-07）：都随 [ReaderConfig] 支持按系列覆盖。
   void setTapZone(
     TapZonePreset preset, {
     String? seriesId,
@@ -150,13 +150,6 @@ class ReaderPrefsController extends Notifier<ReaderPrefs> {
     (ReaderConfig c) => c.copyWith(tapZone: preset),
     serverKey: serverKey,
   );
-
-  void setInvertTapZones(bool enabled, {String? seriesId, String? serverKey}) =>
-      _updateConfig(
-        seriesId,
-        (ReaderConfig c) => c.copyWith(invertTapZones: enabled),
-        serverKey: serverKey,
-      );
 
   void setDoubleTapZoom(bool enabled, {String? seriesId, String? serverKey}) =>
       _updateConfig(

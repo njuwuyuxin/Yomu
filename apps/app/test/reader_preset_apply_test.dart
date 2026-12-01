@@ -25,7 +25,7 @@ void main() {
     return container;
   }
 
-  /// 一份"全部 14 个 ReaderConfig 字段都不是默认值"的配置。
+  /// 一份"全部 13 个 ReaderConfig 字段都不是默认值"的配置。
   const fullConfig = ReaderConfig(
     mode: ReaderModeChoice.double,
     brightness: 0.45,
@@ -37,7 +37,6 @@ void main() {
     trimBorders: true,
     pageTurn: ReaderPageTurnChoice.fade,
     tapZone: TapZonePreset.kindle,
-    invertTapZones: true,
     doubleTapZoom: false,
     autoScrollSpeed: 8,
     showSessionTime: false,
@@ -55,7 +54,7 @@ void main() {
     return container.read(readerPrefsProvider).presets.last.id;
   }
 
-  test('全部 14 个非默认字段：保存为预设 → 应用到全局 → 逐字段与 hashCode 全等', () async {
+  test('全部 13 个非默认字段：保存为预设 → 应用到全局 → 逐字段与 hashCode 全等', () async {
     final container = await containerWith(fullPrefs);
     final id = savePresetAndGetId(container);
     final controller = container.read(readerPrefsProvider.notifier);
@@ -72,7 +71,6 @@ void main() {
       ..setTrimBorders(false)
       ..setPageTurn(ReaderPageTurnChoice.curl)
       ..setTapZone(TapZonePreset.automatic)
-      ..setInvertTapZones(false)
       ..setDoubleTapZoom(true)
       ..setAutoScrollSpeed(5)
       ..setShowSessionTime(true);
@@ -80,12 +78,12 @@ void main() {
     controller.applyPreset(id);
 
     final applied = container.read(readerPrefsProvider);
-    expect(applied.global, fullConfig, reason: '14 个字段含 pageTurn 等必须一字不漏还原');
+    expect(applied.global, fullConfig, reason: '13 个字段含 pageTurn 等必须一字不漏还原');
     expect(applied.global.hashCode, fullConfig.hashCode);
     expect(applied.presets, hasLength(1));
   });
 
-  test('全部 14 个非默认字段：应用到系列覆盖 → forSeries 全等，且不影响全局', () async {
+  test('全部 13 个非默认字段：应用到系列覆盖 → forSeries 全等，且不影响全局', () async {
     final container = await containerWith(const ReaderPrefs());
     final controller = container.read(readerPrefsProvider.notifier);
 
@@ -131,11 +129,6 @@ void main() {
       )
       ..setTapZone(
         fullConfig.tapZone,
-        seriesId: 's1',
-        serverKey: kLocalSourceKey,
-      )
-      ..setInvertTapZones(
-        fullConfig.invertTapZones,
         seriesId: 's1',
         serverKey: kLocalSourceKey,
       )

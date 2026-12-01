@@ -158,12 +158,6 @@ class SettingsReadingSection extends ConsumerWidget {
           ),
         ),
         SwitchListTile(
-          key: const Key('settings-invert-tap-zones'),
-          value: config.invertTapZones,
-          title: Text(l10n.settingsInvertTapZones),
-          onChanged: controller.setInvertTapZones,
-        ),
-        SwitchListTile(
           key: const Key('settings-double-tap-zoom'),
           value: config.doubleTapZoom,
           title: Text(l10n.settingsDoubleTapZoom),
