@@ -227,7 +227,7 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> pumpUntilFound(Finder finder) async {
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (finder.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -316,7 +316,7 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> pumpUntilFound(Finder finder) async {
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (finder.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),

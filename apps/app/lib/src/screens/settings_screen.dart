@@ -192,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
                         ListTile(
                           key: const Key('settings-local-comics'),
                           leading: const Icon(Icons.folder_zip_outlined),
-                          title: Text(l10n.localComicsStorage),
+                          title: Text(l10n.localLibraryCenterTitle),
                           subtitle: Text(
                             localUsage == null
                                 ? '—'
