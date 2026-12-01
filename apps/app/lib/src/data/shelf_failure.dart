@@ -17,6 +17,7 @@ enum ShelfFailureKind {
   protocol,
   notFound,
   certificate,
+  encrypted,
   unexpected,
 }
 
@@ -119,6 +120,18 @@ class BadRequestFailure extends ShelfFailure {
     : super(
         'Request rejected by server',
         hint: 'Refresh from the server and try again.',
+      );
+}
+
+/// 本地加密归档或加密 PDF 需要密码解锁。
+class EncryptedArchiveFailure extends ShelfFailure {
+  @override
+  ShelfFailureKind get kind => ShelfFailureKind.encrypted;
+
+  const EncryptedArchiveFailure()
+    : super(
+        'Encrypted comic',
+        hint: 'This file is password-protected. Enter the password to unlock.',
       );
 }
 

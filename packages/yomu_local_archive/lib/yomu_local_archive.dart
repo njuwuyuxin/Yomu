@@ -25,6 +25,7 @@ export 'src/image_dimensions.dart';
 export 'src/legacy_charset.dart';
 export 'src/natural_sort.dart';
 export 'src/nested_archive_inspector.dart';
+export 'src/password_hint_extractor.dart';
 export 'src/rar_header_parser.dart';
 export 'src/series_organizer.dart';
 export 'src/solid_window_cache.dart';

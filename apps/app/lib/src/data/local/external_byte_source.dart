@@ -5,6 +5,8 @@ import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_storage_kind.dart';
+import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -219,15 +221,65 @@ bool isExternalScannableComicFile(String rawPath) =>
     isExternalPdfPath(rawPath) ||
     isExternalNativeArchivePath(rawPath);
 
+/// 为远程惰性索引、云端占位或尚待解锁的加密外部条目推导存储类型。
+LocalStorageKind lazyStorageKindForExternalEntry(
+  ExternalTreeEntry entry, {
+  required MountedExternalRoot root,
+}) {
+  final lower = entry.name.toLowerCase();
+  final useBridge = root.kind != ExternalRootKind.localDirectory;
+  if (root.kind.isRemote) {
+    if (lower.endsWith('.pdf')) return LocalStorageKind.remotePdf;
+    if (lower.endsWith('.cb7') || lower.endsWith('.7z')) {
+      return LocalStorageKind.remoteCb7;
+    }
+    if (lower.endsWith('.cbr') || lower.endsWith('.rar')) {
+      return LocalStorageKind.remoteCbr;
+    }
+    if (lower.endsWith('.epub')) return LocalStorageKind.remoteEpub;
+    if (lower.endsWith('.cbt') || lower.endsWith('.tar')) {
+      return LocalStorageKind.remoteTar;
+    }
+    return LocalStorageKind.remoteZip;
+  }
+  if (lower.endsWith('.pdf')) {
+    return useBridge ? LocalStorageKind.safPdf : LocalStorageKind.extPdf;
+  }
+  if (lower.endsWith('.cb7') || lower.endsWith('.7z')) {
+    return LocalStorageKind.extCb7;
+  }
+  if (lower.endsWith('.cbr') || lower.endsWith('.rar')) {
+    return LocalStorageKind.extCbr;
+  }
+  if (lower.endsWith('.epub')) {
+    return useBridge ? LocalStorageKind.safEpub : LocalStorageKind.extEpub;
+  }
+  if (lower.endsWith('.cbt') || lower.endsWith('.tar')) {
+    return useBridge ? LocalStorageKind.safTar : LocalStorageKind.extTar;
+  }
+  return useBridge ? LocalStorageKind.safZip : LocalStorageKind.extZip;
+}
+
 /// 为外部挂载条目打开原位读取器（扫描阶段关闭全页宽高嗅探，避免 Deflate 全量解压与海量 SAF IPC）。
 Future<ComicArchiveReader> openExternalEntryReaderForScan({
   required ExternalRootsBridge bridge,
   required NativePdfBridge pdfBridge,
+  NativeArchiveBridge? archiveBridge,
   required MountedExternalRoot root,
   required ExternalTreeEntry entry,
+  String? password,
 }) async {
   if (isExternalPdfPath(entry.name)) {
-    return NativePdfComicReader.open(pdfBridge, entry.uri);
+    return NativePdfComicReader.open(pdfBridge, entry.uri, password: password);
+  }
+  if (isExternalNativeArchivePath(entry.name) &&
+      root.kind == ExternalRootKind.localDirectory) {
+    return NativeArchiveComicReader.open(
+      archiveBridge ?? ChannelNativeArchiveBridge(),
+      entry.uri,
+      password: password,
+      sniffFirstCoverDimensions: false,
+    );
   }
   final useBridge = root.kind != ExternalRootKind.localDirectory;
   final RandomAccessByteSource rawSource = useBridge
@@ -244,7 +296,7 @@ Future<ComicArchiveReader> openExternalEntryReaderForScan({
           knownLength: entry.sizeBytes > 0 ? entry.sizeBytes : null,
         )
       : rawSource;
-  return openComicArchive(source, sniffDimensions: false);
+  return openComicArchive(source, sniffDimensions: false, password: password);
 }
 
 Future<Uint8List?> _readExternalSmallFile(

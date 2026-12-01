@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/external_folder_reader.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
@@ -36,21 +37,57 @@ Future<String> resolveExternalNativePath({
   return staged.path;
 }
 
-/// 远程惰性索引书籍首次成功打开后，回填页表与章节目录。
-Future<void> backfillLazyRemoteBookIfNeeded({
+/// 惰性索引或加密锁定的书籍首次成功打开后，回填页表与章节目录。
+Future<void> backfillLazyBookIfNeeded({
   required ProgressDatabase db,
   required LocalBooksRow row,
-  required LocalStorageKind kind,
   required List<ArchivePageEntry> entries,
   required ComicArchiveReader reader,
 }) async {
-  if (kind.isRemote && entries.isEmpty && row.pagesCount == 0) {
+  if (entries.isEmpty && row.pagesCount == 0 && reader.pages.isNotEmpty) {
     await db.backfillLocalBookPagesAndChapters(
       bookId: row.id,
       pages: reader.pages,
       chapters: reader.chapters,
     );
   }
+}
+
+/// 尝试使用已存密码打开；遇到加密错误时静默回退尝试常用密码词典，命中后按 `bookId` 持久记忆。
+Future<ComicArchiveReader> openWithPasswordDictionaryFallback({
+  required String bookId,
+  required String? savedPassword,
+  required ArchivePasswordStore? passwordStore,
+  required Future<ComicArchiveReader> Function(String? password) opener,
+}) async {
+  try {
+    return await opener(savedPassword);
+  } on ArchiveException catch (error) {
+    if (error.kind != ArchiveErrorKind.encryptedArchive) rethrow;
+  }
+
+  final store = passwordStore;
+  if (store == null) {
+    throw const ArchiveException(
+      ArchiveErrorKind.encryptedArchive,
+      'Password required',
+    );
+  }
+  final dict = await store.loadCommonPasswords();
+  for (final candidate in dict) {
+    if (candidate.isEmpty || candidate == savedPassword) continue;
+    try {
+      final reader = await opener(candidate);
+      await store.saveBookPassword(bookId, candidate);
+      return reader;
+    } on ArchiveException catch (error) {
+      if (error.kind != ArchiveErrorKind.encryptedArchive) rethrow;
+    }
+  }
+  throw const ArchiveException(
+    ArchiveErrorKind.encryptedArchive,
+    'Password required',
+  );
 }
 
 NativeArchiveFormat nativeArchiveFormatOf(LocalStorageKind kind) =>
@@ -148,6 +185,83 @@ Future<ComicArchiveReader> openNativeArchiveComicReader(
     password: password,
     sniffFirstCoverDimensions: sniffFirstCoverDimensions,
   );
+}
+
+Future<ComicArchiveReader> openExternalPdfWithBackfill({
+  required ProgressDatabase db,
+  required ExternalRootsBridge externalRoots,
+  required RemoteStagingCache stagingCache,
+  required NativePdfBridge pdfBridge,
+  required ArchivePasswordStore? passwordStore,
+  required LocalBooksRow row,
+  required LocalStorageKind kind,
+  required MountedExternalRoot? root,
+  required List<ArchivePageEntry> entries,
+  required String? password,
+}) async {
+  final path = await resolveExternalNativePath(
+    externalRoots: externalRoots,
+    stagingCache: stagingCache,
+    row: row,
+    kind: kind,
+    root: root,
+  );
+  final reader = await openWithPasswordDictionaryFallback(
+    bookId: row.id,
+    savedPassword: password,
+    passwordStore: passwordStore,
+    opener: (String? pwd) =>
+        openPdfComicReader(pdfBridge, path, entries, password: pwd),
+  );
+  await backfillLazyBookIfNeeded(
+    db: db,
+    row: row,
+    entries: entries,
+    reader: reader,
+  );
+  return reader;
+}
+
+Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
+  required ProgressDatabase db,
+  required ExternalRootsBridge externalRoots,
+  required RemoteStagingCache stagingCache,
+  required NativeArchiveBridge archiveBridge,
+  required ArchivePasswordStore? passwordStore,
+  required LocalBooksRow row,
+  required LocalStorageKind kind,
+  required MountedExternalRoot? root,
+  required List<ArchivePageEntry> entries,
+  required String? password,
+  required bool sniffDimensions,
+}) async {
+  final path = await resolveExternalNativePath(
+    externalRoots: externalRoots,
+    stagingCache: stagingCache,
+    row: row,
+    kind: kind,
+    root: root,
+  );
+  final reader = await openWithPasswordDictionaryFallback(
+    bookId: row.id,
+    savedPassword: password,
+    passwordStore: passwordStore,
+    opener: (String? pwd) => openNativeArchiveComicReader(
+      archiveBridge,
+      path,
+      format: nativeArchiveFormatOf(kind),
+      entries: entries,
+      password: pwd,
+      sniffFirstCoverDimensions: sniffDimensions,
+    ),
+  );
+  await backfillLazyBookIfNeeded(
+    db: db,
+    row: row,
+    entries: entries,
+    reader: reader,
+  );
+  return reader;
 }
 
 Future<ComicArchiveReader> openZipOrArchiveReader(

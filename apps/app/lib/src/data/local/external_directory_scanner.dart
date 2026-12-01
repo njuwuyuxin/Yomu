@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_folder_scanner_helper.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/external_scan_indexer.dart';
+import 'package:yomu/src/data/local/external_scan_password_pool.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -32,17 +34,23 @@ final class ExternalDirectoryScanner {
     required LocalComicsStorage storage,
     required ExternalRootsBridge bridge,
     NativePdfBridge? pdfBridge,
+    NativeArchiveBridge? archiveBridge,
+    ArchivePasswordStore? passwordStore,
     CoverThumbnailEncoder coverEncoder = encodeDefaultCoverThumbnail,
   }) : _db = db,
        _storage = storage,
        _bridge = bridge,
        _pdfBridge = pdfBridge ?? ChannelNativePdfBridge(),
+       _archiveBridge = archiveBridge,
+       _passwordStore = passwordStore,
        _coverEncoder = coverEncoder;
 
   final ProgressDatabase _db;
   final LocalComicsStorage _storage;
   final ExternalRootsBridge _bridge;
   final NativePdfBridge _pdfBridge;
+  final NativeArchiveBridge? _archiveBridge;
+  final ArchivePasswordStore? _passwordStore;
   final CoverThumbnailEncoder _coverEncoder;
   int _idSeq = 0;
 
@@ -83,6 +91,11 @@ final class ExternalDirectoryScanner {
 
     final seenRelPaths = <String>{};
     final dirToSeriesIds = <String, Set<String>>{};
+    final passwordPool = ExternalScanPasswordPool.fromEntries(
+      archiveCandidates,
+      commonPasswords:
+          await _passwordStore?.loadCommonPasswords() ?? const <String>[],
+    );
     var added = 0;
     var updated = 0;
     var skipped = 0;
@@ -122,8 +135,15 @@ final class ExternalDirectoryScanner {
         final existing = existingByRel[entry.relativePath];
         final etagMatches =
             entry.etag == null || existing?.sourceEtag == entry.etag;
+        // 之前因加密锁住仅建了 0 页惰性索引的本地书，在复扫时重新尝试解锁以便补齐页表与封面。
+        final retryLockedLocal =
+            existing != null &&
+            existing.pagesCount == 0 &&
+            !entry.isCloudPlaceholder &&
+            !root.kind.isRemote;
         final unchanged =
             existing != null &&
+            !retryLockedLocal &&
             existing.sizeBytes == entry.sizeBytes &&
             existing.sourceModifiedMs == entry.lastModifiedMs &&
             etagMatches &&
@@ -142,6 +162,10 @@ final class ExternalDirectoryScanner {
             storage: _storage,
             bridge: _bridge,
             pdfBridge: _pdfBridge,
+            archiveBridge: _archiveBridge,
+            passwordStore: _passwordStore,
+            passwordPool: passwordPool,
+            dirKey: dirKey,
             coverEncoder: _coverEncoder,
             nextId: _nextId,
             root: root,
@@ -154,10 +178,15 @@ final class ExternalDirectoryScanner {
                 .putIfAbsent(dirKey, () => <String>{})
                 .add(outcome.seriesId!);
             if (entry.isCloudPlaceholder) cloudPlaceholders++;
-            if (existing == null) {
-              added++;
-            } else {
-              updated++;
+            switch (outcome.status) {
+              case ExternalArchiveIndexStatus.added:
+                added++;
+              case ExternalArchiveIndexStatus.updated:
+                updated++;
+              case ExternalArchiveIndexStatus.skipped:
+                skipped++;
+              case ExternalArchiveIndexStatus.failed:
+                failed++;
             }
           } else {
             failed++;
@@ -241,18 +270,12 @@ final class ExternalDirectoryScanner {
         dirToSeriesIds: dirToSeriesIds,
       );
 
-      for (final row in existingRows) {
-        final rel = row.sourceRelativePath;
-        if (rel != null && !seenRelPaths.contains(rel)) {
-          final deleted = await _db.deleteLocalBookFromDb(row.id);
-          if (deleted != null) {
-            for (final cover in deleted.coverRelativePaths) {
-              await tryDeleteExternalCoverThumb(_storage, cover);
-            }
-          }
-          removed++;
-        }
-      }
+      removed = await _removeMissingMountedBooks(
+        db: _db,
+        storage: _storage,
+        existingRows: existingRows,
+        seenRelPaths: seenRelPaths,
+      );
     }
 
     final activeBooks = (await _db.booksForMountedRoot(root.id)).length;
@@ -299,4 +322,26 @@ final class ExternalDirectoryScanner {
     await _db.upsertMountedRoot(root, nowOverride: nowOverride);
     return scanRoot(root, nowOverride: nowOverride);
   }
+}
+
+Future<int> _removeMissingMountedBooks({
+  required ProgressDatabase db,
+  required LocalComicsStorage storage,
+  required List<LocalBooksRow> existingRows,
+  required Set<String> seenRelPaths,
+}) async {
+  var removed = 0;
+  for (final row in existingRows) {
+    final rel = row.sourceRelativePath;
+    if (rel != null && !seenRelPaths.contains(rel)) {
+      final deleted = await db.deleteLocalBookFromDb(row.id);
+      if (deleted != null) {
+        for (final cover in deleted.coverRelativePaths) {
+          await tryDeleteExternalCoverThumb(storage, cover);
+        }
+      }
+      removed++;
+    }
+  }
+  return removed;
 }

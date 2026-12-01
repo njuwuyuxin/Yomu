@@ -383,6 +383,8 @@
   "failureNotFoundHint": "这部漫画可能已被删除或移除。",
   "failureCertificateTitle": "服务器证书已变更",
   "failureCertificateHint": "请重新连接并确认证书后再信任它。",
+  "failureEncryptedTitle": "漫画已加密",
+  "failureEncryptedHint": "此文件受密码保护，请输入密码解锁后阅读。",
   "failureUnexpectedTitle": "加载失败",
   "failureUnexpectedHint": "下拉刷新重试一次。",
   "collectionsTab": "收藏集",

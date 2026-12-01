@@ -110,8 +110,10 @@ final class LocalReaderRepository implements ReaderRepository {
       final reader = await _acquireReader(bookId, bookRow);
       return reader.pages.map((e) => e.toPageInfo()).toList(growable: false);
     } on ArchiveException catch (e) {
+      _openReaders.remove(bookId)?.ignore();
       throw shelfFailureFromArchive(e);
     } on ExternalRootException catch (e) {
+      _openReaders.remove(bookId)?.ignore();
       throw _shelfFailureFromExternalRoot(e);
     }
   }

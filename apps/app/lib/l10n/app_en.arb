@@ -525,6 +525,8 @@
   "failureNotFoundHint": "This comic may have been deleted or removed.",
   "failureCertificateTitle": "Server certificate changed",
   "failureCertificateHint": "Reconnect and review the certificate before trusting it again.",
+  "failureEncryptedTitle": "Encrypted comic",
+  "failureEncryptedHint": "This file is password-protected. Enter the password to unlock and read.",
   "failureUnexpectedTitle": "Failed to load",
   "failureUnexpectedHint": "Pull to refresh to try again.",
   "collectionsTab": "Collections",

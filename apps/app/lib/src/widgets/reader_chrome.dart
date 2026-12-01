@@ -13,6 +13,7 @@ class ReaderFailure extends StatelessWidget {
     required this.onRetry,
     required this.palette,
     this.title,
+    this.onUnlock,
     super.key,
   });
 
@@ -20,11 +21,13 @@ class ReaderFailure extends StatelessWidget {
   final VoidCallback onRetry;
   final ReaderPalette palette;
   final String? title;
+  final VoidCallback? onUnlock;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final message = failure is ShelfFailure ? failure as ShelfFailure : null;
+    final canUnlock = message is EncryptedArchiveFailure && onUnlock != null;
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -39,7 +42,7 @@ class ReaderFailure extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
-                Icons.broken_image_outlined,
+                canUnlock ? Icons.lock_outline : Icons.broken_image_outlined,
                 size: AppSpacing.xxl,
                 color: palette.onBackgroundMuted,
               ),
@@ -62,7 +65,13 @@ class ReaderFailure extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
-              FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
+              FilledButton(
+                key: canUnlock ? const Key('reader-unlock-button') : null,
+                onPressed: canUnlock ? onUnlock : onRetry,
+                child: Text(
+                  canUnlock ? l10n.archivePasswordUnlock : l10n.retry,
+                ),
+              ),
             ],
           ),
         ),

@@ -7,6 +7,7 @@ import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/mounted_root_summary.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
@@ -25,6 +26,7 @@ final Provider<ExternalDirectoryScanner> externalDirectoryScannerProvider =
         db: ref.watch(progressDatabaseProvider),
         storage: ref.watch(localComicsStorageProvider),
         bridge: ref.watch(externalRootsBridgeProvider),
+        passwordStore: ref.watch(archivePasswordStoreProvider),
       );
     });
 

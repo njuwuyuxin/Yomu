@@ -63,10 +63,10 @@ ShelfFailure shelfFailureFromArchive(ArchiveException error) {
   return switch (error.kind) {
     ArchiveErrorKind.ioError ||
     ArchiveErrorKind.pageOutOfRange => const NotFoundFailure(),
+    ArchiveErrorKind.encryptedArchive => const EncryptedArchiveFailure(),
     ArchiveErrorKind.emptyFile ||
     ArchiveErrorKind.unsupportedContainer ||
     ArchiveErrorKind.corruptedArchive ||
-    ArchiveErrorKind.encryptedArchive ||
     ArchiveErrorKind.unsupportedCompression ||
     ArchiveErrorKind.noImages ||
     ArchiveErrorKind.textOnlyEpub => UnexpectedFailure(error.toString()),

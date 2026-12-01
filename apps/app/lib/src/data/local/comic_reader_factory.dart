@@ -196,27 +196,18 @@ final class ComicReaderFactory {
       case LocalStorageKind.extPdf:
       case LocalStorageKind.safPdf:
       case LocalStorageKind.remotePdf:
-        final path = await resolveExternalNativePath(
+        return openExternalPdfWithBackfill(
+          db: _db,
           externalRoots: _externalRoots,
           stagingCache: _stagingCache,
+          pdfBridge: _pdfBridge,
+          passwordStore: _passwordStore,
           row: row,
           kind: kind,
           root: root,
-        );
-        final reader = await openPdfComicReader(
-          _pdfBridge,
-          path,
-          entries,
+          entries: entries,
           password: password,
         );
-        await backfillLazyRemoteBookIfNeeded(
-          db: _db,
-          row: row,
-          kind: kind,
-          entries: entries,
-          reader: reader,
-        );
-        return reader;
 
       case LocalStorageKind.cb7:
       case LocalStorageKind.cbr:
@@ -224,29 +215,19 @@ final class ComicReaderFactory {
       case LocalStorageKind.extCbr:
       case LocalStorageKind.remoteCb7:
       case LocalStorageKind.remoteCbr:
-        final path = await resolveExternalNativePath(
+        return openExternalNativeArchiveWithBackfill(
+          db: _db,
           externalRoots: _externalRoots,
           stagingCache: _stagingCache,
+          archiveBridge: _archiveBridge,
+          passwordStore: _passwordStore,
           row: row,
           kind: kind,
           root: root,
-        );
-        final reader = await openNativeArchiveComicReader(
-          _archiveBridge,
-          path,
-          format: nativeArchiveFormatOf(kind),
           entries: entries,
           password: password,
-          sniffFirstCoverDimensions: sniffDimensions,
+          sniffDimensions: sniffDimensions,
         );
-        await backfillLazyRemoteBookIfNeeded(
-          db: _db,
-          row: row,
-          kind: kind,
-          entries: entries,
-          reader: reader,
-        );
-        return reader;
 
       case LocalStorageKind.tar:
       case LocalStorageKind.extTar:
@@ -271,17 +252,31 @@ final class ComicReaderFactory {
       case LocalStorageKind.safEpub:
       case LocalStorageKind.remoteZip:
       case LocalStorageKind.remoteEpub:
-        final source = await _openExternalByteSource(
-          row,
-          kind: kind,
-          root: root,
+        final reader = await openWithPasswordDictionaryFallback(
+          bookId: row.id,
+          savedPassword: password,
+          passwordStore: _passwordStore,
+          opener: (String? pwd) async {
+            final source = await _openExternalByteSource(
+              row,
+              kind: kind,
+              root: root,
+            );
+            return openZipOrArchiveReader(
+              source,
+              entries: entries,
+              password: pwd,
+              sniffDimensions: sniffDimensions,
+            );
+          },
         );
-        return openZipOrArchiveReader(
-          source,
+        await backfillLazyBookIfNeeded(
+          db: _db,
+          row: row,
           entries: entries,
-          password: password,
-          sniffDimensions: sniffDimensions,
+          reader: reader,
         );
+        return reader;
     }
   }
 

@@ -13,6 +13,7 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.protocol => failureProtocolTitle,
     ShelfFailureKind.notFound => failureNotFoundTitle,
     ShelfFailureKind.certificate => failureCertificateTitle,
+    ShelfFailureKind.encrypted => failureEncryptedTitle,
     ShelfFailureKind.unexpected => failureUnexpectedTitle,
   };
 
@@ -23,6 +24,7 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.protocol => failureProtocolHint,
     ShelfFailureKind.notFound => failureNotFoundHint,
     ShelfFailureKind.certificate => failureCertificateHint,
+    ShelfFailureKind.encrypted => failureEncryptedHint,
     ShelfFailureKind.unexpected => failureUnexpectedHint,
   };
 }
