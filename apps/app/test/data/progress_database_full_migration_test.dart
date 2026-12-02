@@ -500,30 +500,30 @@ void main() {
       raw.execute('BEGIN');
       for (var s = 0; s < 40; s++) {
         raw.execute(
-          "INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) "
+          'INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) '
           "VALUES ('local:s_$s', 'Series $s', 'series $s', 1700001000, 1700001000)",
         );
         for (var v = 0; v < 2; v++) {
           final bookId = 'local:b_${s}_$v';
           raw.execute(
-            "INSERT INTO local_books_rows "
-            "(id, series_id, name, pages_count, size_bytes, storage_kind, relative_path, mount_root_id, source_etag, created_at) "
+            'INSERT INTO local_books_rows '
+            '(id, series_id, name, pages_count, size_bytes, storage_kind, relative_path, mount_root_id, source_etag, created_at) '
             "VALUES ('$bookId', 'local:s_$s', 'Vol.${v + 1}', 40, 8192, 'saf_zip', 'content://tree/$s/$v.cbz', 'root-v7', 'etag-$s-$v', 1700001000)",
           );
           for (var p = 1; p <= 40; p++) {
             raw.execute(
-              "INSERT INTO local_pages_rows (book_id, page_number, entry_name, uncompressed_size) "
+              'INSERT INTO local_pages_rows (book_id, page_number, entry_name, uncompressed_size) '
               "VALUES ('$bookId', $p, 'chapter_01/page_${p.toString().padLeft(4, '0')}.jpg', 204800)",
             );
           }
         }
       }
       raw.execute(
-        "INSERT INTO local_collections_rows (id, name, series_ids_json, created_at, updated_at) "
+        'INSERT INTO local_collections_rows (id, name, series_ids_json, created_at, updated_at) '
         "VALUES ('local:col_1', 'Favorites', '[\"local:s_0\"]', 1700001000, 1700001000)",
       );
       raw.execute(
-        "INSERT INTO local_read_lists_rows (id, name, book_ids_json, created_at, updated_at) "
+        'INSERT INTO local_read_lists_rows (id, name, book_ids_json, created_at, updated_at) '
         "VALUES ('local:rl_1', 'Weekend', '[\"local:b_0_0\"]', 1700001000, 1700001000)",
       );
       raw.execute('PRAGMA user_version = 8;');
@@ -757,7 +757,7 @@ void main() {
         ''');
         if (withSeriesRow) {
           raw.execute(
-            "INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) "
+            'INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) '
             "VALUES ('local:s-kept', 'Kept', 'kept', 1700001000, 1700001000);",
           );
         }
