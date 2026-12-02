@@ -41,12 +41,63 @@ def _font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size)
 
 
+def _clean_screenshot(src: pathlib.Path) -> Image.Image:
+    """将带透明圆角与 2px 灰描边的真机截图还原为全出血直角画布。
+
+    `docs/assets/screenshots/*.png` 为 README 展示预裁了约 45px 透明圆角与 2px 浅灰描边。
+    直接 `.convert("RGB")` 会把透明像素 `[0,0,0,0]` 压成纯黑四角，在官网的棉纸画框
+    （`.shot-mount` 同心圆角 + `superellipse(1.25)`）裁剪下露出一圈黑边与重影描边。
+    这里对有效屏幕区域向内腐蚀 2px 去掉预烘焙圆角与描边，再沿列/行就近外延补齐四角，
+    把最终圆角与 0.5px 细线完全交给 CSS（或 OG 画框遮罩）统一裁剪。
+    """
+    im = Image.open(src)
+    if im.mode != "RGBA":
+        return im.convert("RGB")
+
+    arr = np.array(im)
+    alpha = arr[:, :, 3]
+    if not (alpha < 255).any():
+        return im.convert("RGB")
+
+    h, w = alpha.shape
+    pad = 2
+    padded = np.zeros((h + pad * 2, w + pad * 2), dtype=bool)
+    padded[pad:-pad, pad:-pad] = alpha == 255
+
+    # 5x5 腐蚀：同时剥离透明圆角与紧贴轮廓内侧的 2px 灰描边
+    valid = np.ones((h, w), dtype=bool)
+    for dy in range(-pad, pad + 1):
+        for dx in range(-pad, pad + 1):
+            valid &= padded[pad + dy : pad + dy + h, pad + dx : pad + dx + w]
+
+    rgb = arr[:, :, :3].copy()
+
+    # 第一步：按列向上/向下外延，既保留书架底部封面列边缘，又能无痕填满四角
+    valid_cols = np.where(valid.any(axis=0))[0]
+    for x in valid_cols:
+        ys = np.where(valid[:, x])[0]
+        y_top, y_bot = int(ys[0]), int(ys[-1])
+        if y_top > 0:
+            rgb[:y_top, x] = rgb[y_top, x]
+        if y_bot < h - 1:
+            rgb[y_bot + 1 :, x] = rgb[y_bot, x]
+
+    # 第二步：向外延补齐左右两侧 2px 描边列
+    left_col, right_col = int(valid_cols[0]), int(valid_cols[-1])
+    if left_col > 0:
+        rgb[:, :left_col] = rgb[:, left_col : left_col + 1]
+    if right_col < w - 1:
+        rgb[:, right_col + 1 :] = rgb[:, right_col : right_col + 1]
+
+    return Image.fromarray(rgb, "RGB")
+
+
 def build_screenshots() -> None:
     """两张手机截图 -> WebP。宽度保持 720（等于 2x 显示宽度）。"""
     for name in ("library", "reader_curl"):
         src = SRC / "screenshots" / f"{name}.png"
         dst = OUT_IMG / f"{name.replace('_', '-')}.webp"
-        Image.open(src).convert("RGB").save(dst, "WEBP", quality=84, method=6)
+        _clean_screenshot(src).save(dst, "WEBP", quality=84, method=6)
         print(f"  {dst.relative_to(ROOT)}  {dst.stat().st_size // 1024} KB")
 
 
@@ -62,7 +113,7 @@ def _mounted_shot(height: int, width: int, pad: int, radius: int) -> Image.Image
     """把书架截图装裱在棉纸画框里：同心圆角，右侧轻投射阴影。"""
     inner_w = width - pad * 2
     inner_h = height - pad * 2
-    shot = Image.open(SRC / "screenshots" / "library.png").convert("RGB")
+    shot = _clean_screenshot(SRC / "screenshots" / "library.png")
     ratio = inner_h / inner_w
     crop_w = int(round(shot.height / ratio))
     left = max(0, (shot.width - crop_w) // 2)
