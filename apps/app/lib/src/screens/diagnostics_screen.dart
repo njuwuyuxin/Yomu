@@ -68,7 +68,7 @@ class DiagnosticsScreen extends ConsumerWidget {
                             l10n.diagnosticsTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTypography.of(context).title,
+                            style: AppTypography.of(context).headline,
                           ),
                         ),
                         IconButton(

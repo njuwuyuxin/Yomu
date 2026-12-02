@@ -70,7 +70,10 @@ class _LocalScanDetailScreenState extends ConsumerState<LocalScanDetailScreen> {
                     if (Navigator.of(context).canPop()) context.pop();
                   },
                 ),
-                title: Text(l10n.scanDetailTitle),
+                title: Text(
+                  l10n.scanDetailTitle,
+                  style: AppTypography.of(context).headline,
+                ),
               ),
             ),
             if (!state.hasRun)
