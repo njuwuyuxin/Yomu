@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/progress/reading_history_repository.dart';
 import 'package:yomu/src/data/reading_session_tracker.dart';
@@ -140,7 +140,11 @@ class ReadingSessionRecorder {
     try {
       await _ref.read(readingHistoryRepositoryProvider).deleteSession(id);
     } on Exception catch (error) {
-      debugPrint('ReadingSessionRecorder: delete($id) failed: $error');
+      AppLogger.instance.warning(
+        'ReadingSessionRecorder',
+        'delete($id) failed',
+        error: error,
+      );
     }
   }
 
@@ -148,7 +152,11 @@ class ReadingSessionRecorder {
     try {
       await _ref.read(readingHistoryRepositoryProvider).deleteSessions(ids);
     } on Exception catch (error) {
-      debugPrint('ReadingSessionRecorder: deleteMany failed: $error');
+      AppLogger.instance.warning(
+        'ReadingSessionRecorder',
+        'deleteMany failed',
+        error: error,
+      );
     }
   }
 
@@ -159,7 +167,11 @@ class ReadingSessionRecorder {
           .read(readingHistoryRepositoryProvider)
           .clearSessions(scopes: scopes);
     } on Exception catch (error) {
-      debugPrint('ReadingSessionRecorder: clear failed: $error');
+      AppLogger.instance.warning(
+        'ReadingSessionRecorder',
+        'clear failed',
+        error: error,
+      );
     }
   }
 
@@ -172,8 +184,10 @@ class ReadingSessionRecorder {
           .read(readingHistoryRepositoryProvider)
           .recordSession(draft, scope: scope);
     } on Exception catch (error) {
-      debugPrint(
-        'ReadingSessionRecorder: record(${draft.bookId}) failed: $error',
+      AppLogger.instance.warning(
+        'ReadingSessionRecorder',
+        'record(${draft.bookId}) failed',
+        error: error,
       );
     }
   }

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/data/secure_storage.dart';
@@ -35,7 +35,11 @@ class SecureReaderPrefsStore implements ReaderPrefsStore {
         await _storage.delete(key: _key);
       } on Exception catch (error) {
         // 清理失败不阻断阅读器回退默认偏好。
-        debugPrint('ReaderPrefsStore: delete corrupted key failed: $error');
+        AppLogger.instance.warning(
+          'ReaderPrefsStore',
+          'delete corrupted key failed',
+          error: error,
+        );
       }
       return null;
     }

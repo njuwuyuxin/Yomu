@@ -3,15 +3,16 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yomu/src/data/logging/log_entry.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/logging/rolling_file_log_sink.dart';
 
 /// 全局应用日志门面。
 ///
 /// 职责：
-/// 1. 暴露结构化 `d / i / w / e / fatal` 写入入口；
-/// 2. 通过 [installGlobalHooks] 接管 `debugPrint`、`FlutterError.onError` 与
-///    `PlatformDispatcher.instance.onError`，使现有全量 `debugPrint` 与未捕获异常
-///    零侵入落盘至 [RollingFileLogSink]；
+/// 1. 作为应用业务代码唯一的日志写入入口，暴露结构化 `debug / info / warning / error / fatal`
+///    并在入库前统一经 [LogSanitizer.describeError] 剥离结构化异常中的路径/主机字段；
+/// 2. 通过 [installGlobalHooks] 兜底捕获第三方库/框架的 `debugPrint`、`FlutterError.onError` 与
+///    `PlatformDispatcher.instance.onError` 并落盘至 [RollingFileLogSink]；
 /// 3. 内置防重入标志，杜绝日志回调内部触发二次日志死循环。
 class AppLogger {
   AppLogger({RollingFileLogSink? sink, DateTime Function()? clock})
@@ -67,7 +68,7 @@ class AppLogger {
         _record(
           AppLogLevel.error,
           'FlutterError',
-          details.exceptionAsString(),
+          LogSanitizer.describeError(details.exception),
           stackTrace: details.stack?.toString(),
           forwardToConsole: false,
         );
@@ -86,7 +87,7 @@ class AppLogger {
         _record(
           AppLogLevel.fatal,
           'PlatformError',
-          error.toString(),
+          LogSanitizer.describeError(error),
           stackTrace: stack.toString(),
           forwardToConsole: false,
         );
@@ -121,14 +122,24 @@ class AppLogger {
     return Directory('${base.path}${Platform.pathSeparator}logs');
   }
 
-  void debug(String tag, String message) =>
-      _record(AppLogLevel.debug, tag, message);
+  void debug(String tag, String message, {Object? error}) =>
+      _record(AppLogLevel.debug, tag, message, error: error);
 
   void info(String tag, String message) =>
       _record(AppLogLevel.info, tag, message);
 
-  void warning(String tag, String message, {Object? error}) =>
-      _record(AppLogLevel.warning, tag, message, error: error);
+  void warning(
+    String tag,
+    String message, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) => _record(
+    AppLogLevel.warning,
+    tag,
+    message,
+    error: error,
+    stackTrace: stackTrace?.toString(),
+  );
 
   void error(
     String tag,
@@ -178,7 +189,7 @@ class AppLogger {
       level: level,
       tag: tag,
       message: message,
-      error: error?.toString(),
+      error: error == null ? null : LogSanitizer.describeError(error),
       stackTrace: stackTrace,
     );
     _sink.append(entry);

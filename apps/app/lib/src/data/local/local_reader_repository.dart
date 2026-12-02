@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/byte_cache.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
@@ -73,7 +73,11 @@ final class LocalReaderRepository implements ReaderRepository {
         await reader.close();
       } on Exception catch (error) {
         // 销毁阶段忽略底层关闭异常。
-        debugPrint('LocalReaderRepository: dispose close failed: $error');
+        AppLogger.instance.warning(
+          'LocalReaderRepository',
+          'dispose close failed',
+          error: error,
+        );
       }
     }
   }
@@ -87,8 +91,10 @@ final class LocalReaderRepository implements ReaderRepository {
       await reader.close();
     } on Exception catch (error) {
       // 忽略已失效句柄。
-      debugPrint(
-        'LocalReaderRepository: closeBookHandle($bookId) failed: $error',
+      AppLogger.instance.warning(
+        'LocalReaderRepository',
+        'closeBookHandle($bookId) failed',
+        error: error,
       );
     }
   }
@@ -230,8 +236,10 @@ final class LocalReaderRepository implements ReaderRepository {
           diskCache.write(rootId, bookId, page, bytes).catchError((
             Object error,
           ) {
-            debugPrint(
-              'LocalReaderRepository: disk cache write($bookId#$page) failed: $error',
+            AppLogger.instance.warning(
+              'LocalReaderRepository',
+              'disk cache write($bookId#$page) failed',
+              error: error,
             );
           }),
         );
@@ -263,8 +271,10 @@ final class LocalReaderRepository implements ReaderRepository {
       if (evicted != null) {
         unawaited(
           evicted.then((r) => r.close()).catchError((Object error) {
-            debugPrint(
-              'LocalReaderRepository: close($oldestKey) failed: $error',
+            AppLogger.instance.warning(
+              'LocalReaderRepository',
+              'close($oldestKey) failed',
+              error: error,
             );
           }),
         );

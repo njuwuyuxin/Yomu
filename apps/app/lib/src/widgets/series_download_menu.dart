@@ -87,9 +87,11 @@ class SeriesDownloadMenu extends ConsumerWidget {
     if (confirmed != true) return;
 
     // 仅 Wi-Fi（DLD-01）：蜂窝下直接拦下来并说明原因。
-    final blocked = await downloadBlockReason(ref, l10n);
-    if (blocked != null) {
-      messenger.showSnackBar(SnackBar(content: Text(blocked)));
+    final blocked = await isDownloadBlockedByWifi(ref);
+    if (blocked) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.downloadWifiOnlyBlocked)),
+      );
       return;
     }
 

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/data/reader_prefs_store.dart';
@@ -41,7 +41,11 @@ class ReaderPrefsController extends Notifier<ReaderPrefs> {
       state = saved;
     } on Exception catch (error) {
       // 读不出偏好就用默认值：不能让设置存储读失败挡住阅读。
-      debugPrint('ReaderPrefsController: load prefs failed: $error');
+      AppLogger.instance.warning(
+        'ReaderPrefsController',
+        'load prefs failed',
+        error: error,
+      );
     }
   }
 

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/local/comic_file_picker.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
@@ -191,7 +191,12 @@ final class LocalCoverService {
       }
       return const ActionSuccess<void>(null);
     } on Exception catch (error, stack) {
-      debugPrint('LocalCoverService: pick custom cover failed: $error\n$stack');
+      AppLogger.instance.error(
+        'LocalCoverService',
+        'pick custom cover failed',
+        error: error,
+        stackTrace: stack,
+      );
       return ActionFailure<void>(mapToShelfFailure(error));
     } finally {
       await _filePicker.clearTemporaryCache();
@@ -206,7 +211,11 @@ final class LocalCoverService {
         await file.delete();
       }
     } on FileSystemException catch (error) {
-      debugPrint('LocalCoverService: delete old cover skipped: $error');
+      AppLogger.instance.warning(
+        'LocalCoverService',
+        'delete old cover skipped',
+        error: error,
+      );
     }
   }
 }

@@ -172,5 +172,29 @@ void main() {
       expect(bundle.sizeBytes, greaterThan(0));
       expect(bundle.lineCount, greaterThan(5));
     });
+
+    test('AppLogger.error 自动对 FileSystemException 执行结构化路径脱敏', () async {
+      final sink = RollingFileLogSink(directoryProvider: () async => tempDir);
+      final fixedNow = DateTime.utc(2026, 12, 2, 12, 0, 0);
+      final logger = AppLogger(sink: sink, clock: () => fixedNow);
+
+      logger.error(
+        'LocalReader',
+        'open book failed',
+        error: const FileSystemException(
+          'No such file',
+          '/data/user/0/app/PrivateFolder/MySecretComic.cbz',
+          OSError('ENOENT', 2),
+        ),
+      );
+      await logger.flush();
+
+      final rawLogs = await logger.readCombinedLogs();
+      expect(rawLogs, contains('LocalReader'));
+      expect(rawLogs, contains('osError=2'));
+      expect(rawLogs, contains('path=<path:.cbz#'));
+      expect(rawLogs, isNot(contains('PrivateFolder')));
+      expect(rawLogs, isNot(contains('MySecretComic')));
+    });
   });
 }

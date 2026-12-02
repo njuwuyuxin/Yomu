@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
@@ -122,8 +122,10 @@ Future<void> persistUpgradedTallPdfBook({
         await file.writeAsBytes(encoded, flush: true);
       }
     } on Exception catch (error) {
-      debugPrint(
-        'persistUpgradedTallPdfBook: refresh cover(${bookRow.id}) failed: $error',
+      AppLogger.instance.warning(
+        'TallPdfUpgrade',
+        'refresh cover(${bookRow.id}) failed',
+        error: error,
       );
     }
   }

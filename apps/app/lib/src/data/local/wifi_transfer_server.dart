@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
 import 'package:yomu/src/data/local/wifi_transfer_handlers.dart';
@@ -214,7 +214,11 @@ final class WifiTransferServer {
         const <String, Object?>{'ok': false, 'error': 'not_found'},
       );
     } on Object catch (error) {
-      debugPrint('WifiTransferServer: unhandled request error: $error');
+      AppLogger.instance.error(
+        'WifiTransferServer',
+        'unhandled request error',
+        error: error,
+      );
       try {
         await writeWifiJson(
           request.response,
@@ -223,8 +227,10 @@ final class WifiTransferServer {
         );
       } on Object catch (writeError) {
         // 响应流已关闭时安全忽略。
-        debugPrint(
-          'WifiTransferServer: error response write skipped: $writeError',
+        AppLogger.instance.debug(
+          'WifiTransferServer',
+          'error response write skipped',
+          error: writeError,
         );
       }
     }

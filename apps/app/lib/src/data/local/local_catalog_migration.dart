@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
 
 /// 标记旧版 `komga_native.sqlite`（v4–v8）编目表已完成迁出的元信息键名。
@@ -97,8 +97,10 @@ Future<void> migrateLegacyCatalogIfNeeded(
       try {
         await waitReady();
       } on Exception catch (error) {
-        debugPrint(
-          'LocalCatalogDatabase: waitForLegacyDbReady skipped: $error',
+        AppLogger.instance.warning(
+          'LocalCatalogDatabase',
+          'waitForLegacyDbReady skipped',
+          error: error,
         );
       }
     }
@@ -116,8 +118,10 @@ Future<void> migrateLegacyCatalogIfNeeded(
     }
   } on Exception catch (error) {
     // 迁移失败时不落完成标记、不阻塞编目库打开，下次冷启动仍可幂等补迁。
-    debugPrint(
-      'LocalCatalogDatabase: legacy catalog migration deferred: $error',
+    AppLogger.instance.warning(
+      'LocalCatalogDatabase',
+      'legacy catalog migration deferred',
+      error: error,
     );
   }
 }
@@ -167,8 +171,10 @@ Future<void> _attachAndCopyAtomically(
     try {
       await db.customStatement('DETACH DATABASE legacy_user');
     } on Exception catch (detachError) {
-      debugPrint(
-        'LocalCatalogDatabase: detach legacy_user skipped: $detachError',
+      AppLogger.instance.warning(
+        'LocalCatalogDatabase',
+        'detach legacy_user skipped',
+        error: detachError,
       );
     }
   }

@@ -1,12 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/mounted_root_summary.dart';
-import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
@@ -106,9 +105,10 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       _refreshShelf();
       return summary;
     } on ExternalRootException catch (error) {
-      debugPrint(
-        'LocalLibraryScan: scanSingleRoot(${root.displayName}) remote error: '
-        '${LogSanitizer.sanitize('$error')}',
+      AppLogger.instance.warning(
+        'LocalLibraryScan',
+        'scanSingleRoot(rootId=${root.id}, kind=${root.kind.name}) remote error',
+        error: error,
       );
       if (ref.mounted) {
         state = LocalLibraryScanState(
@@ -126,9 +126,11 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       }
       return null;
     } on Object catch (error, stack) {
-      debugPrint(
-        'LocalLibraryScan: scanSingleRoot(${root.displayName}) failed: '
-        '${LogSanitizer.sanitize('$error')}\n$stack',
+      AppLogger.instance.error(
+        'LocalLibraryScan',
+        'scanSingleRoot(rootId=${root.id}, kind=${root.kind.name}) failed',
+        error: error,
+        stackTrace: stack,
       );
       if (ref.mounted) {
         final failureKind = error is Exception
@@ -180,7 +182,11 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
                 cancelToken: token,
               );
         } on Exception catch (error) {
-          debugPrint('LocalLibraryScan: iOS Documents scan skipped: $error');
+          AppLogger.instance.warning(
+            'LocalLibraryScan',
+            'iOS Documents scan skipped',
+            error: error,
+          );
         }
       }
 
@@ -203,9 +209,10 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
           totalSummary = totalSummary + summary;
         } on ExternalRootException catch (error) {
           lastRemoteError = error;
-          debugPrint(
-            'LocalLibraryScan: root ${root.displayName} unreachable: '
-            '${LogSanitizer.sanitize('$error')}',
+          AppLogger.instance.warning(
+            'LocalLibraryScan',
+            'root unreachable (rootId=${root.id}, kind=${root.kind.name})',
+            error: error,
           );
           log.recordRootFailure(
             rootId: root.id,
@@ -226,9 +233,11 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       _refreshShelf();
       return totalSummary;
     } on Object catch (error, stack) {
-      debugPrint(
-        'LocalLibraryScan: scanAllRoots failed: '
-        '${LogSanitizer.sanitize('$error')}\n$stack',
+      AppLogger.instance.error(
+        'LocalLibraryScan',
+        'scanAllRoots failed',
+        error: error,
+        stackTrace: stack,
       );
       if (ref.mounted) {
         final failureKind = error is Exception

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -22,7 +22,12 @@ class DownloadQueuePersistence {
       work.then<void>(
         (_) {},
         onError: (Object error, StackTrace stackTrace) {
-          debugPrint('DownloadQueuePersistence.$op failed: $error');
+          AppLogger.instance.warning(
+            'DownloadQueuePersistence',
+            '$op failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
           onError?.call(error, stackTrace);
         },
       ),
@@ -33,7 +38,12 @@ class DownloadQueuePersistence {
     try {
       return await _db.download(bookId, scope: scope) != null;
     } on Exception catch (error, stackTrace) {
-      debugPrint('DownloadQueuePersistence.isDownloaded failed: $error');
+      AppLogger.instance.warning(
+        'DownloadQueuePersistence',
+        'isDownloaded failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
       onError?.call(error, stackTrace);
       // 查不了按未下完恢复。
       return false;

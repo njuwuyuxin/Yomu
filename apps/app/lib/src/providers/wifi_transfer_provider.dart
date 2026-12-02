@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/local/wifi_transfer_server.dart';
-import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
@@ -99,8 +98,10 @@ class WifiTransferController extends Notifier<WifiTransferState> {
       if (!ref.mounted) return;
       state = state.copyWith(running: true, starting: false, urls: urls);
     } on Exception catch (e) {
-      debugPrint(
-        'WifiTransferController: start failed: ${LogSanitizer.sanitize('$e')}',
+      AppLogger.instance.warning(
+        'WifiTransferController',
+        'start failed',
+        error: e,
       );
       if (!ref.mounted) return;
       state = state.copyWith(

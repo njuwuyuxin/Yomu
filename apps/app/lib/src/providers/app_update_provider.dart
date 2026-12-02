@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/config/distribution_config.dart';
 import 'package:yomu/src/data/update/app_update_failure.dart';
@@ -229,7 +229,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         failure: null,
       );
     } on AppUpdateFailure catch (failure) {
-      debugPrint('AppUpdateController: check failed ($failure)');
+      AppLogger.instance.warning(
+        'AppUpdateController',
+        'check failed (${failure.kind.name})',
+      );
       if (!ref.mounted) return;
       state = manual
           ? state.copyWith(phase: AppUpdatePhase.error, failure: failure)

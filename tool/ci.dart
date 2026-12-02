@@ -242,7 +242,12 @@ Future<int> _codegenDrift() async {
   return code;
 }
 
-Future<int> analyze() => runProc('dart', <String>['analyze', '.']);
+Future<int> analyze() => runProc('dart', <String>[
+  'analyze',
+  '--fatal-infos',
+  '--fatal-warnings',
+  '.',
+]);
 
 List<String> _testRunnerFlags() {
   final flags = <String>[];

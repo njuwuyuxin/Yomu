@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yomu/src/config/distribution_config.dart';
 import 'package:yomu/src/data/update/app_update_failure.dart';
@@ -221,7 +221,11 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
         await _deleteQuietly(entity);
       }
     } on Exception catch (error) {
-      debugPrint('GitHubAppUpdateRepository: cleanup skipped: $error');
+      AppLogger.instance.warning(
+        'GitHubAppUpdateRepository',
+        'cleanup skipped',
+        error: error,
+      );
     }
   }
 
@@ -300,7 +304,11 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
     try {
       if (file.existsSync()) await file.delete();
     } on IOException catch (error) {
-      debugPrint('GitHubAppUpdateRepository: delete failed: $error');
+      AppLogger.instance.warning(
+        'GitHubAppUpdateRepository',
+        'delete failed',
+        error: error,
+      );
     }
   }
 }

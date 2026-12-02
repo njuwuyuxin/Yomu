@@ -53,12 +53,14 @@ Future<int> layerCheck() async {
 
   violations.addAll(_scanLocalPrefixLeak('apps/app/lib/src'));
   violations.addAll(_scanSilentObjectCatch('apps/app/lib/src'));
+  violations.addAll(_scanDirectDebugPrint('apps/app/lib/src'));
 
   if (violations.isEmpty) {
     stdout.writeln(
       '分层与逻辑拆分规范通过（含单文件 ≤$kMaxFileLines / 单类型 ≤$kMaxClassLines / '
       '逻辑单元 ≤$kMaxLogicalUnitLines / 非生成 part 与 State mixin 禁令 / '
-      'Provider 边界 / UI 零裸异常捕获 / 零裸 catch (_) / 零 local: 泄漏）',
+      'Provider 边界 / UI 零裸异常捕获 / 零裸 catch (_) / 零 local: 泄漏 / '
+      '统一 AppLogger 日志入口）',
     );
     return 0;
   }
@@ -177,13 +179,16 @@ List<String> _checkProviderLayerRules() {
         );
       }
 
-      final isMaterial =
+      final isUiOrL10n =
           d.uri.contains('package:material_ui/') ||
-          d.uri.contains('package:flutter/material.dart');
-      if (isMaterial && !materialAllowed) {
+          d.uri.contains('package:flutter/material.dart') ||
+          d.uri.contains('package:flutter/widgets.dart') ||
+          d.uri.contains('package:flutter/cupertino.dart') ||
+          d.uri.endsWith('app_localizations.dart');
+      if (isUiOrL10n && !materialAllowed) {
         violations.add(
           '$norm:${d.line} 禁止 Provider ${d.keyword} ${d.uri}'
-          '（对话框与界面组件请放在 widgets/，不要混入 providers/）',
+          '（对话框、UI 组件与本地化文案请放在 screens/ 或 widgets/，不要混入 providers/）',
         );
       }
     }
@@ -600,9 +605,34 @@ List<String> _scanSilentObjectCatch(String dir) {
 
         if (bodyCode.toString().trim().isEmpty) {
           violations.add(
-            '${_normPath(entity.path)}:${i + 1} 禁止$label（请至少记录 debugPrint、更新错误态、返回降级值或 rethrow）',
+            '${_normPath(entity.path)}:${i + 1} 禁止$label（请至少记录 AppLogger.instance、更新错误态、返回降级值或 rethrow）',
           );
         }
+      }
+    }
+  }
+  return violations;
+}
+
+final RegExp _directDebugPrintPattern = RegExp(r'\bdebugPrint\s*\(');
+
+/// 禁止业务代码直接调用 `debugPrint(`，强制统一经由 `AppLogger.instance` 结构化脱敏落盘。
+List<String> _scanDirectDebugPrint(String dir) {
+  final directory = Directory(dir);
+  if (!directory.existsSync()) return const <String>[];
+  final violations = <String>[];
+  for (final entity in directory.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    if (_isGeneratedDart(entity.path)) continue;
+    final norm = _normPath(entity.path);
+    if (norm == 'apps/app/lib/src/data/logging/app_logger.dart') continue;
+    final stripped = stripDartCommentsAndStrings(entity.readAsStringSync());
+    final lines = stripped.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (_directDebugPrintPattern.hasMatch(lines[i])) {
+        violations.add(
+          '$norm:${i + 1} 禁止直接调用 debugPrint()（请改用 AppLogger.instance 并在源头脱敏路径与标签）',
+        );
       }
     }
   }

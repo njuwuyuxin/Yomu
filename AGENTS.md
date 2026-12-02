@@ -4,7 +4,7 @@
 
 ## 项目是什么
 
-Komga（自建漫画服务器）的跨平台原生客户端：iOS / Android / Android 墨水屏，阅读体验优先。
+本地优先且兼容 [Komga](https://komga.org) / WebDAV / SMB 的跨平台原生漫画客户端：iOS / Android / Android 墨水屏，阅读体验优先。
 技术选型与理由见 `docs/tech-selection.md`，环境搭建见 `docs/environment-setup.md`。
 
 ## 命令（唯一入口）
@@ -47,7 +47,7 @@ docs/                        选型、环境、spec、ADR
 ## 架构不变量（违反即失败，`ci.dart layers` 会拦）
 
 1. `yomu_domain` / `yomu_reader` / `yomu_sync` / `yomu_local_archive` **不得** import flutter / dio / drift / go_router。
-2. `apps/app/lib/src/screens/**` 与 `widgets/**` **不得** import `package:komga_api` 或数据库/DAO 层，只能经 Provider / Repository；`apps/app/lib/src/providers/**` **不得**直接 import `*_database.dart` / `*_dao.dart` / `package:drift/`（仅放行装配根）或 UI 控件库 `package:material_ui/`（路由与主题除外）。
+2. `apps/app/lib/src/screens/**` 与 `widgets/**` **不得** import `package:komga_api` 或数据库/DAO 层，只能经 Provider / Repository；`apps/app/lib/src/providers/**` **不得**直接 import `*_database.dart` / `*_dao.dart` / `package:drift/`（仅放行装配根）或 UI/本地化库 `package:material_ui/`、`package:flutter/material.dart`、`package:flutter/widgets.dart`、`app_localizations.dart`（路由与主题除外）。
 3. Widget 里不做网络/磁盘/数据库编排；只读 provider 状态 + 采集用户确认/表单 + 派发单个 intent。
 4. 业务错误在数据层或 Action 控制器边界统一映射为 `ShelfFailure` / `ActionResult<T>`（`apps/app/lib/src/data/action_result.dart`），UI 只做密封 `switch`，禁止在 `screens/` 与 `widgets/` 捕获 `on Object` / `FileSystemException` / 裸 `Exception` / `SqliteException` / `PlatformException` 或裸 `catch (_)`。
 5. 设计数值只能来自 `design_system` 的 token（`AppSpacing` / `AppRadii` / `AppSizes` / `AppMotion` / `AppMaterial` / `AppShadows` / `AppShapes` / `AppTypography`），禁止魔法数字；毛玻璃与触感反馈只能经 `FrostedSurface` / `AppHaptics`（`ci.dart layers` 会拦）。页面里的玻璃控件只用 `GlassHeaderSliver` / `GlassTopBar` / `GlassSurface` / `GlassIconButton` / `GlassBarAction` / `GlassPillButton` / `GlassSegmentedControl` / `GlassSearchField` / `GlassMenuButton`，不要自己拿 `FrostedSurface` 拼标题栏。说明见 `docs/design-system.md`。
@@ -125,9 +125,10 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 
 ## 反模式
 
-- 不写 `dynamic`，不 `catch (_)`，不 `print`（用 `debugPrint` 或日志抽象）。
+- 不写 `dynamic`，不 `catch (_)`，不 `print`；业务代码（`apps/app/lib/src/**`）禁止直接调用 `debugPrint()`，统一走 `AppLogger.instance` 并在源头对路径/标签脱敏（`LogSanitizer.redactPath` / `redactLabel`），`ci.dart layers` 会拦。
+- `dart run tool/ci.dart analyze` 开启 `--fatal-infos --fatal-warnings`，不得遗留任何 info / warning 告警。
 - 不为"以后可能用到"提前抽象：抽象只在出现**第三个**调用点时引入。
-- 不新增第三方依赖；确需新增，先在 `docs/adr/` 写清楚理由。
+- 不新增第三方依赖；确需新增，先在 `docs/adr/` 写清楚理由（含安全边界或商店权限合规评估）。
 - 禁止用 `part` / `extension on 本包类` / `mixin on State/Notifier` 规避规模检查；逻辑单元超过 450 行时按真实职责做黑盒组合重构（见「逻辑拆分标准」）。
 - 不要为了让测试通过而改断言；基线变更必须能说出"为什么这次渲染变了"。
 
@@ -158,12 +159,16 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 
 ## 当前阶段
 
-核心功能、架构治理（`ARC-01` ~ `ARC-12`）与本地/多源双栖演进（`LMA-01` ~ `LMA-12`）已完成：
-- **本地优先免登录与多源双栖架构（ADR 0008 / 0009）**：取消开屏强制登录墙，冷启动免登录直达主界面；通过 `SourceRegistry`（`sourceKey` 插件注册表）实现「编目按源清晰分组（单源时隐藏分组栏）+ 首页正在读/阅读器/历史热力图跨源无感汇聚（云端项配低调小云标）」，支持 `CBZ/ZIP` 与图片文件夹流式入库、本地收藏集/阅读列表、本地系列合并/拆分/元数据编辑/自定义封面以及系统外部文件「用 Yomu 打开」。
-- **连接与多服务器隔离**：连接流程、TOFU 自签名证书固定（`lib/src/session/`）、统一共享 `komgaSessionProvider` 连接池；本地进度、已下载书籍、下载队列、置顶系列、阅读历史与阅读器按系列覆盖全面按 `sourceKey / serverKey` 复合主键分区物理隔离。
-- **数据层与离线能力（ADR 0013 三库隔离）**：按限界上下文拆分为 `LibraryRepository`、`CollectionsRepository`、`ReadStatusRepository`、`ReaderRepository`、`LocalCatalogRepository`、`MountedRootsRepository`；物理分离跨源用户阅读资产库 `komga_native.sqlite`（`ProgressDatabase`，4 张表：进度 Outbox、置顶、阅读会话、页级书签）、本机/挂载漫画编目库 `local_catalog.sqlite`（`LocalCatalogDatabase`，7 张 `local_*` 表，支持旧库无损幂等迁出）与可再生缓存库 `komga_cache.sqlite`（`HttpCacheDatabase`）。
-- **阅读器与 UI**：单页 / 双页 / 条漫纵向滚动与自动滚动、卷页着色器、纯配置值对象 `ReaderConfig`（预设快照与按系列覆盖零漂移）、平板双栏自适应（`WindowSizeClass` 唯一出口）、中英双语 i18n 与 CJK 字体测试回退、阅读统计热力图。
-- **自动化门禁（`tool/ci.dart`）**：代码生成 + 格式检查 + 静态分析 + 分层与逻辑单元红线（单文件 ≤ 500 行、单类型 ≤ 350 行、逻辑单元聚合 ≤ 450 行、非生成 `part` / `mixin on State` / `providers/` 直连 DB / UI 裸异常捕获棘轮禁令、零裸 `catch (_)`）+ 黄金图确定性检查 + 全量单测与黄金图基线。
+核心功能、架构治理（`ARC-01` ~ `ARC-12`）、本地/多源双栖（`LMA-01` ~ `LMA-12`）、网盘远程挂载（`RM-00` ~ `RM-10`、`ERR-01`）、Wi-Fi 局域网传书、诊断日志脱敏与分发合规自更新已完成：
+- **本地优先免登录与多源双栖架构（ADR 0008 / 0009 / 0010）**：取消开屏强制登录墙，冷启动免登录直达主界面；通过 `SourceRegistry`（`sourceKey` 插件注册表）实现「编目按源清晰分组（单源时隐藏分组栏）+ 首页正在读/阅读器/历史热力图跨源无感汇聚（云端项配低调小云标）」，支持 `CBZ/ZIP/CBR/CB7/PDF/EPUB/CBT` 与散图文件夹流式入库及原位外部目录挂载（Android SAF / iOS Bookmark）、本地收藏集/阅读列表、本地系列合并/拆分/智能整理/元数据编辑/自定义封面以及系统外部文件「用 Yomu 打开」。
+- **网盘与局域网外部目录挂载（WebDAV & SMB，ADR 0012，见 `docs/remote-mount.md`）**：`apps/app/lib/src/data/remote_mount/` 将 WebDAV（纯 Dart：`PROPFIND Depth: 1` BFS、Basic/Digest、302 跨源剥离 `Authorization`、206 防爆、TOFU 证书固定、主备双地址自动切换）与 SMBv2/v3（`yomu/smb` 平台通道，Android 端为纯 JVM `smbj`）统一接入 `CompositeExternalRootsBridge`；配合 `BufferedRangeByteSource`（128 KB 块对齐 LRU）、`RemotePageDiskCache`（复用 `komga_cache.sqlite`）与 `RemoteStagingCache`（`PDF/CBR/CB7` 512 MB LRU 按需暂存）实现流式阅读与按需转存本机离线；凭据隔离在系统钥匙串（`MountCredentialStore`，ADR 0014），断网或枚举不完整时绝不误删已有索引（见 `docs/local-error-handling.md`）。
+- **Wi-Fi 局域网传书**：`apps/app/lib/src/data/local/wifi_transfer_server.dart` / `wifi_transfer_security.dart` / `providers/wifi_transfer_provider.dart` 提供内嵌局域网 HTTP 上传服务、PIN 保护与错误尝试锁定、流式接收自动入库与实时传输日志。
+- **诊断日志与隐私脱敏**：`apps/app/lib/src/data/logging/`（`AppLogger`、`RollingFileLogSink` 4×256 KB 环形落盘、`LogSanitizer`、`DiagnosticReportService`）提供结构化日志与脱敏 `.txt` 诊断报告分享/复制；业务代码统一经 `AppLogger.instance` 写入，在源头通过 `LogSanitizer.redactPath` / `redactLabel` / `describeError` 剥离本地路径、挂载根名称、凭据与主机地址，并在导出时对 Komga 服务器与已挂载外部根做二次动态擦除。
+- **应用内自更新与商店合规隔离（ADR 0015）**：`apps/app/lib/src/config/distribution_config.dart` 与 `apps/app/lib/src/data/update/` 基于单一编译开关 `YOMU_ENABLE_SELF_UPDATE` 同时控制 Dart 更新 UI 与 Android Gradle 条件模块 `:self_update_permission`（隔离 `REQUEST_INSTALL_PACKAGES` 与更新 `FileProvider`）；GitHub 分发版默认启用并强制 SHA-256 校验，Google Play 构建传 `--dart-define=YOMU_ENABLE_SELF_UPDATE=false` 彻底零权限残留（`android_manifest_test.dart` 钉死）。
+- **连接与多服务器隔离**：连接流程、TOFU 自签名证书固定（`lib/src/session/`）、统一共享 `komgaSessionProvider` 连接池；凭据与加密密码经 `flutter_secure_storage`（ADR 0014）托管；本地进度、已下载书籍、下载队列、置顶系列、阅读历史与阅读器按系列覆盖全面按 `sourceKey / serverKey` 复合主键分区物理隔离。
+- **数据层与离线能力（ADR 0013 三库隔离）**：按限界上下文拆分为 `LibraryRepository`、`CollectionsRepository`、`ReadStatusRepository`、`ReaderRepository`、`LocalCatalogRepository`、`MountedRootsRepository`；物理分离跨源用户阅读资产库 `komga_native.sqlite`（`ProgressDatabase` v9，4 张表：进度 Outbox、置顶、阅读会话、页级书签）、本机/挂载漫画编目库 `local_catalog.sqlite`（`LocalCatalogDatabase` v2，7 张 `local_*` 表 + 元信息表，支持旧库无损幂等迁出）与可再生缓存库 `komga_cache.sqlite`（`HttpCacheDatabase`）。
+- **阅读器与 UI**：单页 / 双页 / 条漫纵向滚动（含超长图 `TallImageSliceCache` 分片克隆句柄缓存与自动滚动）、卷页着色器、纯配置值对象 `ReaderConfig`（预设快照与按系列覆盖零漂移）、平板双栏自适应（`WindowSizeClass` 唯一出口）、中英双语 i18n 与 CJK 字体测试回退、阅读统计热力图。
+- **自动化门禁（`tool/ci.dart`）**：代码生成 + 格式检查 + 严格静态分析（`--fatal-infos --fatal-warnings`）+ 分层与逻辑单元红线（单文件 ≤ 500 行、单类型 ≤ 350 行、逻辑单元聚合 ≤ 450 行、非生成 `part` / `mixin on State` / `providers/` 直连 DB 或 UI/l10n / UI 裸异常捕获 / 业务直调 `debugPrint` 禁令、零裸 `catch (_)`）+ 黄金图确定性检查 + 全量单测与黄金图基线。
 
 接服务器时注意：网络访问只能出现在 `lib/src/data/` 的 Repository 层，screen/widget 里禁止 `dio` 与直接读写 Store。
 新增 API 调用时同步在 `test/support/` 补假实现，保持"可离线测试"；

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -196,7 +196,11 @@ class SecureServerStore implements ServerStore {
         await _storage.delete(key: _key);
       } on Exception catch (error) {
         // 清理失败不阻断本次按空状态恢复。
-        debugPrint('ServerStore: delete corrupted key failed: $error');
+        AppLogger.instance.warning(
+          'ServerStore',
+          'delete corrupted key failed',
+          error: error,
+        );
       }
       return const _ServerState();
     }

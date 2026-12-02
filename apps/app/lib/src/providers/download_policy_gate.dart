@@ -1,14 +1,12 @@
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yomu_domain/yomu_domain.dart';
-import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/providers/download_providers.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 /// 下载前的网络检查（DLD-01）。
 ///
-/// 返回 null 表示可以下；返回文案表示被"仅 Wi-Fi"挡住了。
-/// **判断不出网络类型时一律放行**（见 `NetworkKind.unknown`）：
+/// 返回 `true` 表示被「仅 Wi-Fi」策略拦截；**判断不出网络类型时一律放行**（见 `NetworkKind.unknown`）：
 /// 拿不到信息就把用户拦住，是最难排查的那种问题。
 /// 标记已读之后，按策略删掉这一本的下载（DLD-01"读完自动删除"）。
 ///
@@ -27,25 +25,31 @@ Future<void> maybeDeleteReadDownload(Ref ref, Book book) async {
     await ref.read(downloadsProvider.notifier).delete(book);
   } on Exception catch (error) {
     // 自动删除是"锦上添花"：失败不影响标记已读本身。
-    debugPrint('downloadPolicyGate: auto-delete failed: $error');
+    AppLogger.instance.warning(
+      'DownloadPolicyGate',
+      'auto-delete after mark read failed',
+      error: error,
+    );
   }
 }
 
-Future<String?> downloadBlockReason(
-  WidgetRef ref,
-  AppLocalizations l10n,
-) async {
+/// 供 UI 在发起下载前检查是否被「仅 Wi-Fi」策略拦截（不耦合本地化文案）。
+Future<bool> isDownloadBlockedByWifi(WidgetRef ref) async {
   try {
-    // 用 `value` 而不是 `future`：策略还没读到时**放行**（见下面的注释），
+    // 用 `value` 而不是 `future`：策略还没读到时**放行**，
     // 也让"点下载"不必等一次设置读取。
     final policy = ref.read(downloadPolicyProvider).value;
-    if (policy == null || !policy.wifiOnly) return null;
+    if (policy == null || !policy.wifiOnly) return false;
     final kind = await ref.read(networkProbeProvider).current();
-    return kind == NetworkKind.cellular ? l10n.downloadWifiOnlyBlocked : null;
+    return kind == NetworkKind.cellular;
   } on Exception catch (error) {
     // 设置读不出来就放行：下载不该因为"读不到设置"而不可用。
-    debugPrint('downloadPolicyGate: network probe failed: $error');
-    return null;
+    AppLogger.instance.warning(
+      'DownloadPolicyGate',
+      'network probe failed',
+      error: error,
+    );
+    return false;
   }
 }
 
@@ -57,7 +61,11 @@ Future<bool> isBlockedByWifiPolicy(Ref ref) async {
     return await ref.read(networkProbeProvider).current() ==
         NetworkKind.cellular;
   } on Exception catch (error) {
-    debugPrint('DownloadsController: network probe failed: $error');
+    AppLogger.instance.warning(
+      'DownloadsController',
+      'network probe failed',
+      error: error,
+    );
     return false;
   }
 }

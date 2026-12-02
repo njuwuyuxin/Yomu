@@ -1,20 +1,23 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/data/local/mounted_root_summary.dart';
 import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/logging/diagnostic_report_service.dart';
 import 'package:yomu/src/data/logging/log_entry.dart';
 import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/app_info_provider.dart';
 import 'package:yomu/src/providers/clipboard_provider.dart';
+import 'package:yomu/src/providers/local_library_scan_controller.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
+import 'package:yomu_platform/yomu_platform.dart';
 
 /// 诊断日志预览过滤档位。
 enum DiagnosticLogFilter { all, warningsAndErrors }
@@ -153,8 +156,11 @@ class DiagnosticsController extends Notifier<DiagnosticsState> {
       try {
         await ref.read(appClipboardProvider).writeText(bundle.content);
       } on Exception catch (error, stack) {
-        debugPrint(
-          'DiagnosticsController.copyLogs clipboard failed: $error\n$stack',
+        _logger.error(
+          'DiagnosticsController',
+          'copyLogs clipboard failed',
+          error: error,
+          stackTrace: stack,
         );
         throw const ClipboardFailure();
       }
@@ -210,7 +216,46 @@ class DiagnosticsController extends Notifier<DiagnosticsState> {
         secrets.add(parsed.host);
       }
     }
+    final roots =
+        ref.read(mountedRootsProvider).value ?? const <MountedRootSummary>[];
+    for (final root in roots) {
+      final name = root.displayName.trim();
+      if (name.length >= 3) secrets.add(name);
+      final uri = root.uriOrBookmark.trim();
+      if (uri.isNotEmpty) secrets.add(uri);
+      if (root.kind == ExternalRootKind.webdav) {
+        final cfg = WebDavMountConfig.tryParse(
+          root.configJson,
+          fallbackUri: uri,
+        );
+        if (cfg != null) {
+          _addHostSecret(secrets, cfg.primaryUrl);
+          if (cfg.fallbackUrl != null) {
+            _addHostSecret(secrets, cfg.fallbackUrl!);
+          }
+        }
+      } else if (root.kind == ExternalRootKind.smb) {
+        final cfg = SmbMountConfig.tryParse(root.configJson, fallbackUri: uri);
+        if (cfg != null) {
+          if (cfg.host.isNotEmpty) secrets.add(cfg.host);
+          if (cfg.fallbackHost != null && cfg.fallbackHost!.isNotEmpty) {
+            secrets.add(cfg.fallbackHost!);
+          }
+          if (cfg.shareName.length >= 3) secrets.add(cfg.shareName);
+        }
+      }
+    }
     return secrets;
+  }
+
+  static void _addHostSecret(List<String> secrets, String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    secrets.add(trimmed);
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null && parsed.host.isNotEmpty) {
+      secrets.add(parsed.host);
+    }
   }
 
   AppLogEntry _sanitizeEntry(AppLogEntry entry, List<String> secrets) {

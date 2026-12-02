@@ -294,7 +294,8 @@ Future<Uint8List> downloadSqliteAssetWithRetry({
   void Function(String)? log,
 }) async {
   final wait = sleep ?? Future<void>.delayed;
-  final logger = log ?? stdout.writeln;
+  final void Function(String) logger =
+      log ?? (String message) => stdout.writeln(message);
   Object? lastError;
 
   for (var attempt = 1; attempt <= maxAttempts; attempt++) {

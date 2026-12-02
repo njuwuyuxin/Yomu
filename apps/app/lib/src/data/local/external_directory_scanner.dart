@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
@@ -341,9 +342,11 @@ final class ExternalDirectoryScanner {
             );
           }
         } on Object catch (error, stack) {
-          debugPrint(
-            'ExternalDirectoryScanner: folder ${folder.dirRelPath} failed: '
-            '$error\n$stack',
+          AppLogger.instance.warning(
+            'ExternalDirectoryScanner',
+            'folder ${LogSanitizer.redactPath(folder.dirRelPath)} failed',
+            error: error,
+            stackTrace: stack,
           );
           run.recordFailure(
             name: folder.folderName,

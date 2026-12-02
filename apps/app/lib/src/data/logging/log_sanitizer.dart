@@ -1,7 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:yomu_local_archive/yomu_local_archive.dart';
+import 'package:yomu_platform/yomu_platform.dart';
+
 /// 日志导出与落盘前的隐私脱敏管道。
 ///
-/// 目标：在保留错误类型、状态码、路径尾部与堆栈可读性的前提下，
-/// 抹除自建服务器地址、内网 IP、认证凭据、邮箱与本机用户名目录。
+/// 目标：在保留错误类型、状态码、扩展名指纹与堆栈可读性的前提下，
+/// 从源头与落盘双层阻断自建服务器地址、内网 IP、认证凭据、邮箱、
+/// 挂载根名称以及本机/网盘漫画路径外泄。
 abstract final class LogSanitizer {
   /// 允许保留的公开更新源域名，方便排查 GitHub 自更新问题。
   static const Set<String> _publicAllowedHosts = <String>{
@@ -33,6 +40,12 @@ abstract final class LogSanitizer {
     caseSensitive: false,
   );
 
+  /// Android SAF `content://` 文档树与单文件 URI（常包含卷标与用户目录/书名）。
+  static final RegExp _contentUriPattern = RegExp(
+    r'\bcontent://[^\s"\x27<>]+',
+    caseSensitive: false,
+  );
+
   /// 邮箱地址。
   static final RegExp _emailPattern = RegExp(
     r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
@@ -52,10 +65,91 @@ abstract final class LogSanitizer {
     r'([A-Za-z]:\\Users\\)([^\\\s"\x27]+)',
   );
 
+  /// Android 外部存储目录（含外挂目录名与漫画文件名）。
+  static final RegExp _androidExternalStoragePattern = RegExp(
+    r'/storage/emulated/\d+/[^\s"\x27<>]+',
+  );
+
+  /// iOS 应用沙盒/容器路径。
+  static final RegExp _iosContainerPathPattern = RegExp(
+    r'/var/mobile/Containers/[^\s"\x27<>]+',
+  );
+
+  static final RegExp _safeExtensionPattern = RegExp(r'^[a-zA-Z0-9]{1,8}$');
+
+  /// 源头脱敏文件或目录路径：剥离目录层级与漫画文件名，仅保留扩展名与稳定 8 位指纹。
+  ///
+  /// 同一坏文件反复报错时会产生一致指纹，便于排查关联，但不暴露任何书名或目录结构。
+  static String redactPath(String? path) {
+    final trimmed = path?.trim() ?? '';
+    if (trimmed.isEmpty) return '<empty-path>';
+    final hash = _shortFingerprint(trimmed);
+    final normalized = trimmed.replaceAll(r'\', '/');
+    final lastSegment = normalized.split('/').last;
+    final dot = lastSegment.lastIndexOf('.');
+    if (dot > 0 && dot < lastSegment.length - 1) {
+      final ext = lastSegment.substring(dot + 1).toLowerCase();
+      if (_safeExtensionPattern.hasMatch(ext)) {
+        return '<path:.$ext#$hash>';
+      }
+    }
+    return '<path#$hash>';
+  }
+
+  /// 源头脱敏用户自由命名标签（如外部挂载根显示名、书库名、服务器别名）。
+  static String redactLabel(String? label) {
+    final trimmed = label?.trim() ?? '';
+    if (trimmed.isEmpty) return '<empty-label>';
+    return '<label#${_shortFingerprint(trimmed)}>';
+  }
+
+  /// 对异常对象执行类型感知的结构化脱敏摘要（供 [AppLogger] 在入库前统一调用）。
+  ///
+  /// 优先剥离 `FileSystemException.path`、`SocketException.address` 等结构化敏感字段，
+  /// 再对剩余描述文本执行 [sanitize]。
+  static String describeError(Object error) {
+    if (error is FileSystemException) {
+      final msg = sanitize(error.message);
+      final osCode = error.osError?.errorCode;
+      final pathPart = error.path == null || error.path!.isEmpty
+          ? ''
+          : ', path=${redactPath(error.path)}';
+      final osPart = osCode == null ? '' : ', osError=$osCode';
+      return 'FileSystemException($msg$osPart$pathPart)';
+    }
+    if (error is SocketException) {
+      final msg = sanitize(error.message);
+      final osCode = error.osError?.errorCode;
+      final osPart = osCode == null ? '' : ', osError=$osCode';
+      return 'SocketException($msg$osPart)';
+    }
+    if (error is ExternalRootException) {
+      final msg = sanitize(error.message);
+      return 'ExternalRootException(kind=${error.kind.name}, message=$msg)';
+    }
+    if (error is ArchiveException) {
+      final detail = error.detail;
+      final detailPart = detail == null || detail.isEmpty
+          ? ''
+          : ', detail=${sanitize(detail)}';
+      return 'ArchiveException(kind=${error.kind.name}$detailPart)';
+    }
+    if (error is String) {
+      return sanitize(error);
+    }
+    final raw = error.toString();
+    final typeName = error.runtimeType.toString();
+    final sanitized = sanitize(raw);
+    if (sanitized.startsWith(typeName)) {
+      return sanitized;
+    }
+    return '$typeName: $sanitized';
+  }
+
   /// 对单段文本执行全套脱敏规则。
   ///
-  /// [extraSecrets] 可传入运行时已知敏感串（例如当前已保存服务器的 baseUrl/host），
-  /// 会在通用正则前优先精准替换，防止无协议前缀的裸域名漏网。
+  /// [extraSecrets] 可传入运行时已知敏感串（例如当前已保存服务器的 baseUrl/host、
+  /// 挂载根名称与主机），会在通用正则前优先精准替换，防止无协议前缀的裸域名或标签漏网。
   static String sanitize(
     String input, {
     Iterable<String> extraSecrets = const <String>[],
@@ -89,7 +183,7 @@ abstract final class LogSanitizer {
       return '$prefix$quote<redacted>$quote';
     });
 
-    // 3. URL 中的凭据与非公开域名。
+    // 3. URL 中的凭据与非公开域名，以及 Android SAF content:// URI。
     out = out.replaceAllMapped(_urlPattern, (Match m) {
       final scheme = m.group(1) ?? '';
       final authority = m.group(2) ?? '';
@@ -104,6 +198,7 @@ abstract final class LogSanitizer {
       final prefix = atIndex >= 0 ? '<redacted-cred>@' : '';
       return '$scheme$prefix<redacted-host>';
     });
+    out = out.replaceAll(_contentUriPattern, 'content://<redacted-uri>');
 
     // 4. 邮箱。
     out = out.replaceAll(_emailPattern, '<redacted-email>');
@@ -117,7 +212,7 @@ abstract final class LogSanitizer {
       return '<redacted-ip>';
     });
 
-    // 6. 桌面端/Android 路径里的用户名段。
+    // 6. 桌面端与移动端路径里的敏感用户段。
     out = out.replaceAllMapped(
       _unixUserPathPattern,
       (Match m) => '${m.group(1)}<redacted-user>',
@@ -126,8 +221,26 @@ abstract final class LogSanitizer {
       _windowsUserPathPattern,
       (Match m) => '${m.group(1)}<redacted-user>',
     );
+    out = out.replaceAll(
+      _androidExternalStoragePattern,
+      '/storage/emulated/<redacted-path>',
+    );
+    out = out.replaceAll(
+      _iosContainerPathPattern,
+      '/var/mobile/Containers/<redacted-path>',
+    );
 
     return out;
+  }
+
+  /// 32 位 FNV-1a 稳定短指纹（8 位小写十六进制），仅用于日志关联去敏。
+  static String _shortFingerprint(String input) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(input)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   static String _extractHost(String hostPort) {

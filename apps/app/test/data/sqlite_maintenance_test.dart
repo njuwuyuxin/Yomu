@@ -60,7 +60,7 @@ void main() {
       raw.execute('PRAGMA auto_vacuum = NONE');
       raw.execute('CREATE TABLE legacy_dummy (id INTEGER PRIMARY KEY)');
       raw.execute('INSERT INTO legacy_dummy VALUES (1)');
-      raw.dispose();
+      raw.close();
 
       // 2) 通过 LocalCatalogDatabase 打开（beforeOpen 自动切到 INCREMENTAL）
       final db = LocalCatalogDatabase(NativeDatabase(dbFile));

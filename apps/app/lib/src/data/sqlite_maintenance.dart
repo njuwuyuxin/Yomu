@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 
 /// SQLite `auto_vacuum = INCREMENTAL` 模式对应的 PRAGMA 枚举值。
 const int kSqliteAutoVacuumIncremental = 2;
@@ -21,7 +21,11 @@ Future<void> configureSqliteBusyTimeout(
   try {
     await db.customStatement('PRAGMA busy_timeout = $timeoutMs');
   } on Exception catch (error) {
-    debugPrint('SqliteMaintenance: set busy_timeout skipped: $error');
+    AppLogger.instance.warning(
+      'SqliteMaintenance',
+      'set busy_timeout skipped',
+      error: error,
+    );
   }
 }
 
@@ -44,8 +48,10 @@ Future<bool> configureIncrementalAutoVacuum(DatabaseConnectionUser db) async {
     final after = await _readSinglePragmaInt(db, 'PRAGMA auto_vacuum');
     return after == kSqliteAutoVacuumIncremental;
   } on Exception catch (error) {
-    debugPrint(
-      'SqliteMaintenance: enable incremental auto_vacuum skipped: $error',
+    AppLogger.instance.warning(
+      'SqliteMaintenance',
+      'enable incremental auto_vacuum skipped',
+      error: error,
     );
     return false;
   }
@@ -80,7 +86,11 @@ Future<int> reclaimSqliteSpace(
     }
     return reclaimed > 0 ? reclaimed : 0;
   } on Exception catch (error) {
-    debugPrint('SqliteMaintenance: incremental_vacuum skipped: $error');
+    AppLogger.instance.warning(
+      'SqliteMaintenance',
+      'incremental_vacuum skipped',
+      error: error,
+    );
     return 0;
   }
 }
@@ -110,7 +120,11 @@ Future<int> compactSqliteDatabase(DatabaseConnectionUser db) async {
     final savedPages = beforePages - afterPages;
     return savedPages > 0 ? savedPages * pageSize : 0;
   } on Exception catch (error) {
-    debugPrint('SqliteMaintenance: compact skipped: $error');
+    AppLogger.instance.warning(
+      'SqliteMaintenance',
+      'compact skipped',
+      error: error,
+    );
     return 0;
   }
 }

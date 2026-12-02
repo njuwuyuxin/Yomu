@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -41,7 +41,11 @@ Future<void> tryCloseArchiveReader(ComicArchiveReader? reader) async {
   try {
     await reader.close();
   } on Exception catch (error) {
-    debugPrint('localImport: reader.close failed during cleanup: $error');
+    AppLogger.instance.warning(
+      'LocalImport',
+      'reader.close failed during cleanup',
+      error: error,
+    );
   }
 }
 
@@ -62,13 +66,21 @@ Future<void> rollbackCommittedLocalBook({
       }
     }
   } on Exception catch (error) {
-    debugPrint('localImport: DB rollback failed for $bookId: $error');
+    AppLogger.instance.warning(
+      'LocalImport',
+      'DB rollback failed for $bookId',
+      error: error,
+    );
   }
   if (passwordStore != null) {
     try {
       await passwordStore.deleteBookPassword(bookId);
     } on Exception catch (error) {
-      debugPrint('localImport: password rollback failed for $bookId: $error');
+      AppLogger.instance.warning(
+        'LocalImport',
+        'password rollback failed for $bookId',
+        error: error,
+      );
     }
   }
 }

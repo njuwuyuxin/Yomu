@@ -64,7 +64,7 @@
 
 | 文件 | 触发 | 机器 | 做什么 |
 |---|---|---|---|
-| `ci.yml` | push to main、PR（忽略 `docs/**` / `site/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 分析 + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
+| `ci.yml` | push to main、PR（忽略 `docs/**` / `site/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 严格分析 `--fatal-infos --fatal-warnings` + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
 | `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
 | `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |

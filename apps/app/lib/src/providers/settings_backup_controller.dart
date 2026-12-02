@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/app_settings.dart';
@@ -67,9 +67,11 @@ class SettingsBackupController {
       try {
         await _ref.read(appClipboardProvider).writeText(encoded);
       } on Exception catch (error, stack) {
-        debugPrint(
-          'SettingsBackupController.exportToClipboard clipboard failed: '
-          '$error\n$stack',
+        AppLogger.instance.error(
+          'SettingsBackupController',
+          'exportToClipboard clipboard failed',
+          error: error,
+          stackTrace: stack,
         );
         throw const ClipboardFailure();
       }
@@ -82,9 +84,11 @@ class SettingsBackupController {
     try {
       text = await _ref.read(appClipboardProvider).readText();
     } on Exception catch (error, stack) {
-      debugPrint(
-        'SettingsBackupController.importFromClipboard clipboard failed: '
-        '$error\n$stack',
+      AppLogger.instance.error(
+        'SettingsBackupController',
+        'importFromClipboard clipboard failed',
+        error: error,
+        stackTrace: stack,
       );
       return const SettingsImportFailed(ClipboardFailure());
     }
@@ -99,8 +103,11 @@ class SettingsBackupController {
     } on ShelfFailure catch (failure) {
       return SettingsImportFailed(failure);
     } on Exception catch (error, stack) {
-      debugPrint(
-        'SettingsBackupController.importFromClipboard failed: $error\n$stack',
+      AppLogger.instance.error(
+        'SettingsBackupController',
+        'importFromClipboard failed',
+        error: error,
+        stackTrace: stack,
       );
       return SettingsImportFailed(mapToShelfFailure(error));
     }
@@ -157,8 +164,10 @@ class SettingsBackupController {
       try {
         await _ref.read(settingsProvider.notifier).replaceAll(prevSettings);
       } on Object catch (error) {
-        debugPrint(
-          'SettingsBackupController: rollback settings failed: $error',
+        AppLogger.instance.warning(
+          'SettingsBackupController',
+          'rollback settings failed',
+          error: error,
         );
       }
     }
@@ -166,8 +175,10 @@ class SettingsBackupController {
       try {
         await _ref.read(readerPrefsProvider.notifier).replaceAll(prevPrefs);
       } on Object catch (error) {
-        debugPrint(
-          'SettingsBackupController: rollback readerPrefs failed: $error',
+        AppLogger.instance.warning(
+          'SettingsBackupController',
+          'rollback readerPrefs failed',
+          error: error,
         );
       }
     }
@@ -175,8 +186,10 @@ class SettingsBackupController {
       try {
         await _ref.read(pinnedSeriesControllerProvider).replaceAll(prevPinned);
       } on Object catch (error) {
-        debugPrint(
-          'SettingsBackupController: rollback pinnedSeries failed: $error',
+        AppLogger.instance.warning(
+          'SettingsBackupController',
+          'rollback pinnedSeries failed',
+          error: error,
         );
       }
     }

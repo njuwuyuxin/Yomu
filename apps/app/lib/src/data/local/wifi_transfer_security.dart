@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/wifi_transfer_quota.dart';
 
 export 'package:yomu/src/data/local/wifi_transfer_quota.dart';
@@ -93,10 +93,18 @@ Future<void> drainUpToLimit(
     }
   } on IOException catch (error) {
     // 客户端已断开时安全忽略。
-    debugPrint('WifiTransfer: drain stream ignored: $error');
+    AppLogger.instance.debug(
+      'WifiTransfer',
+      'drain stream ignored',
+      error: error,
+    );
   } on StateError catch (error) {
     // 流已被监听时安全忽略。
-    debugPrint('WifiTransfer: drain stream already listened: $error');
+    AppLogger.instance.debug(
+      'WifiTransfer',
+      'drain stream already listened',
+      error: error,
+    );
   }
 }
 

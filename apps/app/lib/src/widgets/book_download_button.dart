@@ -94,11 +94,11 @@ class BookDownloadButton extends ConsumerWidget {
     DownloadsController controller,
     Book book,
   ) async {
-    final blocked = await downloadBlockReason(ref, l10n);
-    if (blocked != null) {
+    final blocked = await isDownloadBlockedByWifi(ref);
+    if (blocked) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(blocked)));
+          .showSnackBar(SnackBar(content: Text(l10n.downloadWifiOnlyBlocked)));
       return;
     }
     await controller.start(book);

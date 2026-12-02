@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_openers.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
@@ -76,7 +76,11 @@ final class ComicReaderFactory {
     try {
       return await store.getBookPassword(bookId);
     } on Exception catch (error) {
-      debugPrint('ComicReaderFactory: read password($bookId) failed: $error');
+      AppLogger.instance.warning(
+        'ComicReaderFactory',
+        'read password($bookId) failed',
+        error: error,
+      );
       return null;
     }
   }

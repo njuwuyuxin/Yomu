@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/logging/log_sanitizer.dart';
 
@@ -88,6 +90,54 @@ void main() {
 
       expect(cleaned, isNot(contains('my-nas.internal')));
       expect(cleaned, contains('<redacted-host>'));
+    });
+
+    test('脱敏 Android SAF content:// URI 与移动端存储路径', () {
+      const raw =
+          'open content://com.android.externalstorage.documents/tree/SD%3AManga/MySecretBook.cbz '
+          'and /storage/emulated/0/Download/PrivateManga/vol01.cbz '
+          'and /var/mobile/Containers/Data/Application/1234/Documents/Secret.pdf';
+      final cleaned = LogSanitizer.sanitize(raw);
+
+      expect(cleaned, isNot(contains('MySecretBook')));
+      expect(cleaned, isNot(contains('PrivateManga')));
+      expect(cleaned, isNot(contains('Secret.pdf')));
+      expect(cleaned, contains('content://<redacted-uri>'));
+      expect(cleaned, contains('/storage/emulated/<redacted-path>'));
+      expect(cleaned, contains('/var/mobile/Containers/<redacted-path>'));
+    });
+
+    test('redactPath 与 redactLabel 在源头剥离书名与目录名并保留稳定指纹', () {
+      final p1 = LogSanitizer.redactPath('私密收藏/进击的巨人/Vol01.cbz');
+      final p2 = LogSanitizer.redactPath('私密收藏/进击的巨人/Vol01.cbz');
+      final dir = LogSanitizer.redactPath('私密收藏/无扩展名目录');
+      final label = LogSanitizer.redactLabel('家里群晖 NAS 漫画');
+
+      expect(p1, equals(p2));
+      expect(p1, startsWith('<path:.cbz#'));
+      expect(p1, isNot(contains('私密收藏')));
+      expect(p1, isNot(contains('Vol01')));
+      expect(dir, startsWith('<path#'));
+      expect(dir, isNot(contains('私密收藏')));
+      expect(label, startsWith('<label#'));
+      expect(label, isNot(contains('群晖')));
+      expect(LogSanitizer.redactPath(''), '<empty-path>');
+      expect(LogSanitizer.redactLabel(null), '<empty-label>');
+    });
+
+    test('describeError 针对 FileSystemException 剥离本地路径并保留错误码与扩展名指纹', () {
+      const err = FileSystemException(
+        'Cannot open file',
+        '/storage/emulated/0/Comics/SecretSeries/Vol01.cbz',
+        OSError('Permission denied', 13),
+      );
+      final desc = LogSanitizer.describeError(err);
+
+      expect(desc, contains('FileSystemException('));
+      expect(desc, contains('osError=13'));
+      expect(desc, contains('path=<path:.cbz#'));
+      expect(desc, isNot(contains('SecretSeries')));
+      expect(desc, isNot(contains('Vol01')));
     });
   });
 }

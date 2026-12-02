@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
@@ -61,8 +62,11 @@ scanExternalArchiveCandidate({
     );
     return (seriesId: indexed.seriesId, status: indexed.status, reason: null);
   } on Object catch (error, stack) {
-    debugPrint(
-      'ExternalDirectoryScanner: skip ${entry.relativePath} ($error)\n$stack',
+    AppLogger.instance.warning(
+      'ExternalDirectoryScanner',
+      'skip ${LogSanitizer.redactPath(entry.relativePath)}',
+      error: error,
+      stackTrace: stack,
     );
     return (
       seriesId: null,

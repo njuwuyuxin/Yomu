@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
@@ -183,7 +183,11 @@ final class LocalCatalogRepository {
         }
       } on FileSystemException catch (error) {
         // 磁盘文件已不存在时跳过，不中断其余清理。
-        debugPrint('LocalCatalogRepository: delete book file skipped: $error');
+        AppLogger.instance.warning(
+          'LocalCatalogRepository',
+          'delete book file skipped',
+          error: error,
+        );
       }
     }
     for (final coverRel in paths.coverRelativePaths) {
@@ -193,7 +197,11 @@ final class LocalCatalogRepository {
           await coverFile.delete();
         }
       } on FileSystemException catch (error) {
-        debugPrint('LocalCatalogRepository: delete cover file skipped: $error');
+        AppLogger.instance.warning(
+          'LocalCatalogRepository',
+          'delete cover file skipped',
+          error: error,
+        );
       }
     }
   }

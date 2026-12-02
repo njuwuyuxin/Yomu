@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -296,7 +296,11 @@ class SessionController extends Notifier<SessionState> {
     try {
       await ref.read(progressStoreProvider).clearScope(server.id);
     } on Exception catch (error) {
-      debugPrint('SessionController: clearScope(${server.id}) failed: $error');
+      AppLogger.instance.warning(
+        'SessionController',
+        'clearScope(${server.id}) failed',
+        error: error,
+      );
     }
     for (final listener in List<void Function(String)>.of(
       ref.read(scopeRemovedListenersProvider),

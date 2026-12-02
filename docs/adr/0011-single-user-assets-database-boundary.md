@@ -5,10 +5,12 @@
 
 ## 背景
 
-应用当前维护两个物理 SQLite 数据库：
+> **历史版本注记**：本文起草于 `ProgressDatabase` 的 `schemaVersion = 6`。后续在实施外部挂载与网盘协议（ADR 0012）期间，`komga_native.sqlite` 因编目列演进继续递增至 `schemaVersion = 8`；这也直接暴露出「高频编目演进绑架用户进度库」的问题，最终于 2026-12-02 被 [ADR 0013](0013-physical-split-local-catalog-database.md) 取代并物理拆分为 `ProgressDatabase`（现 `schemaVersion = 9`，4 张跨源用户资产表）与 `LocalCatalogDatabase`（现 `schemaVersion = 2`，7 张 `local_*` 编目表 + `local_catalog_meta_rows`）。以下正文保留当时决策背景作为历史归档。
+
+应用当时维护两个物理 SQLite 数据库：
 
 1. **可再生缓存库 `komga_cache.sqlite`（`HttpCacheDatabase`）**：存放 HTTP 响应缓存、整本离线页图 `pinned` 索引与下载队列，可随时清空重建；
-2. **用户资产库 `komga_native.sqlite`（`ProgressDatabase`，当前 `schemaVersion = 6`，共 11 张表）**：
+2. **用户资产库 `komga_native.sqlite`（`ProgressDatabase`，起草时 `schemaVersion = 6`，被取代前演进至 `schemaVersion = 8`，共 11 张表）**：
    - 用户阅读资产（`apps/app/lib/src/data/progress/user_tables.dart`）：`local_progress`、`pinned_series_rows`、`reading_sessions`、`page_bookmarks_rows`；
    - 本机漫画编目（`apps/app/lib/src/data/local/local_tables.dart`）：`local_series_rows`、`local_books_rows`、`local_pages_rows`、`local_book_chapters_rows`、`local_mounted_roots_rows`、`local_collections_rows`、`local_read_lists_rows`。
 

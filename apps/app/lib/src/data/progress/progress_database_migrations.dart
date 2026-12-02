@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -190,7 +190,11 @@ Future<void> migrateProgressFromLegacyCacheIfNeeded(ProgressDatabase db) async {
       await db.customStatement('DETACH DATABASE legacy_cache');
     }
   } on Exception catch (error) {
-    debugPrint('ProgressDatabase: legacy cache migration skipped: $error');
+    AppLogger.instance.warning(
+      'ProgressDatabase',
+      'legacy cache migration skipped',
+      error: error,
+    );
   }
 }
 
@@ -198,6 +202,10 @@ Future<void> _tryDropLegacy(ProgressDatabase db, String table) async {
   try {
     await db.customStatement('DROP TABLE IF EXISTS legacy_cache.$table');
   } on Exception catch (error) {
-    debugPrint('ProgressDatabase: drop legacy table $table skipped: $error');
+    AppLogger.instance.warning(
+      'ProgressDatabase',
+      'drop legacy table $table skipped',
+      error: error,
+    );
   }
 }

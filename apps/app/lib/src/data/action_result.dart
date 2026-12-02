@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show DriftWrappedException;
 import 'package:drift/native.dart' show SqliteException;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_failure_mapper.dart';
@@ -111,7 +111,12 @@ Future<ActionResult<T>> guardAction<T>(
   } on ShelfFailure catch (failure) {
     return ActionFailure<T>(failure);
   } on Exception catch (error, stack) {
-    debugPrint('$tag failed: $error\n$stack');
+    AppLogger.instance.error(
+      tag,
+      'Action failed',
+      error: error,
+      stackTrace: stack,
+    );
     return ActionFailure<T>(
       mapToShelfFailure(error, archiveIoKind: archiveIoKind),
     );

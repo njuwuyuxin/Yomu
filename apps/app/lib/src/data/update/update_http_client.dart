@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/update/app_update_failure.dart';
 
 /// 轻量文本响应快照（含可选 `ETag` 与 GitHub 限流剩余次数）。
@@ -127,13 +127,21 @@ class UpdateHttpTransport {
       try {
         await sink.close();
       } on IOException catch (error) {
-        debugPrint('UpdateHttpTransport: close sink failed: $error');
+        AppLogger.instance.warning(
+          'UpdateHttpTransport',
+          'close sink failed',
+          error: error,
+        );
       }
     }
     try {
       if (file.existsSync()) await file.delete();
     } on IOException catch (error) {
-      debugPrint('UpdateHttpTransport: delete temp file failed: $error');
+      AppLogger.instance.warning(
+        'UpdateHttpTransport',
+        'delete temp file failed',
+        error: error,
+      );
     }
   }
 }

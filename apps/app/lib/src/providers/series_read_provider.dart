@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu/src/providers/download_providers.dart';
@@ -101,8 +101,10 @@ class ReaderProgressCommitter {
           .delete(book.withSource(sourceKey));
     } on Exception catch (error) {
       // 自动清理属于增强行为，失败不影响进度结算。
-      debugPrint(
-        'ReaderProgressCommitter: auto-delete completed download failed: $error',
+      AppLogger.instance.warning(
+        'ReaderProgressCommitter',
+        'auto-delete completed download failed',
+        error: error,
       );
     }
   }
