@@ -12,6 +12,7 @@ import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/progress/progress_store.dart';
 import 'package:yomu/src/data/progress/progress_sync_service.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -26,10 +27,7 @@ final Provider<ProgressDatabase> progressDatabaseProvider =
       final serverStore = ref.read(serverStoreProvider);
       final db = ProgressDatabase(
         _openConnection(),
-        legacyCacheDbPath: () async {
-          final dir = await getApplicationSupportDirectory();
-          return '${dir.path}/komga_cache.sqlite';
-        },
+        legacyCacheDbPath: () => _supportFilePath('komga_cache.sqlite'),
         defaultLegacyScope: () async {
           final saved = await serverStore.load();
           return saved?.address.baseUrl ?? '';
@@ -42,23 +40,38 @@ final Provider<ProgressDatabase> progressDatabaseProvider =
 /// 本地与外部挂载漫画编目数据库（`local_catalog.sqlite`，ADR 0013）。
 final Provider<LocalCatalogDatabase> localCatalogDatabaseProvider =
     Provider<LocalCatalogDatabase>((Ref ref) {
+      final progressDb = ref.watch(progressDatabaseProvider);
       final db = LocalCatalogDatabase(
         _openLocalCatalogConnection(),
-        legacyProgressDbPath: () async {
-          final dir = await getApplicationSupportDirectory();
-          return '${dir.path}/komga_native.sqlite';
-        },
+        legacyProgressDbPath: () => _supportFilePath('komga_native.sqlite'),
+        waitForLegacyDbReady: progressDb.ensureReady,
       );
       ref.onDispose(db.close);
       return db;
     });
+
+Future<String?> _supportFilePath(String fileName) async {
+  try {
+    final dir = await getApplicationSupportDirectory();
+    return '${dir.path}/$fileName';
+  } on MissingPluginException {
+    return null;
+  } on FlutterError {
+    return null;
+  }
+}
 
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     try {
       final dir = await getApplicationSupportDirectory();
       final file = File('${dir.path}/komga_native.sqlite');
-      return NativeDatabase.createInBackground(file);
+      return NativeDatabase.createInBackground(
+        file,
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA busy_timeout = $kSqliteBusyTimeoutMs');
+        },
+      );
     } on MissingPluginException {
       return NativeDatabase.memory();
     } on FlutterError {
@@ -72,7 +85,12 @@ LazyDatabase _openLocalCatalogConnection() {
     try {
       final dir = await getApplicationSupportDirectory();
       final file = File('${dir.path}/local_catalog.sqlite');
-      return NativeDatabase.createInBackground(file);
+      return NativeDatabase.createInBackground(
+        file,
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA busy_timeout = $kSqliteBusyTimeoutMs');
+        },
+      );
     } on MissingPluginException {
       return NativeDatabase.memory();
     } on FlutterError {

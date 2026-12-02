@@ -46,10 +46,19 @@ class ProgressDatabase extends _$ProgressDatabase {
       await runProgressDatabaseUpgrade(this, m, from: from);
     },
     beforeOpen: (OpeningDetails details) async {
+      await configureSqliteBusyTimeout(this);
       await configureIncrementalAutoVacuum(this);
       await migrateProgressFromLegacyCacheIfNeeded(this);
     },
   );
+
+  /// 确保底层数据库已完成建库/升级与 `beforeOpen`（含首次 `VACUUM`）初始化。
+  ///
+  /// 供 `LocalCatalogDatabase` 首次从旧版 `komga_native.sqlite` 迁出编目数据前显式等待，
+  /// 消除双后台 Isolate 并发抢锁导致的 `SQLITE_BUSY`。
+  Future<void> ensureReady() async {
+    await customSelect('SELECT 1').get();
+  }
 
   int _seqSeed = 0;
 

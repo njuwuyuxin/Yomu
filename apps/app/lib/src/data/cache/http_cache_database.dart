@@ -86,6 +86,7 @@ class HttpCacheDatabase extends _$HttpCacheDatabase {
       }
     },
     beforeOpen: (OpeningDetails details) async {
+      await configureSqliteBusyTimeout(this);
       await configureIncrementalAutoVacuum(this);
     },
   );

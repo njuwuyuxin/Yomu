@@ -202,3 +202,13 @@ class LocalMountedRootsRows extends Table {
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 }
+
+/// 本地编目库元信息键值表（持久化一次性旧库迁移完成标记等内部状态，ADR 0013）。
+class LocalCatalogMetaRows extends Table {
+  TextColumn get key => text()();
+
+  TextColumn get value => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{key};
+}

@@ -6,6 +6,25 @@ import 'package:flutter/foundation.dart' show debugPrint;
 /// SQLite `auto_vacuum = INCREMENTAL` 模式对应的 PRAGMA 枚举值。
 const int kSqliteAutoVacuumIncremental = 2;
 
+/// SQLite 跨连接/跨 Isolate 并发等待锁超时（毫秒）。
+///
+/// 双库拆分后冷启动期 `ProgressDatabase`（含升级与首次 `VACUUM`）与
+/// `LocalCatalogDatabase`（`ATTACH` 旧库只读迁出）可能并发触碰同一文件；
+/// 显式设置 10 秒 `busy_timeout` 避免 0ms 立即抛出 `SQLITE_BUSY`。
+const int kSqliteBusyTimeoutMs = 10000;
+
+/// 为当前数据库连接设置 `PRAGMA busy_timeout`，避免并发访问瞬时抛出 `SQLITE_BUSY`。
+Future<void> configureSqliteBusyTimeout(
+  DatabaseConnectionUser db, {
+  int timeoutMs = kSqliteBusyTimeoutMs,
+}) async {
+  try {
+    await db.customStatement('PRAGMA busy_timeout = $timeoutMs');
+  } on Exception catch (error) {
+    debugPrint('SqliteMaintenance: set busy_timeout skipped: $error');
+  }
+}
+
 /// 开启 SQLite 增量空间回收（`PRAGMA auto_vacuum = INCREMENTAL`）。
 ///
 /// - 新建空库或已有旧库（`auto_vacuum = 0`）均需在非事务状态下执行一次 `VACUUM`

@@ -10,6 +10,7 @@ import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/download/downloads_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
+import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -36,8 +37,15 @@ LazyDatabase _openCacheConnection() {
     try {
       final dir = await getApplicationSupportDirectory();
       final file = File('${dir.path}/komga_cache.sqlite');
-      return NativeDatabase.createInBackground(file);
+      return NativeDatabase.createInBackground(
+        file,
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA busy_timeout = $kSqliteBusyTimeoutMs');
+        },
+      );
     } on MissingPluginException {
+      return NativeDatabase.memory();
+    } on FlutterError {
       return NativeDatabase.memory();
     }
   });

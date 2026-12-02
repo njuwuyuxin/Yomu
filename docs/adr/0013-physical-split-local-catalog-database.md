@@ -21,18 +21,18 @@
 1. **跨源用户阅读资产库 `komga_native.sqlite`（`ProgressDatabase`，`schemaVersion = 9`，4 张表）**：
    - `local_progress`、`pinned_series_rows`、`reading_sessions`、`page_bookmarks_rows`；
    - 跨本机源与所有远程 Komga 服务器共享，结构极稳定，只承载不可再生阅读资产与同步 Outbox。
-2. **本地与外部挂载编目库 `local_catalog.sqlite`（`LocalCatalogDatabase`，`schemaVersion = 1`，7 张表）**：
-   - `local_series_rows`、`local_books_rows`、`local_pages_rows`、`local_book_chapters_rows`、`local_mounted_roots_rows`、`local_collections_rows`、`local_read_lists_rows`；
+2. **本地与外部挂载编目库 `local_catalog.sqlite`（`LocalCatalogDatabase`，`schemaVersion = 2`，7 张编目表 + `local_catalog_meta_rows` 元信息表）**：
+   - `local_series_rows`、`local_books_rows`、`local_pages_rows`、`local_book_chapters_rows`、`local_mounted_roots_rows`、`local_collections_rows`、`local_read_lists_rows`、`local_catalog_meta_rows`；
    - 编目侧后续新增字段、FTS5 全文索引或新挂载协议元数据，只递增本库 `schemaVersion`，绝不惊动 `ProgressDatabase`。
 3. **可再生缓存库 `komga_cache.sqlite`（`HttpCacheDatabase`，保持不变）**：
    - HTTP 响应缓存、离线整本下载页图与下载队列，可随时清空重建。
 
 ## 存量无损迁移与跨库协调
 
-- **一次性幂等无损迁移（零双写、零不可逆删旧表）**：
-  - `LocalCatalogDatabase` 首次在空库状态打开时，通过 `legacyProgressDbPath` 只读 `ATTACH DATABASE` 旧 `komga_native.sqlite`；
-  - 对 7 张 `local_*` 表动态读取 `PRAGMA table_info` 列交集，在单个事务内执行 `INSERT OR IGNORE INTO main."<table>" (<common>) SELECT <common> FROM legacy_user."<table>"`，天然兼容从历史 v4 / v5 / v6 / v7 / v8 任意版本直接升级；
-  - 绝不删除旧库中残留的历史 `local_*` 表作为回滚安全垫；若新库非空则直接跳过，保证 100% 幂等。
+- **一次性幂等无损迁移（并发锁安全 + 持久化完成标记 + 零不可逆删旧表）**：
+  - 全三库连接均配置 `PRAGMA busy_timeout = 10000`，并在装配根通过 `waitForLegacyDbReady: progressDb.ensureReady` 确保 `LocalCatalogDatabase` 首次迁移前等待 `ProgressDatabase` 完成 `onUpgrade` 与首次 `VACUUM`，叠加 `SQLITE_BUSY` 指数退避重试，根除双后台 Isolate 冷启动撞锁静默跳过风险；
+  - 对 7 张 `local_*` 表动态读取 `PRAGMA table_info` 列交集，在单个原子事务内执行 `INSERT OR IGNORE INTO main."<table>" (<common>) SELECT <common> FROM legacy_user."<table>"` 并同步向 `local_catalog_meta_rows` 写入 `legacy_progress_migrated = '1'`；天然兼容从历史 v4 / v5 / v6 / v7 / v8 任意版本直接升级；
+  - 绝不删除旧库中残留的历史 `local_*` 表作为回滚安全垫；一旦落标，后续冷启动 0 开销直接跳过，且用户日后清空本地书库时绝不会从旧库“幽灵复活”；若极端异常导致未落标，下次重启仍可基于 `INSERT OR IGNORE` 无损补迁而不覆盖用户新建数据。
 - **跨库读取与级联清理**：
   - 查询侧：`LocalLibraryRepository`、`LocalCollectionsRepository`、`LocalFolderTreeRepository` 通过显式回调 `ProgressDatabase.localReadProgressMap(bookIds)` 在内存拼装领域对象 `ReadProgress`；
   - 写入侧：`LocalCatalogRepository`、`MountedRootsRepository`、`ExternalDirectoryScanner` 在删除/合并编目事务完成后，显式调用 `ProgressDatabase.purgeLocalBookAssets(...)` 与 `unpinLocalSeries(...)` 清理用户态；
@@ -42,5 +42,5 @@
 
 ## 验证
 
-- Drift Schema 快照固化三库结构：`drift_schemas/progress_database/drift_schema_v9.json`、`drift_schemas/local_catalog_database/drift_schema_v1.json`、`drift_schemas/http_cache_database/drift_schema_v8.json`；
-- `apps/app/test/data/progress_database_full_migration_test.dart` 覆盖 v1–v7 → v9 用户库升级与 v4/v5/v7 → `LocalCatalogDatabase` v1 无损拆库迁移及幂等重开校验。
+- Drift Schema 快照固化三库结构：`drift_schemas/progress_database/drift_schema_v9.json`、`drift_schemas/local_catalog_database/drift_schema_v2.json`、`drift_schemas/http_cache_database/drift_schema_v9.json`；
+- `apps/app/test/data/progress_database_full_migration_test.dart` 覆盖 v1–v7 → v9 用户库升级、v4/v5/v7/v8 → `LocalCatalogDatabase` v2 无损拆库迁移、`auto_vacuum = 0` 大库双后台 Isolate 并发冷启动迁移、删空不复活、异常中断后带新数据补迁及 v1 → v2 升级。

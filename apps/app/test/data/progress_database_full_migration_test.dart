@@ -7,9 +7,11 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
+import 'package:yomu/src/data/local/local_catalog_migration.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 typedef _ColumnSpec = ({String name, String type, bool notNull, int pk});
@@ -480,7 +482,313 @@ void main() {
       );
     });
 
-    test('Drift schema dump 快照（ProgressDatabase v9 / LocalCatalogDatabase v1 / HttpCacheDatabase v8）与运行时一致', () async {
+    test('高并发冷启动（双后台 Isolate + auto_vacuum=0 大库 VACUUM）下无损迁移且零 SQLITE_BUSY 丢失', () async {
+      final dbFile = File('${tempDir.path}/concurrent_v8.sqlite');
+      final catalogFile = File('${tempDir.path}/concurrent_catalog.sqlite');
+      _seedV7(dbFile);
+
+      // 构造更接近线上老用户（v0.2.5 / v8）的较大库：auto_vacuum=NONE + 40 系列 / 80 书 / 3200 页，
+      // 让 ProgressDatabase 首次打开时必然执行耗时较长的 onUpgrade + VACUUM 排他锁。
+      final raw = sqlite.sqlite3.open(dbFile.path);
+      raw.execute('PRAGMA auto_vacuum = NONE;');
+      raw.execute(
+        'ALTER TABLE local_books_rows ADD COLUMN source_etag TEXT NULL;',
+      );
+      raw.execute(
+        'ALTER TABLE local_mounted_roots_rows ADD COLUMN config_json TEXT NULL;',
+      );
+      raw.execute('BEGIN');
+      for (var s = 0; s < 40; s++) {
+        raw.execute(
+          "INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) "
+          "VALUES ('local:s_$s', 'Series $s', 'series $s', 1700001000, 1700001000)",
+        );
+        for (var v = 0; v < 2; v++) {
+          final bookId = 'local:b_${s}_$v';
+          raw.execute(
+            "INSERT INTO local_books_rows "
+            "(id, series_id, name, pages_count, size_bytes, storage_kind, relative_path, mount_root_id, source_etag, created_at) "
+            "VALUES ('$bookId', 'local:s_$s', 'Vol.${v + 1}', 40, 8192, 'saf_zip', 'content://tree/$s/$v.cbz', 'root-v7', 'etag-$s-$v', 1700001000)",
+          );
+          for (var p = 1; p <= 40; p++) {
+            raw.execute(
+              "INSERT INTO local_pages_rows (book_id, page_number, entry_name, uncompressed_size) "
+              "VALUES ('$bookId', $p, 'chapter_01/page_${p.toString().padLeft(4, '0')}.jpg', 204800)",
+            );
+          }
+        }
+      }
+      raw.execute(
+        "INSERT INTO local_collections_rows (id, name, series_ids_json, created_at, updated_at) "
+        "VALUES ('local:col_1', 'Favorites', '[\"local:s_0\"]', 1700001000, 1700001000)",
+      );
+      raw.execute(
+        "INSERT INTO local_read_lists_rows (id, name, book_ids_json, created_at, updated_at) "
+        "VALUES ('local:rl_1', 'Weekend', '[\"local:b_0_0\"]', 1700001000, 1700001000)",
+      );
+      raw.execute('PRAGMA user_version = 8;');
+      raw.execute('COMMIT');
+      raw.close();
+
+      // 模拟生产装配根：双 NativeDatabase.createInBackground 并发冷启动打开。
+      final progressDb = ProgressDatabase(
+        NativeDatabase.createInBackground(
+          dbFile,
+          setup: (rawDb) {
+            rawDb.execute('PRAGMA busy_timeout = $kSqliteBusyTimeoutMs');
+          },
+        ),
+      );
+      final catalogDb = LocalCatalogDatabase(
+        NativeDatabase.createInBackground(
+          catalogFile,
+          setup: (rawDb) {
+            rawDb.execute('PRAGMA busy_timeout = $kSqliteBusyTimeoutMs');
+          },
+        ),
+        legacyProgressDbPath: () => dbFile.path,
+        waitForLegacyDbReady: progressDb.ensureReady,
+      );
+      addTearDown(progressDb.close);
+      addTearDown(catalogDb.close);
+
+      // 同时触发双库打开与查询（并发抢占冷启动窗口）
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        progressDb.record('b-v3', scope: 'https://v3.komga'),
+        catalogDb.select(catalogDb.localSeriesRows).get(),
+        catalogDb.select(catalogDb.localBooksRows).get(),
+        catalogDb.select(catalogDb.localPagesRows).get(),
+        catalogDb.allMountedRoots(),
+        catalogDb.select(catalogDb.localCollectionsRows).get(),
+        catalogDb.select(catalogDb.localReadListsRows).get(),
+        catalogDb.select(catalogDb.localCatalogMetaRows).get(),
+      ]);
+
+      expect(results[0], isNotNull);
+      expect((results[1]! as List<Object?>), hasLength(41)); // 1 v4 + 40 new
+      expect((results[2]! as List<Object?>), hasLength(81)); // 1 v4 + 80 new
+      expect((results[3]! as List<Object?>), hasLength(3200));
+      expect((results[4]! as List<Object?>), hasLength(1));
+      expect((results[5]! as List<Object?>), hasLength(1));
+      expect((results[6]! as List<Object?>), hasLength(1));
+      final metaRows = results[7]! as List<LocalCatalogMetaRow>;
+      expect(
+        metaRows.any(
+          (r) => r.key == kLegacyProgressMigratedMetaKey && r.value == '1',
+        ),
+        isTrue,
+      );
+    });
+
+    test('已迁移后用户主动清空本地书库，再次冷启动绝不从旧库幽灵复活', () async {
+      final dbFile = File('${tempDir.path}/no_zombie_legacy.sqlite');
+      final catalogFile = File('${tempDir.path}/no_zombie_catalog.sqlite');
+      _seedV7(dbFile);
+
+      final firstOpen = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => dbFile.path,
+      );
+      expect(await firstOpen.localBookRowById('local:b-v4'), isNotNull);
+      expect(await firstOpen.mountedRootById('root-v7'), isNotNull);
+
+      // 模拟用户删光所有本地漫画并卸载外部挂载根
+      await firstOpen.delete(firstOpen.localBooksRows).go();
+      await firstOpen.delete(firstOpen.localSeriesRows).go();
+      await firstOpen.delete(firstOpen.localMountedRootsRows).go();
+      await firstOpen.close();
+
+      // 旧库里的 local_* 兜底表仍在，但因已完成标记已落盘，重启后绝不复活已删除记录
+      final reopened = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => dbFile.path,
+      );
+      addTearDown(reopened.close);
+      expect(await reopened.select(reopened.localSeriesRows).get(), isEmpty);
+      expect(await reopened.select(reopened.localBooksRows).get(), isEmpty);
+      expect(await reopened.allMountedRoots(), isEmpty);
+    });
+
+    test('未落标状态下即使新库已有新建记录，下次启动仍以 INSERT OR IGNORE 无损补迁旧数据', () async {
+      final dbFile = File('${tempDir.path}/recover_legacy.sqlite');
+      final catalogFile = File('${tempDir.path}/recover_catalog.sqlite');
+      _seedV7(dbFile);
+
+      // 1) 先以无旧库路径建好新库，写入 1 本用户新导入的书（模拟首启迁移延期后用户又导了新书），
+      //    并清除完成标记模拟未落标状态。
+      final setupDb = LocalCatalogDatabase(NativeDatabase(catalogFile));
+      await setupDb
+          .into(setupDb.localSeriesRows)
+          .insert(
+            LocalSeriesRowsCompanion.insert(
+              id: 'local:s-new',
+              title: 'New Manga',
+              titleSort: 'new manga',
+              createdAt: DateTime.utc(2026, 12, 2),
+              updatedAt: DateTime.utc(2026, 12, 2),
+            ),
+          );
+      await setupDb
+          .into(setupDb.localBooksRows)
+          .insert(
+            LocalBooksRowsCompanion.insert(
+              id: 'local:b-new',
+              seriesId: 'local:s-new',
+              name: 'New Vol.1',
+              pagesCount: 10,
+              sizeBytes: 1024,
+              storageKind: 'zip',
+              relativePath: 'new/vol1.cbz',
+              createdAt: DateTime.utc(2026, 12, 2),
+            ),
+          );
+      await setupDb.delete(setupDb.localCatalogMetaRows).go();
+      await setupDb.close();
+
+      // 2) 下次冷启动带上 legacyProgressDbPath：必须同时保留新书并完整补迁旧书与旧挂载根
+      final recovered = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => dbFile.path,
+      );
+      addTearDown(recovered.close);
+      expect(await recovered.localBookRowById('local:b-new'), isNotNull);
+      expect(await recovered.localBookRowById('local:b-v4'), isNotNull);
+      expect(await recovered.mountedRootById('root-v7'), isNotNull);
+      final meta = await recovered.select(recovered.localCatalogMetaRows).get();
+      expect(
+        meta.any(
+          (r) => r.key == kLegacyProgressMigratedMetaKey && r.value == '1',
+        ),
+        isTrue,
+      );
+    });
+
+    test('LocalCatalogDatabase v1 → v2 升级：非空 v1 直接落标不复活删掉的旧书，空 v1 自动补迁', () async {
+      final legacyFile = File('${tempDir.path}/v1_upgrade_legacy.sqlite');
+      _seedV7(legacyFile);
+
+      void seedCatalogV1(File file, {required bool withSeriesRow}) {
+        final raw = sqlite.sqlite3.open(file.path);
+        raw.execute('''
+          CREATE TABLE local_series_rows (
+            id TEXT NOT NULL PRIMARY KEY,
+            title TEXT NOT NULL,
+            title_sort TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            publisher TEXT NOT NULL DEFAULT '',
+            authors_json TEXT NOT NULL DEFAULT '[]',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            reading_direction TEXT NOT NULL DEFAULT 'unknown',
+            cover_book_id TEXT NULL,
+            custom_cover_path TEXT NULL,
+            metadata_locked INTEGER NOT NULL DEFAULT 0,
+            release_date INTEGER NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE TABLE local_books_rows (
+            id TEXT NOT NULL PRIMARY KEY,
+            series_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            number TEXT NOT NULL DEFAULT '',
+            number_sort REAL NOT NULL DEFAULT 0.0,
+            pages_count INTEGER NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            storage_kind TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            cover_thumb_path TEXT NULL,
+            mount_root_id TEXT NULL,
+            source_relative_path TEXT NULL,
+            source_modified_ms INTEGER NULL,
+            source_etag TEXT NULL,
+            is_cloud_placeholder INTEGER NOT NULL DEFAULT 0,
+            release_date INTEGER NULL,
+            created_at INTEGER NOT NULL
+          );
+          CREATE TABLE local_pages_rows (
+            book_id TEXT NOT NULL,
+            page_number INTEGER NOT NULL,
+            entry_name TEXT NOT NULL,
+            local_header_offset INTEGER NOT NULL DEFAULT 0,
+            compressed_size INTEGER NOT NULL DEFAULT 0,
+            uncompressed_size INTEGER NOT NULL DEFAULT 0,
+            compression_method INTEGER NOT NULL DEFAULT 0,
+            width INTEGER NULL,
+            height INTEGER NULL,
+            media_type TEXT NULL,
+            PRIMARY KEY (book_id, page_number)
+          );
+          CREATE TABLE local_book_chapters_rows (
+            book_id TEXT NOT NULL,
+            chapter_index INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            start_page INTEGER NOT NULL,
+            PRIMARY KEY (book_id, chapter_index)
+          );
+          CREATE TABLE local_mounted_roots_rows (
+            id TEXT NOT NULL PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            uri_or_bookmark TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            config_json TEXT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            has_nomedia INTEGER NOT NULL DEFAULT 0,
+            last_scanned_at INTEGER NULL,
+            books_count INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+          );
+          CREATE TABLE local_collections_rows (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            ordered INTEGER NOT NULL DEFAULT 0,
+            series_ids_json TEXT NOT NULL DEFAULT '[]',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE TABLE local_read_lists_rows (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            ordered INTEGER NOT NULL DEFAULT 0,
+            book_ids_json TEXT NOT NULL DEFAULT '[]',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+        ''');
+        if (withSeriesRow) {
+          raw.execute(
+            "INSERT INTO local_series_rows (id, title, title_sort, created_at, updated_at) "
+            "VALUES ('local:s-kept', 'Kept', 'kept', 1700001000, 1700001000);",
+          );
+        }
+        raw.execute('PRAGMA user_version = 1;');
+        raw.close();
+      }
+
+      // Case A: 非空 v1 升 v2（说明 v1 已迁移过且用户删了旧书 local:b-v4）→ 直接落标，不复活旧书
+      final nonEmptyV1 = File('${tempDir.path}/v1_nonempty.sqlite');
+      seedCatalogV1(nonEmptyV1, withSeriesRow: true);
+      final dbA = LocalCatalogDatabase(
+        NativeDatabase(nonEmptyV1),
+        legacyProgressDbPath: () => legacyFile.path,
+      );
+      addTearDown(dbA.close);
+      expect(await dbA.localBookRowById('local:b-v4'), isNull);
+      expect(await dbA.select(dbA.localSeriesRows).get(), hasLength(1));
+
+      // Case B: 空 v1 升 v2（模拟 v1 迁移撞锁留空）→ 自动补迁旧库全部数据
+      final emptyV1 = File('${tempDir.path}/v1_empty.sqlite');
+      seedCatalogV1(emptyV1, withSeriesRow: false);
+      final dbB = LocalCatalogDatabase(
+        NativeDatabase(emptyV1),
+        legacyProgressDbPath: () => legacyFile.path,
+      );
+      addTearDown(dbB.close);
+      expect(await dbB.localBookRowById('local:b-v4'), isNotNull);
+      expect(await dbB.mountedRootById('root-v7'), isNotNull);
+    });
+
+    test('Drift schema dump 快照（ProgressDatabase v9 / LocalCatalogDatabase v2 / HttpCacheDatabase v9）与运行时一致', () async {
       void verifySnapshot(
         String path,
         Map<String, Map<String, _ColumnSpec>> actual,
