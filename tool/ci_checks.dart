@@ -191,8 +191,31 @@ List<String> _checkProviderLayerRules() {
 }
 
 final RegExp _uiRawExceptionPattern = RegExp(
-  r'\bon\s+(FileSystemException|Exception|SqliteException|DriftWrappedException)\b',
+  r'\bon\s+(Object|FileSystemException|Exception|SqliteException|DriftWrappedException|PlatformException|MissingPluginException|IOException)\b',
 );
+
+final RegExp _extensionDeclarationOnPattern = RegExp(
+  r'\bextension\b[^\{]*\bon\s+',
+);
+
+/// 检查单个 UI 文件源码是否包含禁止的裸异常/宽泛捕获（供门禁与单测共用）。
+List<String> scanUiRawExceptionSource(String source, String normPath) {
+  final violations = <String>[];
+  final stripped = stripDartCommentsAndStrings(source);
+  final lines = stripped.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (_extensionDeclarationOnPattern.hasMatch(line)) continue;
+    final match = _uiRawExceptionPattern.firstMatch(line);
+    if (match != null) {
+      violations.add(
+        '$normPath:${i + 1} UI 层禁止捕获裸异常 on ${match.group(1)}'
+        '（请在数据层/Action 边界映射为 ShelfFailure / ActionResult，UI 只做密封 switch）',
+      );
+    }
+  }
+  return violations;
+}
 
 List<String> _scanUiRawExceptionCatch(String dir) {
   final directory = Directory(dir);
@@ -203,17 +226,9 @@ List<String> _scanUiRawExceptionCatch(String dir) {
     if (_isGeneratedDart(entity.path)) continue;
     final norm = _normPath(entity.path);
     if (kLegacyUiRawExceptionAllowlist.contains(norm)) continue;
-    final stripped = stripDartCommentsAndStrings(entity.readAsStringSync());
-    final lines = stripped.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      final match = _uiRawExceptionPattern.firstMatch(lines[i]);
-      if (match != null) {
-        violations.add(
-          '$norm:${i + 1} UI 层禁止捕获裸异常 on ${match.group(1)}'
-          '（请在数据层/Action 边界映射为 ShelfFailure / ActionResult，UI 只做密封 switch）',
-        );
-      }
-    }
+    violations.addAll(
+      scanUiRawExceptionSource(entity.readAsStringSync(), norm),
+    );
   }
   return violations;
 }

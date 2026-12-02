@@ -49,7 +49,7 @@ docs/                        选型、环境、spec、ADR
 1. `yomu_domain` / `yomu_reader` / `yomu_sync` / `yomu_local_archive` **不得** import flutter / dio / drift / go_router。
 2. `apps/app/lib/src/screens/**` 与 `widgets/**` **不得** import `package:komga_api` 或数据库/DAO 层，只能经 Provider / Repository；`apps/app/lib/src/providers/**` **不得**直接 import `*_database.dart` / `*_dao.dart` / `package:drift/`（仅放行装配根）或 UI 控件库 `package:material_ui/`（路由与主题除外）。
 3. Widget 里不做网络/磁盘/数据库编排；只读 provider 状态 + 采集用户确认/表单 + 派发单个 intent。
-4. 业务错误在数据层或 Action 控制器边界统一映射为 `ShelfFailure` / `ActionResult<T>`（`apps/app/lib/src/data/action_result.dart`），UI 只做密封 `switch`，禁止在 `screens/` 与 `widgets/` 捕获 `FileSystemException` / 裸 `Exception` / `SqliteException` 或裸 `catch (_)`。
+4. 业务错误在数据层或 Action 控制器边界统一映射为 `ShelfFailure` / `ActionResult<T>`（`apps/app/lib/src/data/action_result.dart`），UI 只做密封 `switch`，禁止在 `screens/` 与 `widgets/` 捕获 `on Object` / `FileSystemException` / 裸 `Exception` / `SqliteException` / `PlatformException` 或裸 `catch (_)`。
 5. 设计数值只能来自 `design_system` 的 token（`AppSpacing` / `AppRadii` / `AppSizes` / `AppMotion` / `AppMaterial` / `AppShadows` / `AppShapes` / `AppTypography`），禁止魔法数字；毛玻璃与触感反馈只能经 `FrostedSurface` / `AppHaptics`（`ci.dart layers` 会拦）。页面里的玻璃控件只用 `GlassHeaderSliver` / `GlassTopBar` / `GlassSurface` / `GlassIconButton` / `GlassBarAction` / `GlassPillButton` / `GlassSegmentedControl` / `GlassSearchField` / `GlassMenuButton`，不要自己拿 `FrostedSurface` 拼标题栏。说明见 `docs/design-system.md`。
 6. 断点判断只在 `WindowSizeClass`（一次性），页面内部不要自己判断"是不是平板"。
 

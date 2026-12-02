@@ -162,6 +162,47 @@ class CloudPlaceholderFailure extends LocalBookFailure {
       );
 }
 
+/// 设备存储空间不足。
+class DiskFullFailure extends LocalBookFailure {
+  const DiskFullFailure()
+    : super(
+        ShelfFailureKind.diskFull,
+        'Storage is full',
+        hint: 'Free up some space on this device and try again.',
+      );
+}
+
+/// 本地磁盘或数据库写入失败。
+class StorageWriteFailure extends LocalBookFailure {
+  const StorageWriteFailure()
+    : super(
+        ShelfFailureKind.storageWriteFailed,
+        'Could not save to device storage',
+        hint: 'Check available space and permissions, then try again.',
+      );
+}
+
+/// 系统剪贴板读写失败。
+class ClipboardFailure extends LocalBookFailure {
+  const ClipboardFailure()
+    : super(
+        ShelfFailureKind.clipboardFailed,
+        'Could not access the clipboard',
+        hint:
+            'The system clipboard is unavailable right now. Please try again.',
+      );
+}
+
+/// 唤起系统分享面板失败。
+class ShareFailure extends LocalBookFailure {
+  const ShareFailure()
+    : super(
+        ShelfFailureKind.shareFailed,
+        'Could not open the share sheet',
+        hint: 'Try copying instead, or make sure a sharing app is available.',
+      );
+}
+
 /// 用户取消。
 class CancelledFailure extends LocalBookFailure {
   const CancelledFailure()

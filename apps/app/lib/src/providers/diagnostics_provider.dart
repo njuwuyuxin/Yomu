@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/logging/diagnostic_report_service.dart';
 import 'package:yomu/src/data/logging/log_entry.dart';
 import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/app_info_provider.dart';
+import 'package:yomu/src/providers/clipboard_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
@@ -118,21 +122,23 @@ class DiagnosticsController extends Notifier<DiagnosticsState> {
     return _service.buildBundle(metadata: metadata, extraSecrets: secrets);
   }
 
-  Future<ShareResult> shareLogs({
+  Future<ActionResult<ShareResult>> shareLogs({
     required String localeTag,
     required String shareSubject,
     required String shareBody,
   }) async {
     state = state.copyWith(isBusy: true);
     try {
-      final metadata = _collectMetadata(localeTag: localeTag);
-      final secrets = _collectDynamicSecrets();
-      return await _service.shareBundle(
-        metadata: metadata,
-        shareSubject: shareSubject,
-        shareBody: shareBody,
-        extraSecrets: secrets,
-      );
+      return await guardAction<ShareResult>(() async {
+        final metadata = _collectMetadata(localeTag: localeTag);
+        final secrets = _collectDynamicSecrets();
+        return _service.shareBundle(
+          metadata: metadata,
+          shareSubject: shareSubject,
+          shareBody: shareBody,
+          extraSecrets: secrets,
+        );
+      }, tag: 'DiagnosticsController.shareLogs');
     } finally {
       if (ref.mounted) {
         state = state.copyWith(isBusy: false);
@@ -140,11 +146,28 @@ class DiagnosticsController extends Notifier<DiagnosticsState> {
     }
   }
 
-  Future<void> clearLogs() async {
+  /// 生成脱敏诊断日志并写入系统剪贴板（统一收口读日志与剪贴板异常）。
+  Future<ActionResult<void>> copyLogs({required String localeTag}) {
+    return guardAction<void>(() async {
+      final bundle = await buildExportBundle(localeTag: localeTag);
+      try {
+        await ref.read(appClipboardProvider).writeText(bundle.content);
+      } on Exception catch (error, stack) {
+        debugPrint(
+          'DiagnosticsController.copyLogs clipboard failed: $error\n$stack',
+        );
+        throw const ClipboardFailure();
+      }
+    }, tag: 'DiagnosticsController.copyLogs');
+  }
+
+  Future<ActionResult<void>> clearLogs() async {
     state = state.copyWith(isBusy: true);
     try {
-      await _logger.clear();
-      await refresh();
+      return await guardAction<void>(() async {
+        await _logger.clear();
+        await refresh();
+      }, tag: 'DiagnosticsController.clearLogs');
     } finally {
       if (ref.mounted) {
         state = state.copyWith(isBusy: false);

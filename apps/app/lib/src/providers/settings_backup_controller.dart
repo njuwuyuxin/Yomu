@@ -1,16 +1,44 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/app_settings.dart';
 import 'package:yomu/src/data/prefs_backup.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:yomu/src/providers/clipboard_provider.dart';
 import 'package:yomu/src/providers/download_providers.dart';
 import 'package:yomu/src/providers/pinned_series_provider.dart';
 import 'package:yomu/src/providers/reader_prefs_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 
+/// 从剪贴板导入设置的密封结果，由 [SettingsBackupController.importFromClipboard] 返回。
+sealed class SettingsImportResult {
+  const SettingsImportResult();
+}
+
+final class SettingsImportSuccess extends SettingsImportResult {
+  const SettingsImportSuccess();
+}
+
+final class SettingsImportEmptyClipboard extends SettingsImportResult {
+  const SettingsImportEmptyClipboard();
+}
+
+final class SettingsImportInvalidBackup extends SettingsImportResult {
+  const SettingsImportInvalidBackup(this.error);
+
+  final PrefsBackupException error;
+}
+
+final class SettingsImportFailed extends SettingsImportResult {
+  const SettingsImportFailed(this.failure);
+
+  final ShelfFailure failure;
+}
+
 /// 设置备份与原子还原控制器（SET-02 / P1-5）。
 ///
-/// 将多控制器串联读写从 `SettingsBackupSection` 移至 Provider 层，
+/// 将多控制器串联读写、剪贴板交互与异常语义翻译统一收口在 Provider 层，
 /// 导入前先完整快照旧状态，任何一步持久化失败时回滚已提交部分，绝不留下半新半旧的设置。
 final Provider<SettingsBackupController> settingsBackupControllerProvider =
     Provider<SettingsBackupController>(SettingsBackupController.new);
@@ -30,6 +58,52 @@ class SettingsBackupController {
           .currentIds(),
     );
     return backup.encode();
+  }
+
+  /// 导出偏好 JSON 并写入系统剪贴板（统一收口读取与剪贴板异常）。
+  Future<ActionResult<void>> exportToClipboard() {
+    return guardAction<void>(() async {
+      final encoded = await exportJson();
+      try {
+        await _ref.read(appClipboardProvider).writeText(encoded);
+      } on Exception catch (error, stack) {
+        debugPrint(
+          'SettingsBackupController.exportToClipboard clipboard failed: '
+          '$error\n$stack',
+        );
+        throw const ClipboardFailure();
+      }
+    }, tag: 'SettingsBackupController.exportToClipboard');
+  }
+
+  /// 从系统剪贴板读取并原子还原备份 JSON，返回穷尽密封结果供 UI 直接展示。
+  Future<SettingsImportResult> importFromClipboard() async {
+    final String? text;
+    try {
+      text = await _ref.read(appClipboardProvider).readText();
+    } on Exception catch (error, stack) {
+      debugPrint(
+        'SettingsBackupController.importFromClipboard clipboard failed: '
+        '$error\n$stack',
+      );
+      return const SettingsImportFailed(ClipboardFailure());
+    }
+    if (text == null || text.trim().isEmpty) {
+      return const SettingsImportEmptyClipboard();
+    }
+    try {
+      await importJson(text);
+      return const SettingsImportSuccess();
+    } on PrefsBackupException catch (error) {
+      return SettingsImportInvalidBackup(error);
+    } on ShelfFailure catch (failure) {
+      return SettingsImportFailed(failure);
+    } on Exception catch (error, stack) {
+      debugPrint(
+        'SettingsBackupController.importFromClipboard failed: $error\n$stack',
+      );
+      return SettingsImportFailed(mapToShelfFailure(error));
+    }
   }
 
   /// 解析并原子还原备份 JSON；失败时回滚已写入的控制器并重新抛出异常。

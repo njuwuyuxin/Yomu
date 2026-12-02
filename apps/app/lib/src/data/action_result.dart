@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show DriftWrappedException;
+import 'package:drift/native.dart' show SqliteException;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -55,6 +57,16 @@ ShelfFailure mapToShelfFailure(
   ShelfFailureKind archiveIoKind = ShelfFailureKind.fileMissing,
 }) {
   if (error is ShelfFailure) return error;
+  if (error is DriftWrappedException) {
+    final cause = error.cause;
+    if (cause is Exception) {
+      return mapToShelfFailure(cause, archiveIoKind: archiveIoKind);
+    }
+    return const StorageWriteFailure();
+  }
+  if (error is SqliteException) {
+    return _shelfFailureFromSqlite(error);
+  }
   if (error is KomgaError) return shelfFailureOf(error);
   if (error is ArchiveException) {
     return shelfFailureFromArchive(error, ioKind: archiveIoKind);
@@ -66,6 +78,23 @@ ShelfFailure mapToShelfFailure(
     return shelfFailureFromFileSystem(error);
   }
   return UnexpectedFailure(error.toString());
+}
+
+ShelfFailure _shelfFailureFromSqlite(SqliteException error) {
+  final code = error.resultCode;
+  if (code == 13) return const DiskFullFailure(); // SQLITE_FULL
+  if (code == 11 || code == 26) {
+    return const CorruptFileFailure(); // SQLITE_CORRUPT / SQLITE_NOTADB
+  }
+  if (code == 3 || code == 8) {
+    return const PermissionDeniedFailure(); // SQLITE_PERM / SQLITE_READONLY
+  }
+  final lower = error.message.toLowerCase();
+  if (lower.contains('database or disk is full') ||
+      lower.contains('disk full')) {
+    return const DiskFullFailure();
+  }
+  return const StorageWriteFailure();
 }
 
 /// 在控制器边界执行异步命令，统一捕获已知 [Exception] 并映射为 [ActionFailure]。

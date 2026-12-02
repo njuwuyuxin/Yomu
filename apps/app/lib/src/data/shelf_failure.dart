@@ -66,6 +66,18 @@ enum ShelfFailureKind {
   /// iCloud 云端占位文件尚未下载。
   cloudPlaceholder,
 
+  /// 设备存储空间不足（ENOSPC / ERROR_DISK_FULL / SQLITE_FULL）。
+  diskFull,
+
+  /// 本地文件或数据库写入失败（I/O 错误、只读卷或数据库写入异常）。
+  storageWriteFailed,
+
+  /// 系统剪贴板读写失败。
+  clipboardFailed,
+
+  /// 唤起系统分享面板或导出附件失败。
+  shareFailed,
+
   /// 用户主动取消（不是故障）。
   cancelled,
 }

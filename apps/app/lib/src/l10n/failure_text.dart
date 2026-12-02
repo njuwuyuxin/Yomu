@@ -33,6 +33,10 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.pageOutOfRange => failurePageOutOfRangeTitle,
     ShelfFailureKind.pageImageDecodeFailed => failurePageImageDecodeFailedTitle,
     ShelfFailureKind.cloudPlaceholder => failureCloudPlaceholderTitle,
+    ShelfFailureKind.diskFull => failureDiskFullTitle,
+    ShelfFailureKind.storageWriteFailed => failureStorageWriteFailedTitle,
+    ShelfFailureKind.clipboardFailed => failureClipboardFailedTitle,
+    ShelfFailureKind.shareFailed => failureShareFailedTitle,
     ShelfFailureKind.cancelled => failureCancelledTitle,
   };
 
@@ -60,6 +64,10 @@ extension ShelfFailureText on AppLocalizations {
     ShelfFailureKind.pageOutOfRange => failurePageOutOfRangeHint,
     ShelfFailureKind.pageImageDecodeFailed => failurePageImageDecodeFailedHint,
     ShelfFailureKind.cloudPlaceholder => failureCloudPlaceholderHint,
+    ShelfFailureKind.diskFull => failureDiskFullHint,
+    ShelfFailureKind.storageWriteFailed => failureStorageWriteFailedHint,
+    ShelfFailureKind.clipboardFailed => failureClipboardFailedHint,
+    ShelfFailureKind.shareFailed => failureShareFailedHint,
     ShelfFailureKind.cancelled => failureCancelledHint,
   };
 }

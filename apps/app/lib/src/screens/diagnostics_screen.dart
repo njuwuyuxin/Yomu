@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/l10n/failure_text.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/providers/app_info_provider.dart';
 import 'package:yomu/src/providers/diagnostics_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/diagnostic_log_tile.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
@@ -200,6 +200,7 @@ class DiagnosticsScreen extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final appInfo = ref.read(appInfoProvider).value;
     final versionLabel = appInfo?.label ?? kFallbackAppVersion;
     final supportEmail = ref.read(diagnosticsControllerProvider).supportEmail;
@@ -209,19 +210,20 @@ class DiagnosticsScreen extends ConsumerWidget {
         ? l10n.diagnosticsShareBody
         : l10n.diagnosticsShareBodyWithEmail(supportEmail);
 
-    try {
-      await ref
-          .read(diagnosticsControllerProvider.notifier)
-          .shareLogs(
-            localeTag: localeTag,
-            shareSubject: subject,
-            shareBody: body,
-          );
-    } on Object catch (error) {
-      debugPrint('DiagnosticsScreen: share failed: $error');
-      if (context.mounted) {
-        _toast(context, l10n.failureTitle(failureKindOf(error)));
-      }
+    final result = await ref
+        .read(diagnosticsControllerProvider.notifier)
+        .shareLogs(
+          localeTag: localeTag,
+          shareSubject: subject,
+          shareBody: body,
+        );
+    switch (result) {
+      case ActionSuccess<Object?>() || ActionCancelled<Object?>():
+        break;
+      case ActionFailure<Object?>(:final failure):
+        if (context.mounted) {
+          showFailureSnackBar(messenger, l10n, failure);
+        }
     }
   }
 
@@ -230,19 +232,19 @@ class DiagnosticsScreen extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final localeTag = Localizations.localeOf(context).toLanguageTag();
-    try {
-      final bundle = await ref
-          .read(diagnosticsControllerProvider.notifier)
-          .buildExportBundle(localeTag: localeTag);
-      await Clipboard.setData(ClipboardData(text: bundle.content));
-      if (!context.mounted) return;
-      _toast(context, l10n.diagnosticsCopyDone);
-    } on Object catch (error) {
-      debugPrint('DiagnosticsScreen: copy failed: $error');
-      if (context.mounted) {
-        _toast(context, l10n.failureTitle(failureKindOf(error)));
-      }
+    final result = await ref
+        .read(diagnosticsControllerProvider.notifier)
+        .copyLogs(localeTag: localeTag);
+    if (!context.mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.diagnosticsCopyDone);
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -251,6 +253,7 @@ class DiagnosticsScreen extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
@@ -272,21 +275,17 @@ class DiagnosticsScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
-    try {
-      await ref.read(diagnosticsControllerProvider.notifier).clearLogs();
-      if (!context.mounted) return;
-      _toast(context, l10n.diagnosticsClearDone);
-    } on Object catch (error) {
-      debugPrint('DiagnosticsScreen: clear failed: $error');
-      if (context.mounted) {
-        _toast(context, l10n.failureTitle(failureKindOf(error)));
-      }
+    final result = await ref
+        .read(diagnosticsControllerProvider.notifier)
+        .clearLogs();
+    if (!context.mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.diagnosticsClearDone);
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
-  }
-
-  void _toast(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 }

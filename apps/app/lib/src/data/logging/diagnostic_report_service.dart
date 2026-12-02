@@ -7,6 +7,7 @@ import 'package:yomu/src/config/distribution_config.dart';
 import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/logging/log_entry.dart';
 import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 
 /// 组装完成的脱敏诊断日志包（既可用于系统分享/邮件附件，也可直接交给未来远程上传器）。
 class DiagnosticLogBundle {
@@ -96,6 +97,9 @@ class DiagnosticReportService {
   }
 
   /// 将脱敏诊断包写入临时文件并唤起系统分享面板（支持选邮件附件 / IM / 保存到文件）。
+  ///
+  /// 临时文件写入失败会保留原始 [FileSystemException]（供上层识别磁盘满/无权限）；
+  /// 系统分享组件调起失败则统一翻译为 [ShareFailure]。
   Future<ShareResult> shareBundle({
     required DiagnosticMetadata metadata,
     required String shareSubject,
@@ -107,12 +111,20 @@ class DiagnosticReportService {
       extraSecrets: extraSecrets,
     );
     final filePath = await _writeTempFile(bundle.fileName, bundle.content);
-    return _shareHandler(
-      filePath: filePath,
-      fileName: bundle.fileName,
-      subject: shareSubject,
-      text: shareBody,
-    );
+    try {
+      return await _shareHandler(
+        filePath: filePath,
+        fileName: bundle.fileName,
+        subject: shareSubject,
+        text: shareBody,
+      );
+    } on ShelfFailure {
+      rethrow;
+    } on FileSystemException {
+      rethrow;
+    } on Exception {
+      throw const ShareFailure();
+    }
   }
 
   Future<String> _writeTempFile(String fileName, String content) async {

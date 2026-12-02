@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -13,6 +15,7 @@ import 'package:yomu/src/data/logging/rolling_file_log_sink.dart';
 import 'package:yomu/src/data/reader_prefs_store.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/app_info_provider.dart';
+import 'package:yomu/src/providers/clipboard_provider.dart';
 import 'package:yomu/src/providers/diagnostics_provider.dart';
 import 'package:yomu/src/providers/reader_prefs_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
@@ -201,4 +204,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('diagnostics-page'), findsOneWidget);
   });
+
+  testWidgets('诊断日志页按真实原因提示磁盘满、分享失败与剪贴板失败', (WidgetTester tester) async {
+    final fixedNow = DateTime.utc(2026, 12, 1, 12, 0, 0);
+    final logger = AppLogger(sink: RollingFileLogSink(), clock: () => fixedNow);
+    logger.info('Sync', 'Completed sync batch');
+
+    var failMode = 'diskFull';
+    final service = DiagnosticReportService(
+      logger: logger,
+      clock: () => fixedNow,
+      fileWriter: (String fileName, String content) async {
+        if (failMode == 'diskFull') {
+          throw const FileSystemException(
+            'Write failed',
+            '/tmp/log.txt',
+            OSError('No space left on device', 28),
+          );
+        }
+        return '/tmp/$fileName';
+      },
+      shareHandler:
+          ({
+            required String filePath,
+            required String fileName,
+            required String subject,
+            required String text,
+          }) async {
+            throw PlatformException(code: 'share_unavailable');
+          },
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appLoggerProvider.overrideWithValue(logger),
+          diagnosticReportServiceProvider.overrideWithValue(service),
+          appClipboardProvider.overrideWithValue(_FailingClipboard()),
+          appInfoProvider.overrideWith(
+            (Ref ref) async =>
+                const AppInfo(version: '0.2.6', buildNumber: '8'),
+          ),
+          serverStoreProvider.overrideWithValue(InMemoryServerStore()),
+          settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.light(),
+          home: const DiagnosticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 导出写临时文件遇到磁盘满：明确提示 Storage is full。
+    await tester.tap(find.byKey(const Key('diagnostics-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('Storage is full'), findsOneWidget);
+    expect(find.text('Failed to load'), findsNothing);
+
+    // 2. 写文件成功但系统分享面板调起失败：明确提示分享失败。
+    failMode = 'shareError';
+    await tester.tap(find.byKey(const Key('diagnostics-share')));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't open the share sheet"), findsOneWidget);
+
+    // 3. 复制日志时剪贴板失败：明确提示剪贴板不可用。
+    await tester.tap(find.byKey(const Key('diagnostics-copy')));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't access the clipboard"), findsOneWidget);
+  });
+}
+
+final class _FailingClipboard implements AppClipboard {
+  @override
+  Future<String?> readText() async =>
+      throw PlatformException(code: 'clipboard_error');
+
+  @override
+  Future<void> writeText(String text) async =>
+      throw PlatformException(code: 'clipboard_error');
 }

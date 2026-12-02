@@ -1,17 +1,18 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/prefs_backup.dart';
-import 'package:yomu/src/l10n/failure_text.dart';
 import 'package:yomu/src/providers/settings_backup_controller.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
 /// 设置页的"备份"分组（SET-02）：导出到剪贴板 / 从剪贴板导入。
 ///
-/// 编排与原子回滚交由 [SettingsBackupController] 承担，本 Widget 只负责弹窗、剪贴板与提示。
+/// 编排、剪贴板交互、异常语义翻译与原子回滚全部交由 [SettingsBackupController] 承担，
+/// 本 Widget 只负责二次确认弹窗与结果提示。
 class SettingsBackupSection extends ConsumerWidget {
   const SettingsBackupSection({super.key});
 
@@ -44,18 +45,18 @@ class SettingsBackupSection extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
-    try {
-      final encoded = await ref
-          .read(settingsBackupControllerProvider)
-          .exportJson();
-      await Clipboard.setData(ClipboardData(text: encoded));
-      if (!context.mounted) return;
-      _toast(context, l10n.settingsExportDone);
-    } on Object catch (error) {
-      debugPrint('SettingsBackupSection: export failed: $error');
-      if (context.mounted) {
-        _toast(context, l10n.failureTitle(failureKindOf(error)));
-      }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await ref
+        .read(settingsBackupControllerProvider)
+        .exportToClipboard();
+    if (!context.mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.settingsExportDone);
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -64,6 +65,7 @@ class SettingsBackupSection extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
@@ -83,25 +85,21 @@ class SettingsBackupSection extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
 
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || text.trim().isEmpty) {
-      if (context.mounted) _toast(context, l10n.settingsImportEmpty);
-      return;
-    }
+    final result = await ref
+        .read(settingsBackupControllerProvider)
+        .importFromClipboard();
     if (!context.mounted) return;
-    try {
-      await ref.read(settingsBackupControllerProvider).importJson(text);
-      if (context.mounted) _toast(context, l10n.settingsImportDone);
-    } on PrefsBackupException catch (error) {
-      if (context.mounted) _toast(context, _backupErrorText(l10n, error));
-    } on Object catch (error) {
-      debugPrint('SettingsBackupSection: import failed: $error');
-      if (context.mounted) {
-        _toast(context, l10n.failureTitle(failureKindOf(error)));
-      }
+    switch (result) {
+      case SettingsImportSuccess():
+        showActionSnackBar(messenger, l10n.settingsImportDone);
+      case SettingsImportEmptyClipboard():
+        showActionSnackBar(messenger, l10n.settingsImportEmpty);
+      case SettingsImportInvalidBackup(:final error):
+        showActionSnackBar(messenger, _backupErrorText(l10n, error));
+      case SettingsImportFailed(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -113,10 +111,4 @@ class SettingsBackupSection extends ConsumerWidget {
           l10n.backupErrorUnsupportedVersion(error.version ?? 0),
         PrefsBackupErrorKind.invalidPrefs => l10n.backupErrorInvalidPrefs,
       };
-
-  void _toast(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
 }

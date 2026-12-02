@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../tool/ci_checks.dart';
 import '../../../../tool/ci_dart_scanner.dart';
 
 void main() {
@@ -165,5 +166,35 @@ enum EnhancedMode {
         expect(blocks.single.lineCount, 6);
       },
     );
+
+    test('scanUiRawExceptionSource blocks on Object and PlatformException in UI while allowing ShelfFailure and extensions', () {
+      const source = '''
+extension _ObjHelper on Object {
+  String get label => toString();
+}
+
+void demo() {
+  try {
+    doWork();
+  } on ShelfFailure catch (f) {
+    handle(f);
+  } on Object catch (e) {
+    log(e);
+  } on PlatformException catch (e) {
+    log(e);
+  } on FileSystemException {
+    log('fs');
+  }
+}
+''';
+      final violations = scanUiRawExceptionSource(
+        source,
+        'apps/app/lib/src/screens/demo_screen.dart',
+      );
+      expect(violations, hasLength(3));
+      expect(violations[0], contains('on Object'));
+      expect(violations[1], contains('on PlatformException'));
+      expect(violations[2], contains('on FileSystemException'));
+    });
   });
 }
