@@ -93,8 +93,15 @@ def _clean_screenshot(src: pathlib.Path) -> Image.Image:
 
 
 def build_screenshots() -> None:
-    """两张手机截图 -> WebP。宽度保持 720（等于 2x 显示宽度）。"""
-    for name in ("library", "reader_curl"):
+    """真机与平板静态截图 -> WebP。手机截图宽度保持 720（2x 显示宽度）。"""
+    for name in (
+        "library",
+        "reader_curl",
+        "local_center",
+        "series_detail",
+        "eink_shelf",
+        "spread_curl",
+    ):
         src = SRC / "screenshots" / f"{name}.png"
         dst = OUT_IMG / f"{name.replace('_', '-')}.webp"
         _clean_screenshot(src).save(dst, "WEBP", quality=84, method=6)

@@ -119,13 +119,21 @@
           <div class="reading-grid">
             <figure class="reading-figure">
               <div class="shot-mount">
-                <img
-                  src="/assets/img/reader-curl.webp"
-                  width="720"
-                  height="1600"
-                  alt="Yomu single-page reader displaying a shader-rendered page curl over black-and-white manga artwork"
-                  loading="lazy"
-                />
+                <picture>
+                  <source
+                    media="(prefers-reduced-motion: reduce)"
+                    srcset="/assets/img/reader-curl.webp"
+                    type="image/webp"
+                  />
+                  <img
+                    src="/assets/img/reader-curl-anim.webp"
+                    width="480"
+                    height="1066"
+                    alt="Animated capture of Yomu single-page reader displaying a cylindrical shader page curl across black-and-white manga pages"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </picture>
               </div>
               <figcaption class="shot-caption">Shader page curl in single-page mode</figcaption>
             </figure>
@@ -154,6 +162,35 @@
                 </li>
               </ul>
             </div>
+          </div>
+
+          <div class="spread-showcase">
+            <div class="spread-copy">
+              <h3>Two-page spreads on tablets</h3>
+              <p>
+                Landscape reading pairs facing pages automatically while keeping volume covers and panoramic double-page spreads intact, complete with full-width shader page curls.
+              </p>
+            </div>
+            <figure class="spread-figure">
+              <div class="shot-mount shot-mount--wide">
+                <picture>
+                  <source
+                    media="(prefers-reduced-motion: reduce)"
+                    srcset="/assets/img/spread-curl.webp"
+                    type="image/webp"
+                  />
+                  <img
+                    src="/assets/img/spread-curl-anim.webp"
+                    width="680"
+                    height="476"
+                    alt="Animated capture of Yomu tablet two-page spread curling open into a panoramic manga spread"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </picture>
+              </div>
+              <figcaption class="shot-caption">Two-page spread curling into a full panorama</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -219,6 +256,56 @@
                 Account login mints a revocable client API key without storing your password. Credentials live in OS Keychain or Keystore, progress writes locally first, and reverse-proxy subpaths work out of the box.
               </p>
             </article>
+          </div>
+
+          <div class="gallery-block">
+            <div class="gallery-head">
+              <h3>Inside the app</h3>
+              <p>Captured directly from Yomu v__VERSION__: local and WebDAV / SMB mount management, series metadata detail, and dedicated E-Ink styling.</p>
+            </div>
+            <div class="gallery-strip">
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/local-center.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu Local Library Management Center showing external folder mounts, WebDAV and SMB network mounts, smart series organizer, Wi-Fi transfer, and password dictionary"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">Local library &amp; WebDAV / SMB mount center</figcaption>
+              </figure>
+
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/series-detail.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu series detail screen with frosted cover header, ComicInfo author and genre tags, and volume list"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">Series detail &amp; ComicInfo metadata</figcaption>
+              </figure>
+
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/eink-shelf.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu E-Ink mode shelf using pure white canvas, crisp black borders, and zero shadows"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">High-contrast pure B&amp;W E-Ink theme</figcaption>
+              </figure>
+            </div>
           </div>
         </div>
       </section>
@@ -327,7 +414,12 @@
                 </a>
               </div>
               <p class="footnote">
-                Yomu is an independent open-source client and is not affiliated with the <a href="https://komga.org">Komga</a> project.
+                Release demos and updates are also shared on
+                <a
+                  href="https://www.xiaohongshu.com/user/profile/61c94fe7000000001000ed34"
+                  rel="noopener noreferrer"
+                >Xiaohongshu</a>. Yomu is an independent open-source client and is not affiliated with the
+                <a href="https://komga.org">Komga</a> project.
               </p>
             </div>
           </div>
@@ -342,6 +434,10 @@
           <a href="https://github.com/njuwuyuxin/Yomu">GitHub</a>
           <a href="https://github.com/njuwuyuxin/Yomu/releases">Releases</a>
           <a href="https://github.com/njuwuyuxin/Yomu/blob/main/CHANGELOG.md">Changelog</a>
+          <a
+            href="https://www.xiaohongshu.com/user/profile/61c94fe7000000001000ed34"
+            rel="noopener noreferrer"
+          >Xiaohongshu</a>
           <a href="https://komga.org">Komga</a>
           <a href="/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
         </div>

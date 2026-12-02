@@ -118,13 +118,21 @@
           <div class="reading-grid">
             <figure class="reading-figure">
               <div class="shot-mount">
-                <img
-                  src="/assets/img/reader-curl.webp"
-                  width="720"
-                  height="1600"
-                  alt="Yomu 单页阅读器界面：着色器绘制真实页角卷曲，露出下一页黑白漫画画面"
-                  loading="lazy"
-                />
+                <picture>
+                  <source
+                    media="(prefers-reduced-motion: reduce)"
+                    srcset="/assets/img/reader-curl.webp"
+                    type="image/webp"
+                  />
+                  <img
+                    src="/assets/img/reader-curl-anim.webp"
+                    width="480"
+                    height="1066"
+                    alt="Yomu 单页阅读器动态演示：着色器绘制真实页角卷曲与阴影，流畅翻至下一页黑白漫画画面"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </picture>
               </div>
               <figcaption class="shot-caption">单页模式下的着色器真实卷页</figcaption>
             </figure>
@@ -153,6 +161,35 @@
                 </li>
               </ul>
             </div>
+          </div>
+
+          <div class="spread-showcase">
+            <div class="spread-copy">
+              <h3>平板横屏双页跨页</h3>
+              <p>
+                横屏阅读自动配对左右两页，遇到单行本封面或宽幅跨页原图时自动完整铺开，避免把整幅跨页切成两半；圆柱卷页着色器同样适配双页画布。
+              </p>
+            </div>
+            <figure class="spread-figure">
+              <div class="shot-mount shot-mount--wide">
+                <picture>
+                  <source
+                    media="(prefers-reduced-motion: reduce)"
+                    srcset="/assets/img/spread-curl.webp"
+                    type="image/webp"
+                  />
+                  <img
+                    src="/assets/img/spread-curl-anim.webp"
+                    width="680"
+                    height="476"
+                    alt="Yomu 平板双页阅读器动态演示：双页漫画经着色器卷页后完整展开为跨页全景画面"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </picture>
+              </div>
+              <figcaption class="shot-caption">双页模式下卷页展开跨页全景</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -218,6 +255,56 @@
                 账号登录仅用于换取独立可吊销 API Key，本地不保存密码；凭据与归档密码均存入系统钥匙串。进度先落本地再对账补交，支持反代子路径、批量整本下载与离线回退。
               </p>
             </article>
+          </div>
+
+          <div class="gallery-block">
+            <div class="gallery-head">
+              <h3>实机界面一览</h3>
+              <p>以下均为 Yomu v__VERSION__ 真机渲染截图：本地与网络挂载中心、系列元数据详情与电子墨水屏主题。</p>
+            </div>
+            <div class="gallery-strip">
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/local-center.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu 本地书库管理中心：集中提供外部目录挂载、WebDAV 与 SMB 网络目录挂载、智能整理零散系列、Wi-Fi 传书与常用解压密码词典"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">本地书库与 WebDAV / SMB 挂载中心</figcaption>
+              </figure>
+
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/series-detail.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu 系列详情页：封面氛围虚化顶栏、ComicInfo 元数据作者与标签以及完整单行本列表"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">系列详情与 ComicInfo 元数据</figcaption>
+              </figure>
+
+              <figure class="gallery-item">
+                <div class="shot-mount">
+                  <img
+                    src="/assets/img/eink-shelf.webp"
+                    width="720"
+                    height="1600"
+                    alt="Yomu 电子墨水屏模式书架：纯白底色、纯黑边框与无阴影高对比导航栏"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <figcaption class="shot-caption">电子墨水屏纯黑白高对比主题</figcaption>
+              </figure>
+            </div>
           </div>
         </div>
       </section>
@@ -325,7 +412,12 @@
                 </a>
               </div>
               <p class="footnote">
-                Yomu 为独立开源第三方客户端，与 <a href="https://komga.org">Komga</a> 官方项目无隶属关系。
+                版本更新动态与演示视频也会同步发布在
+                <a
+                  href="https://www.xiaohongshu.com/user/profile/61c94fe7000000001000ed34"
+                  rel="noopener noreferrer"
+                >小红书主页</a>。Yomu 为独立开源第三方客户端，与
+                <a href="https://komga.org">Komga</a> 官方项目无隶属关系。
               </p>
             </div>
           </div>
@@ -340,6 +432,10 @@
           <a href="https://github.com/njuwuyuxin/Yomu">GitHub</a>
           <a href="https://github.com/njuwuyuxin/Yomu/releases">Releases</a>
           <a href="https://github.com/njuwuyuxin/Yomu/blob/main/CHANGELOG.md">更新日志</a>
+          <a
+            href="https://www.xiaohongshu.com/user/profile/61c94fe7000000001000ed34"
+            rel="noopener noreferrer"
+          >小红书</a>
           <a href="https://komga.org">Komga</a>
           <a href="/en/" hreflang="en" lang="en">English</a>
         </div>

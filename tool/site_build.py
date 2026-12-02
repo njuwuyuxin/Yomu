@@ -157,6 +157,11 @@ class _HtmlInspector(HTMLParser):
             self.link_rels.append((amap.get("rel", "").lower(), amap["href"].strip()))
         if t in {"img", "source", "script", "iframe"} and "src" in amap:
             self.refs.append((t, "src", amap["src"].strip()))
+        if t in {"img", "source"} and "srcset" in amap:
+            for item in amap["srcset"].split(","):
+                parts = item.strip().split()
+                if parts:
+                    self.refs.append((t, "srcset", parts[0]))
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
@@ -274,8 +279,8 @@ def check_site(out_dir: pathlib.Path, origin: str, *, check_cname: bool) -> list
             if not val or val.startswith(("#", "mailto:", "tel:")):
                 continue
             if val.startswith(("http://", "https://")):
-                if tag == "img":
-                    errors.append(f"{rel}: 禁止外链图片 <img src={val!r}>")
+                if tag in {"img", "source"}:
+                    errors.append(f"{rel}: 禁止外链媒体 <{tag} {attr}={val!r}>")
                 continue
             if not val.startswith("/"):
                 errors.append(f"{rel}: 站内引用必须使用根绝对路径，发现 <{tag} {attr}={val!r}>")

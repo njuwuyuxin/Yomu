@@ -422,11 +422,19 @@ code {
   box-shadow: var(--edge-stock), var(--cast-mount);
 }
 
+.shot-mount picture {
+  display: block;
+}
+
 .shot-mount img {
   display: block;
   width: 100%;
   border-radius: var(--radius-panel);
   box-shadow: var(--edge-shot);
+}
+
+.shot-mount--wide {
+  max-width: 560px;
 }
 
 .shot-caption {
@@ -518,6 +526,35 @@ code {
   color: var(--color-ink-2);
 }
 
+.spread-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  gap: clamp(28px, 4.5vw, 56px);
+  align-items: center;
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.spread-copy h3 {
+  font-size: var(--text-lg);
+  line-height: 1.24;
+  letter-spacing: var(--tracking-heading);
+  text-wrap: balance;
+}
+
+.spread-copy p {
+  margin-top: var(--space-3);
+  color: var(--color-ink-2);
+}
+
+.spread-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 /* ---------- 多源书库：四张棉纸索引卡（2×2，无悬停跳动） ---------- */
 
 .sheets {
@@ -550,6 +587,41 @@ code {
 .sheet p {
   margin-top: var(--space-3);
   color: var(--color-ink-2);
+}
+
+.gallery-block {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.gallery-head {
+  max-width: 38em;
+}
+
+.gallery-head p {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.gallery-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+  align-items: start;
+}
+
+.gallery-item {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gallery-item .shot-mount {
+  max-width: 248px;
 }
 
 /* ---------- 墨色对比带：工程与设备适配 ---------- */
@@ -788,6 +860,7 @@ code {
 @media (max-width: 900px) {
   .hero .wrap,
   .reading-grid,
+  .spread-showcase,
   .board-grid,
   .install-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -802,7 +875,12 @@ code {
     max-width: 248px;
   }
 
-  .sheets {
+  .shot-mount--wide {
+    max-width: 100%;
+  }
+
+  .sheets,
+  .gallery-strip {
     grid-template-columns: minmax(0, 1fr);
   }
 }
