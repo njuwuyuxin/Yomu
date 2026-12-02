@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';

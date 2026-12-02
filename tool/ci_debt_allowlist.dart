@@ -9,15 +9,11 @@ const Set<String> kSealedPartAllowed = <String>{
   'apps/app/lib/src/data/shelf_failure.dart',
 };
 
-/// 存量非生成 `part` 宿主文件（将在阶段 3–4 逐步重构清零）。
+/// 存量非生成 `part` 宿主文件（将在后续批次逐步重构清零）。
 const Set<String> kLegacyNonGeneratedPartAllowlist = <String>{
   'apps/app/lib/src/data/cache/http_cache_database.dart',
-  'apps/app/lib/src/data/local/external_directory_scanner.dart',
   'apps/app/lib/src/data/progress/progress_database.dart',
-  'apps/app/lib/src/providers/local_library_scan_controller.dart',
-  'apps/app/lib/src/screens/library_screen.dart',
   'apps/app/lib/src/screens/series_detail_screen.dart',
-  'apps/app/lib/src/widgets/reader_paged_view.dart',
   'apps/app/lib/src/widgets/reader_thumbnail_strip.dart',
   'apps/app/lib/src/widgets/shelf_header_bar.dart',
   'packages/komga_api/lib/src/session.dart',
@@ -25,24 +21,17 @@ const Set<String> kLegacyNonGeneratedPartAllowlist = <String>{
   'packages/yomu_design_system/lib/src/components/series_tile.dart',
 };
 
-/// 存量 `mixin ... on State / ConsumerState / Notifier` 切块文件（阶段 3 清零）。
+/// 存量 `mixin ... on State / ConsumerState / Notifier` 切块文件（仅剩 1 处待清零）。
 const Set<String> kLegacyStateMixinAllowlist = <String>{
-  'apps/app/lib/src/providers/local_library_scan_controller_scan.dart',
-  'apps/app/lib/src/screens/library_screen_batch.dart',
-  'apps/app/lib/src/screens/library_screen_shelf.dart',
   'apps/app/lib/src/screens/series_detail_screen_batch.dart',
-  'apps/app/lib/src/widgets/reader_page_turn.dart',
 };
 
 /// 存量逻辑单元聚合体量（主文件 + 非生成 part + 同包自我 extension）超限棘轮表：
 /// 键为宿主规范化路径，值为当前允许的最大聚合行数（只减不增）。
 const Map<String, int> kLegacyLogicalUnitLineCaps = <String, int>{
   'apps/app/lib/src/data/cache/http_cache_database.dart': 620,
-  'apps/app/lib/src/data/local/external_directory_scanner.dart': 600,
   'apps/app/lib/src/data/progress/progress_database.dart': 3100,
-  'apps/app/lib/src/screens/library_screen.dart': 720,
   'apps/app/lib/src/screens/series_detail_screen.dart': 520,
-  'apps/app/lib/src/widgets/reader_paged_view.dart': 1525,
   'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 515,
   'apps/app/lib/src/widgets/shelf_header_bar.dart': 575,
   'packages/komga_api/lib/src/session.dart': 750,
@@ -56,15 +45,13 @@ const Set<String> kProviderCompositionRootAllowlist = <String>{
 };
 
 /// 存量 `providers/` 中直接 import `*_database.dart` / `*_dao.dart` / `package:drift/` 的文件
-/// （阶段 3–4 逐步收口到 Repository 层，只减不增）。
+/// （阶段 4 物理拆库与仓储收口时清零，只减不增）。
 const Set<String> kLegacyProviderDbAccessAllowlist = <String>{
   'apps/app/lib/src/providers/download_providers.dart',
   'apps/app/lib/src/providers/downloads_controller.dart',
   'apps/app/lib/src/providers/external_roots_providers.dart',
   'apps/app/lib/src/providers/local_folder_tree_provider.dart',
   'apps/app/lib/src/providers/local_import_provider.dart',
-  'apps/app/lib/src/providers/local_library_center_provider.dart',
-  'apps/app/lib/src/providers/local_library_scan_controller.dart',
   'apps/app/lib/src/providers/local_storage_provider.dart',
   'apps/app/lib/src/providers/reader_toc_providers.dart',
   'apps/app/lib/src/providers/reading_history_provider.dart',
@@ -80,13 +67,10 @@ const Set<String> kProviderMaterialAllowlist = <String>{
 const Set<String> kLegacyProviderMaterialAllowlist = <String>{};
 
 /// 存量 `screens/` 与 `widgets/` 中捕获底层 `on Exception` / `on FileSystemException` 的文件。
-/// 业务编排点（`series_book_row.dart`、`reader_top_bar.dart`）已清零；
-/// 剩余多为 Skia 着色器/图片解码底层降级与零星待收口页面。
 const Set<String> kLegacyUiRawExceptionAllowlist = <String>{
   'apps/app/lib/src/screens/settings_screen.dart',
   'apps/app/lib/src/widgets/curl_sheets.dart',
   'apps/app/lib/src/widgets/page_curl.dart',
-  'apps/app/lib/src/widgets/reader_curl_plan.dart',
   'apps/app/lib/src/widgets/reader_tall_page_tile.dart',
   'apps/app/lib/src/widgets/remote_directory_picker_sheet.dart',
 };

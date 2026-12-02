@@ -1,8 +1,10 @@
-part of 'reader_paged_view.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 /// 卷页纸面/纸背迟到加载时的平滑淡入控制器，避免纯白背面落地瞬间突变成图片。
-final class _CurlFaceFade {
-  _CurlFaceFade({required TickerProvider vsync, required this.onTick}) {
+final class ReaderCurlFaceFade {
+  ReaderCurlFaceFade({required TickerProvider vsync, required this.onTick}) {
     _controller = AnimationController(vsync: vsync, duration: _kDuration)
       ..addListener(_handleTick)
       ..addStatusListener(_handleStatus);

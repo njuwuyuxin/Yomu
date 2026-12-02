@@ -1,13 +1,19 @@
-part of 'reader_paged_view.dart';
+import 'dart:ui' show Rect;
+
+import 'package:yomu/src/widgets/reader_page.dart'
+    show kFallbackPageHeight, kFallbackPageWidth;
+import 'package:yomu_reader/yomu_reader.dart';
 
 /// 双页展开时半边书页的几何与源图矩形（宽页跨页图时 `clip` 为半页、`image` 为整张宽页）。
-typedef _HalfSheet = ({int page, Rect clip, Rect image});
+typedef HalfSheet = ({int page, Rect clip, Rect image});
 
-/// 一屏（1–2 页）的绘制矩形与页序。
-class _SpreadFrame {
-  const _SpreadFrame({
+/// 一屏（1–2 页）的绘制矩形、页序与聚合逻辑像素尺寸。
+final class SpreadFrame {
+  const SpreadFrame({
     required this.order,
     required this.sizes,
+    required this.totalWidth,
+    required this.maxHeight,
     required this.layout,
     required this.content,
     required this.slots,
@@ -17,6 +23,8 @@ class _SpreadFrame {
 
   final List<int> order;
   final Map<int, int> sizes;
+  final int totalWidth;
+  final int maxHeight;
   final PagedLayout layout;
   final Rect content;
 
@@ -31,7 +39,7 @@ class _SpreadFrame {
 
   /// 若这一屏对应摊开的双页书本（两张单页，或双页模式下的一张宽页跨页图），
   /// 返回（左半页, 右半页）；单独居中页（如封面）返回 null。
-  (_HalfSheet, _HalfSheet)? get openBookHalves {
+  (HalfSheet, HalfSheet)? get openBookHalves {
     if (order.length == 2) {
       final left = order[0];
       final right = order[1];
@@ -65,16 +73,92 @@ class _SpreadFrame {
   }
 }
 
+/// 根据跨页每页的有效像素尺寸，纯计算外接内容框与各页 slot 矩形。
+SpreadFrame buildSpreadFrame({
+  required List<int> spread,
+  required SizeD viewport,
+  required ({int width, int height}) Function(int index) dimensionsAt,
+  required bool rightToLeft,
+  required FitMode fit,
+  required ReadingMode mode,
+  required bool doublePage,
+  required double zoomFactor,
+  required double panX,
+  required double panY,
+  required PageHalf half,
+}) {
+  final order = visualOrder(spread, rightToLeft: rightToLeft);
+  final effectiveHalf = order.length == 1 ? half : PageHalf.full;
+  final sizes = <int, int>{};
+  var totalWidth = 0;
+  var maxHeight = 0;
+  for (final index in order) {
+    final dims = dimensionsAt(index);
+    final w = effectiveHalf.effectiveWidth(dims.width);
+    sizes[index] = w;
+    totalWidth += w;
+    if (dims.height > maxHeight) maxHeight = dims.height;
+  }
+  if (totalWidth <= 0) totalWidth = kFallbackPageWidth;
+  if (maxHeight <= 0) maxHeight = kFallbackPageHeight;
+  final layout = computePagedLayout(
+    pageWidth: totalWidth,
+    pageHeight: maxHeight,
+    viewport: viewport,
+    fit: fit,
+    mode: mode,
+    zoomFactor: zoomFactor,
+    panX: panX,
+    panY: panY,
+  );
+  final content = Rect.fromLTWH(
+    layout.content.left,
+    layout.content.top,
+    layout.content.width,
+    layout.content.height,
+  );
+  // 每页按宽度比例占一格、竖直居中（和 contain 的图严格对齐，卷页起手才不跳）。
+  final slots = <int, Rect>{};
+  final scale = totalWidth <= 0 ? 0.0 : content.width / totalWidth;
+  var left = content.left;
+  for (final index in order) {
+    final w = sizes[index]! * scale;
+    final h = dimensionsAt(index).height * scale;
+    final fitted = h <= 0 || h > content.height ? content.height : h;
+    final top = content.top + (content.height - fitted) / 2;
+    slots[index] = Rect.fromLTWH(left, top, w, fitted);
+    left += w;
+  }
+  final soloDims = order.length == 1 ? dimensionsAt(order.first) : null;
+  final wideSolo =
+      doublePage &&
+      soloDims != null &&
+      PageAspect(
+        width: soloDims.width.toDouble(),
+        height: soloDims.height.toDouble(),
+      ).isWide();
+  return SpreadFrame(
+    order: order,
+    sizes: sizes,
+    totalWidth: totalWidth,
+    maxHeight: maxHeight,
+    layout: layout,
+    content: content,
+    slots: slots,
+    wideSolo: wideSolo,
+    half: effectiveHalf,
+  );
+}
+
 /// 一次卷页要画什么：被卷的纸、纸背、垫在下面的页，以及手指运动。
 ///
 /// 把"翻之前的屏 A"和"翻之后的屏 B"统一起来看（往前翻 A = 当前、B = 下一屏；
 /// 往回翻 A = 上一屏、B = 当前，路径倒放）：
-///
 /// - 单页：卷的是 A 那页，下面垫 B 那页；纸背是纸底色 + 透印。
 /// - 双页（含双页与宽页跨页图互翻）：卷的是 A 掀起那一侧的半页（RTL 左半、LTR 右半），
 ///   铰接在书脊上，翻过去平落在另一半；纸背就是 B 同侧落地的那半页。下面垫 B 掀起侧 + A 落地侧。
-class _CurlPlan {
-  const _CurlPlan({
+final class CurlPlan {
+  const CurlPlan({
     required this.sheetPage,
     required this.sheetRect,
     required this.sheetUvRect,
@@ -101,7 +185,7 @@ class _CurlPlan {
   final CurlMotion motion;
 
   /// 垫在卷页下面的页与它们的裁剪/纹理矩形。
-  final List<_HalfSheet> under;
+  final List<HalfSheet> under;
 
   /// 涉及到的全部页：纸面 + 纸背 + 露出的底层。
   Set<int> get pages => <int>{
@@ -118,9 +202,9 @@ class _CurlPlan {
   }
 
   /// 从屏 [before] 翻到屏 [after] 的卷页计划；封面等单双页宽度变化边界返回 null。
-  static _CurlPlan? between({
-    required _SpreadFrame before,
-    required _SpreadFrame after,
+  static CurlPlan? between({
+    required SpreadFrame before,
+    required SpreadFrame after,
     required bool forward,
     required bool rightToLeft,
     required double viewportWidth,
@@ -140,7 +224,7 @@ class _CurlPlan {
       final reveal = rightToLeft ? bLeft : bRight;
       final back = rightToLeft ? bRight : bLeft;
       if (lift.clip.isEmpty) return null;
-      return _CurlPlan(
+      return CurlPlan(
         sheetPage: lift.page,
         sheetRect: lift.clip,
         sheetUvRect: lift.image,
@@ -155,7 +239,7 @@ class _CurlPlan {
           exitX: lift.clip.width,
           hinged: true,
         ),
-        under: <_HalfSheet>[reveal, stay],
+        under: <HalfSheet>[reveal, stay],
       );
     }
 
@@ -168,7 +252,7 @@ class _CurlPlan {
       final sheetUv = _uvRectForHalf(rect, a.half);
       final nextUv = _uvRectForHalf(nextRect, b.half);
       final exitX = mirrored ? rect.right : viewportWidth - rect.left;
-      return _CurlPlan(
+      return CurlPlan(
         sheetPage: page,
         sheetRect: rect,
         sheetUvRect: sheetUv,
@@ -182,7 +266,7 @@ class _CurlPlan {
           height: rect.height,
           exitX: exitX,
         ),
-        under: <_HalfSheet>[(page: nextPage, clip: nextRect, image: nextUv)],
+        under: <HalfSheet>[(page: nextPage, clip: nextRect, image: nextUv)],
       );
     }
     return null;
@@ -203,116 +287,4 @@ class _CurlPlan {
       rect.height,
     ),
   };
-}
-
-/// 规划、与 `ImageCache` 同步桥接及后台预解码。
-extension _TurnImages on _PageTurn {
-  /// 某个方向的卷页计划；不适合卷页（封面单页↔双页、尚未布局）时为 null。
-  _CurlPlan? _planFor(bool forward) {
-    if (widget.style.effect != PageTurnEffect.curl) return null;
-    if (_viewport.isEmpty) return null;
-    final before = forward ? widget.spread : widget.previousSpread;
-    final after = forward ? widget.nextSpread : widget.spread;
-    if (before == null || after == null) return null;
-    final beforeHalf = forward ? widget.pageHalf : widget.previousPageHalf;
-    final afterHalf = forward ? widget.nextPageHalf : widget.pageHalf;
-    return _CurlPlan.between(
-      before: _frameFor(before, _viewport, applyZoom: false, half: beforeHalf),
-      after: _frameFor(after, _viewport, applyZoom: false, half: afterHalf),
-      forward: forward,
-      rightToLeft: widget.rightToLeft,
-      viewportWidth: _viewport.width,
-    );
-  }
-
-  /// 先查卷页缓存，未命中时**同步**从 Flutter `ImageCache` 借出已解码位图。
-  ///
-  /// 只要页面已在屏幕上渲染好或已被 `ReaderPreloader` 预解码，这里就能在同一帧内
-  /// 0 延迟拿到 `ui.Image`，彻底消除"底图已显示却退化成平移 / 背面纯白"的双缓存脱节。
-  ui.Image? _imageOrAdoptSync(int pageIndex) {
-    final existing = _sheets.imageFor(pageIndex);
-    if (existing != null) return existing;
-    final sourceKey =
-        ScopedSourceScope.readOf(context) ??
-        ref.read(activeSourceProvider).sourceKey;
-    final bytes = ref.read(readerCachedPageLookupProvider(sourceKey))(
-      widget.bookId,
-      pageIndex + 1,
-    );
-    if (bytes == null) return null;
-    final adopted = trySyncImageFromCache(bytes);
-    if (adopted != null) _sheets.putSync(pageIndex, adopted);
-    return _sheets.imageFor(pageIndex);
-  }
-
-  /// 并发预解码当前屏、前后相邻屏及进行中翻页涉及的位图。
-  ///
-  /// **翻动期间不中断**：通过 `pinned` 保护当前卷页图层不被淘汰，让尚未下载完的纸背
-  /// 能在卷动途中继续解码并平滑渐显，避免落地瞬间才从空白突变成图片。
-  void _scheduleSheets() {
-    if (widget.style.effect != PageTurnEffect.curl) return;
-    if (_sheetsScheduled) return;
-    _sheetsScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _sheetsScheduled = false;
-      if (!mounted || widget.style.effect != PageTurnEffect.curl) return;
-      final bookId = widget.bookId;
-      final pinned = _plan?.pages ?? const <int>{};
-      final pages = <int>{
-        ...widget.spread,
-        ...?widget.nextSpread,
-        ...?widget.previousSpread,
-        ...pinned,
-      };
-      unawaited(
-        _sheets.ensure(
-          pages: pages,
-          pinned: pinned,
-          decode: _decodePage,
-          stillWanted: () =>
-              mounted &&
-              widget.bookId == bookId &&
-              widget.style.effect == PageTurnEffect.curl,
-        ),
-      );
-    });
-  }
-
-  Future<ui.Image?> _decodePage(int pageIndex) async {
-    final bookId = widget.bookId;
-    final sourceKey =
-        ScopedSourceScope.readOf(context) ??
-        ref.read(activeSourceProvider).sourceKey;
-    final page = pageIndex + 1;
-    final cached = ref.read(readerCachedPageLookupProvider(sourceKey))(
-      bookId,
-      page,
-    );
-    final Uint8List resolvedBytes;
-    if (cached != null) {
-      final sync = trySyncImageFromCache(cached);
-      if (sync != null) return sync;
-      resolvedBytes = cached;
-    } else {
-      try {
-        resolvedBytes = await ref.read(
-          readerPageImageProvider((
-            sourceKey: sourceKey,
-            bookId: bookId,
-            page: page,
-          )).future,
-        );
-      } on ShelfFailure {
-        return null;
-      } on Exception {
-        return null;
-      }
-    }
-    if (!mounted || widget.bookId != bookId) return null;
-    return decodeThroughImageCache(
-      resolvedBytes,
-      onRegisterCancel: (VoidCallback cancel) =>
-          _sheets.registerCancel(pageIndex, cancel),
-    );
-  }
 }

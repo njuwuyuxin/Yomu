@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
 import 'package:yomu/src/data/missing_source_repository.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/data/page_border_crop.dart';
 import 'package:yomu/src/data/page_edge_color.dart';
 import 'package:yomu/src/data/reader_repository.dart';
@@ -170,6 +171,20 @@ final pageBorderCropProvider = FutureProvider.family<BorderCrop?, PageRequest>((
 
 /// 查"下一本"的键：所属源 + 系列 id + 书 id。
 typedef NextBookQuery = ({String? sourceKey, String seriesId, String bookId});
+
+/// 尝试拉取指定页字节（用于卷页预解码），加载失败时温和降级返回 `null` 而不中断翻页。
+Future<Uint8List?> loadReaderPageBytesOrNull(
+  WidgetRef ref,
+  PageRequest req,
+) async {
+  try {
+    return await ref.read(readerPageImageProvider(req).future);
+  } on ShelfFailure {
+    return null;
+  } on Exception {
+    return null;
+  }
+}
 
 /// 同一系列里的下一本（按服务端返回顺序，也就是卷号顺序）。
 ///

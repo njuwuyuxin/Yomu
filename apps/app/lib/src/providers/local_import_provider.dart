@@ -224,10 +224,10 @@ class LocalImportController extends Notifier<LocalImportState> {
       if (identical(_activeCancelToken, token)) _activeCancelToken = null;
       if (pickedRoot.kind != ExternalRootKind.localDirectory && ref.mounted) {
         final mounted = await ref
-            .read(progressDatabaseProvider)
-            .allMountedRoots();
+            .read(mountedRootsRepositoryProvider)
+            .listRoots();
         final alreadyMounted = mounted.any(
-          (r) => r.uriOrBookmark == pickedRoot.uriOrBookmark,
+          (MountedRootSummary r) => r.uriOrBookmark == pickedRoot.uriOrBookmark,
         );
         if (!alreadyMounted) {
           await bridge.releasePermission(pickedRoot);

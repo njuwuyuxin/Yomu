@@ -3,6 +3,7 @@ import 'package:yomu/src/data/collections_repository.dart';
 import 'package:yomu/src/data/download/download_service.dart';
 import 'package:yomu/src/data/library_repository.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
+import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/local_catalog_repository.dart';
 import 'package:yomu/src/data/local/local_collections_repository.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -10,14 +11,15 @@ import 'package:yomu/src/data/local/local_cover_service.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/local_read_status_repository.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
+import 'package:yomu/src/data/local/mounted_roots_repository.dart';
 import 'package:yomu/src/data/progress_sink.dart';
 import 'package:yomu/src/data/read_status_repository.dart';
 import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
+import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/komga_session_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
-import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
@@ -264,6 +266,30 @@ final Provider<LocalCoverService> localCoverServiceProvider =
         readerRepository: ref.watch(localReaderRepositoryProvider),
         filePicker: ref.watch(comicFilePickerProvider),
         customEncoder: ref.watch(customCoverImageEncoderProvider),
+      );
+    });
+
+/// 外部挂载目录生命周期仓储（挂载、去重收敛、`.nomedia`、凭据与安全卸载）。
+final Provider<MountedRootsRepository> mountedRootsRepositoryProvider =
+    Provider<MountedRootsRepository>((Ref ref) {
+      return MountedRootsRepository(
+        db: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        bridge: ref.watch(externalRootsBridgeProvider),
+        credentialStore: ref.watch(mountCredentialStoreProvider),
+        remotePageCache: ref.watch(remotePageDiskCacheProvider),
+        remoteStagingCache: ref.watch(remoteStagingCacheProvider),
+      );
+    });
+
+/// 外部挂载目录增量扫描器。
+final Provider<ExternalDirectoryScanner> externalDirectoryScannerProvider =
+    Provider<ExternalDirectoryScanner>((Ref ref) {
+      return ExternalDirectoryScanner(
+        db: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        bridge: ref.watch(externalRootsBridgeProvider),
+        passwordStore: ref.watch(archivePasswordStoreProvider),
       );
     });
 

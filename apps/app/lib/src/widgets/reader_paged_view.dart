@@ -1,44 +1,33 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
-import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
-import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/widgets/page_curl.dart';
+import 'package:yomu/src/widgets/reader_gesture_arbiter.dart';
 import 'package:yomu/src/widgets/reader_page.dart';
 import 'package:yomu/src/widgets/reader_page_metrics.dart';
+import 'package:yomu/src/widgets/reader_page_turn_controller.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
+import 'package:yomu/src/widgets/reader_spread_frame.dart';
+import 'package:yomu/src/widgets/reader_tap_dispatch.dart';
+import 'package:yomu/src/widgets/reader_turn_layers.dart';
+import 'package:yomu/src/widgets/reader_zoom_controller.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_reader/yomu_reader.dart';
-import 'package:material_ui/material_ui.dart';
 
-part 'reader_curl_face_fade.dart';
-part 'reader_curl_plan.dart';
-part 'reader_page_turn.dart';
-part 'reader_tap_dispatch.dart';
-part 'reader_turn_layers.dart';
-part 'reader_zoom.dart';
-
-/// 一次翻页所处的阶段。
-enum _TurnPhase { idle, dragging, settling }
-
-/// 单页 / 双页的绘制层。
+/// 单页 / 双页的绘制与交互协调层。
 ///
-/// 一个"跨页"就是屏幕上要同时显示的那 1–2 页；单页模式只是长度为 1 的特例，
-/// 所以缩放、平移、点击区、图片加载都在这里共用一套，不用写两遍。
-/// 翻页/进度/模式切换由 `ReaderScreen` 管——这里只负责"把当前的跨页画好"。
-///
-/// 翻页动画在 `reader_page_turn.dart`：单页模式卷走当前页 / 卷回上一页；
-/// 双页模式像真书一样，半边页铰接在书脊上翻过去，纸背就是下一屏的那一页。
-/// 只有当前被掀起的那张纸位图没就绪、或屏的页数变了（单页↔双页）时才退化成平移；
-/// 相邻屏还在加载**不算**退化——纸背暂用白纸，掀开后露出的就是它的加载态。
-/// 缩放、平移与双击缩放在 `reader_zoom.dart`。
+/// 通过组合以下独立协作者实现（零 `part`、零状态切块 `mixin`）：
+/// - [SpreadFrame] / [CurlPlan]：纯几何跨页与卷页规划；
+/// - [ReaderZoomController]：缩放、溢出平移与弹簧缩放动画；
+/// - [ReaderPageTurnController]：跟手/自动翻页状态机与卷页位图预解码；
+/// - [ReaderTapDispatcher]：指针点击区与双击窗口判定；
+/// - [buildReaderTurningLayers]：无状态翻页图层拼装。
 class ReaderPagedView extends ConsumerStatefulWidget {
   const ReaderPagedView({
     required this.bookId,
@@ -99,8 +88,7 @@ class ReaderPagedView extends ConsumerStatefulWidget {
   /// 翻页后保持缩放比例（UI-P3-4）。
   final bool lockZoom;
 
-  /// 点击区预设与双击缩放（RDR-07）。由宿主从 `ReaderPrefs` 传进来，
-  /// 这一层不认识偏好存储。
+  /// 点击区预设与双击缩放（RDR-07）。
   final TapZonePreset tapZone;
   final bool doubleTapZoom;
 
@@ -112,20 +100,89 @@ class ReaderPagedView extends ConsumerStatefulWidget {
 }
 
 class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
-    with TickerProviderStateMixin, _PageTurn, _TapDispatch, _Zoom {
-  // 手势回调里拿不到 LayoutBuilder 的 constraints，所以 build 时缓存一份：
-  // 缩放要以焦点为基准，需要"缩放前的有效比例 + 内容左上角"。
-  int _pageWidth = kFallbackPageWidth;
-  int _pageHeight = kFallbackPageHeight;
+    with TickerProviderStateMixin {
+  late final ReaderZoomController _zoomController;
+  late final ReaderPageTurnController _turnController;
+  late final ReaderGestureArbiter _gestureArbiter;
+  late final ReaderTapDispatcher _tapDispatcher;
+
   SizeD _viewport = const SizeD(0, 0);
   final Map<int, ({int width, int height})> _measuredSizes =
       <int, ({int width, int height})>{};
   final Map<int, BorderCrop> _pageCrops = <int, BorderCrop>{};
 
-  /// 交给引擎的阅读模式：双页时引擎会忽略 [ReaderPagedView.fit]。
-  @override
   ReadingMode get _engineMode =>
       widget.doublePage ? ReadingMode.doublePage : ReadingMode.paged;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoomController = ReaderZoomController(vsync: this)
+      ..addListener(_onControllerTick);
+    _turnController = ReaderPageTurnController(
+      vsync: this,
+      initialDuration: widget.style.duration,
+      onCommitTurn: (int delta) => widget.onTurn(delta),
+      lookupCachedPageBytes: _lookupCachedPageBytes,
+      loadPageBytes: _loadPageBytes,
+      onSheetsChanged: _scheduleSheets,
+    )..addListener(_onControllerTick);
+    _gestureArbiter = ReaderGestureArbiter(
+      zoom: _zoomController,
+      turn: _turnController,
+    );
+    _tapDispatcher = ReaderTapDispatcher(
+      isIdle: () => _turnController.isIdle,
+      onTurn: turn,
+      onToggleChrome: () {
+        if (mounted) widget.onToggleChrome();
+      },
+      onDoubleTapZoom: _handleDoubleTapZoom,
+    );
+    unawaited(PageCurlProgram.ensureLoaded());
+    _scheduleSheets();
+  }
+
+  @override
+  void dispose() {
+    _tapDispatcher.dispose();
+    _turnController
+      ..removeListener(_onControllerTick)
+      ..dispose();
+    _zoomController
+      ..removeListener(_onControllerTick)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onControllerTick() {
+    if (mounted) setState(() {});
+  }
+
+  /// 由外部（底栏箭头 / 音量键 / 点击）触发的翻页：和拖动走同一套动画。
+  void turn(int delta) {
+    final neighbour = delta > 0 ? widget.nextSpread : widget.previousSpread;
+    _turnController.turn(
+      delta,
+      hasNeighbour: neighbour != null,
+      style: widget.style,
+      zoom: _zoomController.zoom,
+      lockZoom: widget.lockZoom,
+      viewport: _viewport,
+      planBuilder: _planFor,
+    );
+  }
+
+  @visibleForTesting
+  double get debugProgress => _turnController.progress;
+
+  /// 本次翻动是否在用卷页（否则是平移）。
+  @visibleForTesting
+  bool get debugCurling => _turnController.isCurling;
+
+  /// 本次卷页是否铰接在书脊上（双页）。
+  @visibleForTesting
+  bool get debugHinged => _turnController.isHinged;
 
   @override
   void didUpdateWidget(ReaderPagedView oldWidget) {
@@ -144,19 +201,18 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         oldWidget.doublePage != widget.doublePage;
     final effectChanged = oldWidget.style.effect != widget.style.effect;
     final directionChanged = oldWidget.rightToLeft != widget.rightToLeft;
+
     if (layoutChanged || bookChanged) {
-      // 适配方式/单双页/换书，旧缩放/平移不再成立。
-      _resetZoom();
+      _zoomController.reset();
     } else if (spreadChanged) {
       if (widget.lockZoom) {
-        // 保留缩放倍数，但把位置夹回中间：上一页的平移区间未必还成立。
-        setState(() => _pan = Offset.zero);
+        _zoomController.resetPanOnly();
       } else {
-        _resetZoom();
+        _zoomController.reset();
       }
     }
     if (bookChanged) {
-      _sheets.clear();
+      _turnController.clearSheets();
       _measuredSizes.clear();
       _pageCrops.clear();
     }
@@ -165,7 +221,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         unawaited(PageCurlProgram.ensureLoaded());
         _scheduleSheets();
       } else {
-        _sheets.clear();
+        _turnController.clearSheets();
       }
     } else if (bookChanged ||
         spreadChanged ||
@@ -176,36 +232,64 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     }
   }
 
-  static bool _sameOptionalSpread(List<int>? a, List<int>? b) {
-    if (a == null || b == null) return a == b;
-    return _sameSpread(a, b);
+  // ---- 数据桥接与预解码 ----
+
+  String _resolveSourceKey() =>
+      ScopedSourceScope.readOf(context) ??
+      ref.read(activeSourceProvider).sourceKey;
+
+  Uint8List? _lookupCachedPageBytes(int pageIndex) {
+    if (!mounted) return null;
+    final sourceKey = _resolveSourceKey();
+    return ref.read(readerCachedPageLookupProvider(sourceKey))(
+      widget.bookId,
+      pageIndex + 1,
+    );
   }
 
-  static bool _sameSpread(List<int> a, List<int> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
+  Future<Uint8List?> _loadPageBytes(String bookId, int pageIndex) {
+    if (!mounted) return Future<Uint8List?>.value();
+    final sourceKey = _resolveSourceKey();
+    return loadReaderPageBytesOrNull(ref, (
+      sourceKey: sourceKey,
+      bookId: bookId,
+      page: pageIndex + 1,
+    ));
   }
 
-  // ---- 布局 ----
+  void _scheduleSheets() {
+    final bookId = widget.bookId;
+    _turnController.scheduleSheets(
+      bookId: bookId,
+      effect: widget.style.effect,
+      collectPages: () => <int>{
+        ...widget.spread,
+        ...?widget.nextSpread,
+        ...?widget.previousSpread,
+      },
+      isWanted: () =>
+          mounted &&
+          widget.bookId == bookId &&
+          widget.style.effect == PageTurnEffect.curl,
+    );
+  }
+
+  // ---- 几何与卷页规划 ----
 
   ({int width, int height}) _pageDimensions(int index) => resolvePageDimensions(
     widget.pages[index],
-    decodedImage: _sheets.imageFor(index),
+    decodedImage: _turnController.sheets.imageFor(index),
     measured: _measuredSizes[index],
     crop: widget.trimBorders ? _pageCrops[index] : null,
   );
 
-  @override
-  _SpreadFrame _frameFor(
+  SpreadFrame _frameFor(
     List<int> spread,
     SizeD viewport, {
     bool applyZoom = true,
     PageHalf half = PageHalf.full,
   }) {
-    final frame = _buildSpreadFrame(
+    final frame = buildSpreadFrame(
       spread: spread,
       viewport: viewport,
       dimensionsAt: _pageDimensions,
@@ -213,67 +297,88 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       fit: widget.fit,
       mode: _engineMode,
       doublePage: widget.doublePage,
-      zoomFactor: applyZoom ? _zoom : 1,
-      panX: applyZoom ? _pan.dx : 0,
-      panY: applyZoom ? _pan.dy : 0,
+      zoomFactor: applyZoom ? _zoomController.zoom : 1,
+      panX: applyZoom ? _zoomController.pan.dx : 0,
+      panY: applyZoom ? _zoomController.pan.dy : 0,
       half: half,
     );
     if (applyZoom) {
-      var totalWidth = 0;
-      var maxHeight = 0;
-      for (final index in frame.order) {
-        totalWidth += frame.sizes[index]!;
-        final h = _pageDimensions(index).height;
-        if (h > maxHeight) maxHeight = h;
-      }
-      _pageWidth = totalWidth > 0 ? totalWidth : kFallbackPageWidth;
-      _pageHeight = maxHeight > 0 ? maxHeight : kFallbackPageHeight;
-      // 记住"哪个方向溢出"和"平移能走多远"：手势回调里拿不到 constraints，
-      // 而夹紧区间必须和引擎一致，否则会出现拖过头的粘滞。
-      _currentScale = frame.layout.scale;
-      _contentLeft = frame.content.left;
-      _contentTop = frame.content.top;
-      _overflowX = frame.content.width > viewport.width + 0.5;
-      _overflowY = frame.content.height > viewport.height + 0.5;
-      _panMinX = _overflowX ? viewport.width - frame.content.width : 0;
-      _panMinY = _overflowY ? viewport.height - frame.content.height : 0;
+      _zoomController.syncLayout(frame, viewport);
     }
     return frame;
   }
 
-  @override
-  Widget _spreadRow(_SpreadFrame frame) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      for (final index in frame.order)
-        Expanded(
-          flex: frame.sizes[index]!,
-          child: ReaderPage(
-            bookId: widget.bookId,
-            pageIndex: index,
-            palette: widget.palette,
-            decodedImage: _sheets.imageFor(index),
-            trimBorders: widget.trimBorders,
-            half: frame.half,
-          ),
-        ),
-    ],
+  CurlPlan? _planFor(bool forward) {
+    if (widget.style.effect != PageTurnEffect.curl) return null;
+    if (_viewport.isEmpty) return null;
+    final before = forward ? widget.spread : widget.previousSpread;
+    final after = forward ? widget.nextSpread : widget.spread;
+    if (before == null || after == null) return null;
+    final beforeHalf = forward ? widget.pageHalf : widget.previousPageHalf;
+    final afterHalf = forward ? widget.nextPageHalf : widget.pageHalf;
+    return CurlPlan.between(
+      before: _frameFor(before, _viewport, applyZoom: false, half: beforeHalf),
+      after: _frameFor(after, _viewport, applyZoom: false, half: afterHalf),
+      forward: forward,
+      rightToLeft: widget.rightToLeft,
+      viewportWidth: _viewport.width,
+    );
+  }
+
+  // ---- 手势仲裁转发 ----
+
+  void _handleDoubleTapZoom(Offset focal) {
+    if (!mounted) return;
+    _zoomController.toggleDoubleTapZoom(
+      focal: focal,
+      viewport: _viewport,
+      fit: widget.fit,
+      mode: _engineMode,
+      motion: AppMotion.of(context),
+    );
+  }
+
+  void _onScaleStart(ScaleStartDetails details) => _gestureArbiter.onScaleStart(
+    details,
+    viewport: _viewport,
+    fit: widget.fit,
+    mode: _engineMode,
+    style: widget.style,
   );
 
-  @override
-  Positioned _positioned(_SpreadFrame frame, Widget child) => Positioned(
-    left: frame.content.left,
-    top: frame.content.top,
-    width: frame.content.width,
-    height: frame.content.height,
-    child: child,
+  void _onScaleUpdate(ScaleUpdateDetails details) =>
+      _gestureArbiter.onScaleUpdate(
+        details,
+        viewport: _viewport,
+        fit: widget.fit,
+        mode: _engineMode,
+        rightToLeft: widget.rightToLeft,
+        hasNeighbour: (bool forward) =>
+            (forward ? widget.nextSpread : widget.previousSpread) != null,
+        planBuilder: _planFor,
+      );
+
+  void _onScaleEnd(ScaleEndDetails details) => _gestureArbiter.onScaleEnd(
+    details,
+    baseDuration: widget.style.duration,
+    rightToLeft: widget.rightToLeft,
+  );
+
+  // ---- 构建 ----
+
+  Widget _spreadRow(SpreadFrame frame) => buildReaderSpreadRow(
+    bookId: widget.bookId,
+    palette: widget.palette,
+    trimBorders: widget.trimBorders,
+    sheets: _turnController.sheets,
+    frame: frame,
   );
 
   @override
   Widget build(BuildContext context) {
-    final turning = _phase != _TurnPhase.idle;
+    final turning = _turnController.isTurning;
     final neighbour = turning
-        ? (_forward ? widget.nextSpread : widget.previousSpread)
+        ? (_turnController.forward ? widget.nextSpread : widget.previousSpread)
         : null;
     probePageMetrics(
       context: context,
@@ -291,7 +396,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         final viewport = SizeD(constraints.maxWidth, constraints.maxHeight);
         _viewport = viewport;
         final frame = _frameFor(widget.spread, viewport, half: widget.pageHalf);
-        final neighbourHalf = _forward
+        final neighbourHalf = _turnController.forward
             ? widget.nextPageHalf
             : widget.previousPageHalf;
         final neighbourFrame = neighbour == null
@@ -305,9 +410,15 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
         return Listener(
           key: const Key('reader-tap-layer'),
-          onPointerDown: _onPointerDown,
-          onPointerUp: _onPointerUp,
-          onPointerCancel: _onPointerCancel,
+          onPointerDown: _tapDispatcher.onPointerDown,
+          onPointerUp: (PointerUpEvent event) => _tapDispatcher.onPointerUp(
+            event,
+            viewport: _viewport,
+            tapZone: widget.tapZone,
+            rightToLeft: widget.rightToLeft,
+            doubleTapZoom: widget.doubleTapZoom,
+          ),
+          onPointerCancel: _tapDispatcher.onPointerCancel,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onScaleStart: _onScaleStart,
@@ -315,12 +426,37 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
             onScaleEnd: _onScaleEnd,
             child: Stack(
               children: turning
-                  ? _turningLayers(frame, neighbourFrame)
-                  : <Widget>[_positioned(frame, _spreadRow(frame))],
+                  ? buildReaderTurningLayers(
+                      bookId: widget.bookId,
+                      palette: widget.palette,
+                      trimBorders: widget.trimBorders,
+                      rightToLeft: widget.rightToLeft,
+                      frame: frame,
+                      neighbourFrame: neighbourFrame,
+                      turn: _turnController,
+                      buildSpreadRow: _spreadRow,
+                      positionFrame: positionReaderSpreadFrame,
+                    )
+                  : <Widget>[
+                      positionReaderSpreadFrame(frame, _spreadRow(frame)),
+                    ],
             ),
           ),
         );
       },
     );
   }
+}
+
+bool _sameOptionalSpread(List<int>? a, List<int>? b) {
+  if (a == null || b == null) return a == b;
+  return _sameSpread(a, b);
+}
+
+bool _sameSpread(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
