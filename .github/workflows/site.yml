@@ -27,6 +27,8 @@ concurrency:
 
 env:
   SITE_ORIGIN: https://yomu.yasai.site
+  # 需要做占位符替换的文件清单。sed 与校验共用这一份，避免两边漂移。
+  SITE_FILES: site/index.html site/en/index.html site/404.html site/sitemap.xml site/robots.txt
 
 jobs:
   build:
@@ -46,14 +48,14 @@ jobs:
           echo "origin=${SITE_ORIGIN}"
           sed -i \
             "s|__SITE_ORIGIN__|${SITE_ORIGIN}|g; s|__VERSION__|${VERSION}|g" \
-            site/index.html site/en/index.html site/404.html \
-            site/sitemap.xml site/robots.txt
+            ${SITE_FILES}
 
+      # 注意只查 SITE_FILES：site/README.md 里为了说明机制本身就写着这两个占位符。
       - name: Verify placeholders are gone
         run: |
           set -euo pipefail
-          if grep -rn -e '__SITE_ORIGIN__' -e '__VERSION__' site/; then
-            echo "::error::site/ 里还有未替换的占位符，检查上面 sed 的文件列表"
+          if grep -n -e '__SITE_ORIGIN__' -e '__VERSION__' ${SITE_FILES}; then
+            echo "::error::上面这些文件里还有未替换的占位符"
             exit 1
           fi
 
