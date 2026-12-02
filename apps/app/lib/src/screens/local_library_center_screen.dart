@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
@@ -73,16 +74,19 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
                       state: scanState,
                       l10n: l10n,
                       onCancel: scanController.cancelScan,
+                      onDetails: () => _openScanDetails(context),
                     ),
                   if (!scanState.scanning && scanState.lastError != null)
                     LocalScanErrorBanner(
                       l10n: l10n,
                       errorKind: scanState.lastErrorKind,
+                      onDetails: () => _openScanDetails(context),
                     ),
                   if (!scanState.scanning && scanState.lastSummary != null)
                     LocalScanSummaryBanner(
                       summary: scanState.lastSummary!,
                       l10n: l10n,
+                      onDetails: () => _openScanDetails(context),
                     ),
                   AppListGroup(
                     header: l10n.localCenterQuickActions,
@@ -223,4 +227,8 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+void _openScanDetails(BuildContext context) {
+  unawaited(context.push('/local-library/scan-details'));
 }

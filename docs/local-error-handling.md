@@ -63,10 +63,33 @@ FileSystemException(errno) ─┘         （数据层一次翻译，UI 只 swit
 - Android 扫描（单线程）与页图/PDF/归档读取（独立线程池）分离，
   扫描 4400 个文件夹期间打开书不会一直排队。
 
+## 扫描明细与实时日志
+
+汇总横幅只适合说"这次新增/失败了多少"，无法回答"到底哪几个文件失败、为什么"。
+因此扫描器（`ExternalDirectoryScanner.scanRoot`）在原有 `ExternalScanSummary` 之外，
+逐条发出 `ExternalScanEvent`（`added` / `updated` / `skipped` / `failed` / `removed`）：
+
+- 事件由 `LocalScanLogController` 追加到 `localScanLogProvider`，页面只 `watch`
+  这一份状态；扫描进行中打开详情页，新记录会继续追加；
+- 普通日志最多保留最近 500 条（更早的计入 `omittedEntries`），失败明细单独保留前
+  200 条，不会被普通记录挤掉；
+- 汇总计数由事件累加，即使日志被截断也仍然准确；
+- 挂载根整体不可访问（断网 / 授权被回收）也会记一条失败明细，名称为根展示名；
+- `ExternalScanSummary.failures` 仍只保留前 20 条给横幅做"第一本的真实原因"，
+  详情页不受这个上限影响。
+
+入口：本地书库管理中心的扫描进度 / 结果 / 错误横幅右侧「详细信息」
+（`localCenterScanDetails`），路由 `/local-library/scan-details`。
+详情页可筛选「全部 / 已导入 / 失败」，失败行展示文件名、相对路径与
+`ImportFailureReason` 对应的本地化原因。
+
 ## 相关单测
 
 - `apps/app/test/data/local_error_accuracy_test.dart`（映射与打开路径）
 - `apps/app/test/data/external_scan_safety_test.dart`（不完整枚举不删书）
+- `apps/app/test/data/external_directory_scanner_test.dart`（逐条扫描事件与失败原因）
+- `apps/app/test/providers/local_scan_log_provider_test.dart`（日志截断 / 计数 / 根级失败）
+- `apps/app/test/local_scan_detail_screen_test.dart`（详情页筛选与入口）
 - `apps/app/test/failure_l10n_test.dart`（中英文案与扫描/导入文案）
 - `apps/app/test/reader_page_decode_error_test.dart`（页图解不出来）
 - `packages/yomu_platform/test/external_roots_test.dart`（完整性解析与兼容旧返回）

@@ -7,6 +7,7 @@ import 'package:yomu/src/screens/connection_screen.dart';
 import 'package:yomu/src/screens/diagnostics_screen.dart';
 import 'package:yomu/src/screens/downloads_screen.dart';
 import 'package:yomu/src/screens/local_library_center_screen.dart';
+import 'package:yomu/src/screens/local_scan_detail_screen.dart';
 import 'package:yomu/src/screens/readlist_detail_screen.dart';
 import 'package:yomu/src/screens/search_screen.dart';
 import 'package:yomu/src/screens/history_screen.dart';
@@ -157,6 +158,11 @@ GoRouter createRouter({
         path: '/local-library',
         builder: (BuildContext context, GoRouterState state) =>
             const LocalLibraryCenterScreen(),
+      ),
+      GoRoute(
+        path: '/local-library/scan-details',
+        builder: (BuildContext context, GoRouterState state) =>
+            const LocalScanDetailScreen(),
       ),
       GoRoute(
         path: '/collections/:collectionId',

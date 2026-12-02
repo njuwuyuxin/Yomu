@@ -22,6 +22,9 @@ extension ExternalScannerDocumentsScan on ExternalDirectoryScanner {
     Directory documentsDir, {
     String displayName = 'Files · Yomu',
     DateTime? nowOverride,
+    void Function(ExternalScanProgress progress)? onProgress,
+    void Function(ExternalScanEvent event)? onEvent,
+    ScanCancellationToken? cancelToken,
   }) async {
     if (!await documentsDir.exists()) return const ExternalScanSummary();
     final root = MountedExternalRoot(
@@ -32,7 +35,13 @@ extension ExternalScannerDocumentsScan on ExternalDirectoryScanner {
       hasNomedia: true,
     );
     await _db.upsertMountedRoot(root, nowOverride: nowOverride);
-    return scanRoot(root, nowOverride: nowOverride);
+    return scanRoot(
+      root,
+      nowOverride: nowOverride,
+      onProgress: onProgress,
+      onEvent: onEvent,
+      cancelToken: cancelToken,
+    );
   }
 }
 
@@ -53,6 +62,7 @@ final class _FolderCandidatePass {
     required this.dirToSeriesIds,
     required this.nowOverride,
     required this.onProgress,
+    required this.onEvent,
     required this.cancelToken,
     required this.totalCandidates,
   });
@@ -68,6 +78,7 @@ final class _FolderCandidatePass {
   final Map<String, Set<String>> dirToSeriesIds;
   final DateTime? nowOverride;
   final void Function(ExternalScanProgress progress)? onProgress;
+  final void Function(ExternalScanEvent event)? onEvent;
   final ScanCancellationToken? cancelToken;
   final int totalCandidates;
 
@@ -77,6 +88,23 @@ final class _FolderCandidatePass {
   int failed = 0;
   int processed = 0;
   final List<ExternalScanFailure> failures = <ExternalScanFailure>[];
+
+  void emit(
+    ExternalImageFolderCandidate folder,
+    ExternalScanEventKind kind, {
+    ImportFailureReason? reason,
+  }) {
+    onEvent?.call(
+      ExternalScanEvent(
+        rootId: root.id,
+        rootName: root.displayName,
+        name: folder.folderName,
+        relativePath: folder.dirRelPath,
+        kind: kind,
+        reason: reason,
+      ),
+    );
+  }
 
   Future<void> run(List<ExternalImageFolderCandidate> candidates) async {
     for (final folder in candidates) {
@@ -94,6 +122,7 @@ final class _FolderCandidatePass {
         dirToSeriesIds
             .putIfAbsent(dirKey, () => <String>{})
             .add(existing.seriesId);
+        emit(folder, ExternalScanEventKind.skipped);
       } else {
         try {
           final seriesId = await indexExternalImageFolder(
@@ -110,23 +139,24 @@ final class _FolderCandidatePass {
           dirToSeriesIds.putIfAbsent(dirKey, () => <String>{}).add(seriesId);
           if (existing == null) {
             added++;
+            emit(folder, ExternalScanEventKind.added);
           } else {
             updated++;
+            emit(folder, ExternalScanEventKind.updated);
           }
         } on Object catch (error, stack) {
           debugPrint(
             'ExternalDirectoryScanner: folder ${folder.dirRelPath} failed: '
             '$error\n$stack',
           );
+          final reason = reasonForScanFailure(error);
           failed++;
           if (failures.length < maxScanFailureDetails) {
             failures.add(
-              ExternalScanFailure(
-                name: folder.folderName,
-                reason: reasonForScanFailure(error),
-              ),
+              ExternalScanFailure(name: folder.folderName, reason: reason),
             );
           }
+          emit(folder, ExternalScanEventKind.failed, reason: reason);
         }
       }
       processed++;

@@ -824,6 +824,52 @@
     }
   },
   "localCenterScanFailed": "Scan interrupted. Check folder permissions and try again.",
+  "localCenterScanDetails": "Details",
+  "scanDetailTitle": "Scan details",
+  "scanDetailStatusRunning": "Scanning",
+  "scanDetailStatusCompleted": "Scan complete",
+  "scanDetailStatusCancelled": "Scan cancelled",
+  "scanDetailStatusFailed": "Scan interrupted",
+  "scanDetailProgress": "{done}/{total} processed",
+  "@scanDetailProgress": {
+    "placeholders": {
+      "done": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "scanDetailCounts": "Added {added} · Updated {updated} · Skipped {skipped} · Removed {removed} · Failed {failed}",
+  "@scanDetailCounts": {
+    "placeholders": {
+      "added": {"type": "int"},
+      "updated": {"type": "int"},
+      "skipped": {"type": "int"},
+      "removed": {"type": "int"},
+      "failed": {"type": "int"}
+    }
+  },
+  "scanDetailLogHint": "New entries are appended as the scan runs",
+  "scanDetailEmpty": "No scan yet. Start one from Local Library and each file's result will appear here in real time.",
+  "scanDetailEmptyFiltered": "No entries match this filter.",
+  "scanDetailFilterAll": "All",
+  "scanDetailFilterImported": "Imported",
+  "scanDetailFilterFailed": "Failed",
+  "scanDetailOmittedEntries": "{count} older entries were omitted.",
+  "@scanDetailOmittedEntries": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "scanDetailFailuresTruncated": "Too many failures; only the first {count} are kept.",
+  "@scanDetailFailuresTruncated": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "scanDetailEntryAdded": "Added",
+  "scanDetailEntryUpdated": "Updated",
+  "scanDetailEntrySkipped": "Skipped",
+  "scanDetailEntryFailed": "Failed",
+  "scanDetailEntryRemoved": "Removed",
   "folderTreeSwitchFolders": "Browse by folders",
   "folderTreeSwitchSeries": "Browse by series",
   "folderTreeRoot": "All folders",

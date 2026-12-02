@@ -198,6 +198,10 @@ void main() {
 
     expect(File('${extDir.path}/.nomedia').existsSync(), isTrue);
     expect(find.byKey(const Key('local-center-scan-summary')), findsOneWidget);
+    expect(
+      find.byKey(const Key('local-center-scan-details-summary')),
+      findsOneWidget,
+    );
 
     await tester.scrollUntilVisible(
       find.byKey(const Key('mounted-root-root_picked')),
@@ -206,6 +210,10 @@ void main() {
     expect(find.byKey(const Key('mounted-root-root_picked')), findsOneWidget);
 
     // 2) 点击卸载并确认 -> 移除索引但外部原始文件完好无损
+    await tester.ensureVisible(
+      find.byKey(const Key('root-unmount-root_picked')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('root-unmount-root_picked')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-unmount-root')));
@@ -385,6 +393,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('local-center-scan-summary')), findsOneWidget);
+    expect(
+      find.byKey(const Key('local-center-scan-details-summary')),
+      findsOneWidget,
+    );
     expect(find.textContaining('1 failed'), findsOneWidget);
   });
 }

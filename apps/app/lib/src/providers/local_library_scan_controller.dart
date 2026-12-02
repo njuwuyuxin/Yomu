@@ -12,9 +12,12 @@ import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_library_scan_state.dart';
+import 'package:yomu/src/providers/local_scan_log_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+
+part 'local_library_scan_controller_scan.dart';
 
 final Provider<ExternalDirectoryScanner> externalDirectoryScannerProvider =
     Provider<ExternalDirectoryScanner>((Ref ref) {
@@ -58,9 +61,8 @@ final StreamProvider<List<MountedRootSummary>> mountedRootsProvider =
     });
 
 /// 本地书库扫描控制器：外部目录挂载、增量扫描、取消扫描、`.nomedia` 保护与安全卸载。
-class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
-  ScanCancellationToken? _activeCancel;
-
+class LocalLibraryScanController extends Notifier<LocalLibraryScanState>
+    with LocalLibraryScanControllerScan {
   @override
   LocalLibraryScanState build() => const LocalLibraryScanState();
 
@@ -144,130 +146,6 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
     );
   }
 
-  /// 对单个已挂载目录执行增量扫描。
-  Future<ExternalScanSummary?> scanSingleRoot(MountedExternalRoot root) async {
-    if (state.scanning) return null;
-    final token = ScanCancellationToken();
-    _activeCancel = token;
-    state = LocalLibraryScanState(
-      scanning: true,
-      currentRootName: root.displayName,
-    );
-    try {
-      final scanner = ref.read(externalDirectoryScannerProvider);
-      final summary = await scanner.scanRoot(
-        root,
-        cancelToken: token,
-        onProgress: (ExternalScanProgress p) {
-          if (!ref.mounted) return;
-          state = state.copyWith(scanned: p.scanned, total: p.total);
-        },
-      );
-      if (!ref.mounted) return summary;
-      state = LocalLibraryScanState(scanning: false, lastSummary: summary);
-      _refreshShelf();
-      return summary;
-    } on ExternalRootException catch (error) {
-      debugPrint(
-        'LocalLibraryScan: scanSingleRoot(${root.displayName}) remote error: $error',
-      );
-      if (ref.mounted) {
-        state = LocalLibraryScanState(
-          scanning: false,
-          lastError: error.message.isEmpty ? error.kind.name : error.message,
-          lastErrorKind: error.kind,
-        );
-        _refreshShelf();
-      }
-      return null;
-    } on Object catch (error, stack) {
-      debugPrint(
-        'LocalLibraryScan: scanSingleRoot(${root.displayName}) failed: $error\n$stack',
-      );
-      if (ref.mounted) {
-        state = LocalLibraryScanState(
-          scanning: false,
-          lastError: error.toString(),
-        );
-        _refreshShelf();
-      }
-      return null;
-    } finally {
-      if (identical(_activeCancel, token)) _activeCancel = null;
-    }
-  }
-
-  /// 增量扫描所有已挂载外部目录（含 iOS `Files.app` 目录自发现；单个远程根断网不中断其余根）。
-  Future<ExternalScanSummary?> scanAllRoots() async {
-    if (state.scanning) return null;
-    final token = ScanCancellationToken();
-    _activeCancel = token;
-    state = const LocalLibraryScanState(scanning: true);
-    var totalSummary = const ExternalScanSummary();
-    ExternalRootException? lastRemoteError;
-    try {
-      final db = ref.read(progressDatabaseProvider);
-      final scanner = ref.read(externalDirectoryScannerProvider);
-
-      if (Platform.isIOS) {
-        try {
-          final docs = await getApplicationDocumentsDirectory();
-          totalSummary =
-              totalSummary +
-              await scanner.discoverAndScanDocumentsDirectory(docs);
-        } on Exception catch (error) {
-          debugPrint('LocalLibraryScan: iOS Documents scan skipped: $error');
-        }
-      }
-
-      final roots = await db.allMountedRoots();
-      for (final row in roots) {
-        if (!row.enabled || token.isCancelled) continue;
-        if (Platform.isIOS && row.id == kIosFilesRootId) continue;
-        if (!ref.mounted) break;
-        state = state.copyWith(currentRootName: row.displayName);
-        try {
-          final summary = await scanner.scanRoot(
-            mountedRootFromRow(row),
-            cancelToken: token,
-            onProgress: (ExternalScanProgress p) {
-              if (!ref.mounted) return;
-              state = state.copyWith(scanned: p.scanned, total: p.total);
-            },
-          );
-          totalSummary = totalSummary + summary;
-        } on ExternalRootException catch (error) {
-          lastRemoteError = error;
-          debugPrint(
-            'LocalLibraryScan: root ${row.displayName} unreachable: $error',
-          );
-        }
-      }
-
-      if (!ref.mounted) return totalSummary;
-      state = LocalLibraryScanState(
-        scanning: false,
-        lastSummary: totalSummary,
-        lastError: lastRemoteError?.message,
-        lastErrorKind: lastRemoteError?.kind,
-      );
-      _refreshShelf();
-      return totalSummary;
-    } on Object catch (error, stack) {
-      debugPrint('LocalLibraryScan: scanAllRoots failed: $error\n$stack');
-      if (ref.mounted) {
-        state = LocalLibraryScanState(
-          scanning: false,
-          lastError: error.toString(),
-        );
-        _refreshShelf();
-      }
-      return null;
-    } finally {
-      if (identical(_activeCancel, token)) _activeCancel = null;
-    }
-  }
-
   /// 为指定本地目录创建 `.nomedia` 文件并写回状态（远程挂载目录自动忽略）。
   Future<bool> ensureNomedia(MountedRootSummary summary) async {
     if (!summary.kind.supportsNomedia) return false;
@@ -327,10 +205,6 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       await ref.read(remoteStagingCacheProvider).clearRoot(root.id);
     }
     await ref.read(mountCredentialStoreProvider).delete(root.id);
-  }
-
-  void _refreshShelf() {
-    invalidateLocalCatalogProviders(ref);
   }
 }
 

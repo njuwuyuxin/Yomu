@@ -663,6 +663,52 @@
     }
   },
   "localCenterScanFailed": "扫描意外中断，请检查目录权限后重试",
+  "localCenterScanDetails": "详细信息",
+  "scanDetailTitle": "扫描详情",
+  "scanDetailStatusRunning": "扫描进行中",
+  "scanDetailStatusCompleted": "扫描完成",
+  "scanDetailStatusCancelled": "扫描已取消",
+  "scanDetailStatusFailed": "扫描中断",
+  "scanDetailProgress": "已处理 {done}/{total}",
+  "@scanDetailProgress": {
+    "placeholders": {
+      "done": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "scanDetailCounts": "新增 {added} · 更新 {updated} · 跳过 {skipped} · 清理 {removed} · 失败 {failed}",
+  "@scanDetailCounts": {
+    "placeholders": {
+      "added": {"type": "int"},
+      "updated": {"type": "int"},
+      "skipped": {"type": "int"},
+      "removed": {"type": "int"},
+      "failed": {"type": "int"}
+    }
+  },
+  "scanDetailLogHint": "扫描进行中，新记录会自动追加到这里",
+  "scanDetailEmpty": "还没有扫描记录。回到本地书库开始扫描，这里会实时显示每个文件的处理结果。",
+  "scanDetailEmptyFiltered": "没有符合条件的记录。",
+  "scanDetailFilterAll": "全部",
+  "scanDetailFilterImported": "已导入",
+  "scanDetailFilterFailed": "失败",
+  "scanDetailOmittedEntries": "较早的 {count} 条记录已省略。",
+  "@scanDetailOmittedEntries": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "scanDetailFailuresTruncated": "失败记录过多，仅保留前 {count} 条。",
+  "@scanDetailFailuresTruncated": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "scanDetailEntryAdded": "新增",
+  "scanDetailEntryUpdated": "更新",
+  "scanDetailEntrySkipped": "跳过",
+  "scanDetailEntryFailed": "失败",
+  "scanDetailEntryRemoved": "已移除",
   "folderTreeSwitchFolders": "按文件夹树浏览",
   "folderTreeSwitchSeries": "按系列视图浏览",
   "folderTreeRoot": "根目录",

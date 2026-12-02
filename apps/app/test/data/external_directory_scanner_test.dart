@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
+import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -524,6 +525,59 @@ void main() {
       expect(summary.added, 1);
       expect(summary.failed, 3);
       expect((await db.mountedRootById(root.id))?.booksCount, 1);
+    });
+
+    test('扫描事件逐条给出新增 / 跳过 / 失败 / 移除与真实原因', () async {
+      final good = File('${extDir.path}/good.cbz')
+        ..writeAsBytesSync(
+          _buildCbz(<String, List<int>>{'01.png': _fakePng(800, 1200)}),
+        );
+      File('${extDir.path}/broken.cbz').writeAsBytesSync(<int>[0x50, 0x4B]);
+      final root = MountedExternalRoot(
+        id: 'root_events',
+        displayName: 'Comics',
+        uriOrBookmark: extDir.path,
+        kind: ExternalRootKind.localDirectory,
+      );
+      await db.upsertMountedRoot(root);
+
+      final first = <ExternalScanEvent>[];
+      final firstSummary = await scanner.scanRoot(root, onEvent: first.add);
+      expect(firstSummary.added, 1);
+      expect(firstSummary.failed, 1);
+
+      final added = first.singleWhere(
+        (ExternalScanEvent e) => e.kind == ExternalScanEventKind.added,
+      );
+      expect(added.name, 'good.cbz');
+      expect(added.relativePath, 'good.cbz');
+      expect(added.rootName, 'Comics');
+      final failed = first.singleWhere(
+        (ExternalScanEvent e) => e.kind == ExternalScanEventKind.failed,
+      );
+      expect(failed.name, 'broken.cbz');
+      expect(failed.reason, ImportFailureReason.corrupted);
+
+      final second = <ExternalScanEvent>[];
+      final secondSummary = await scanner.scanRoot(root, onEvent: second.add);
+      expect(secondSummary.skipped, 1);
+      expect(
+        second.where(
+          (ExternalScanEvent e) =>
+              e.kind == ExternalScanEventKind.skipped && e.name == 'good.cbz',
+        ),
+        hasLength(1),
+      );
+
+      good.deleteSync();
+      final third = <ExternalScanEvent>[];
+      final thirdSummary = await scanner.scanRoot(root, onEvent: third.add);
+      expect(thirdSummary.removed, 1);
+      final removed = third.singleWhere(
+        (ExternalScanEvent e) => e.kind == ExternalScanEventKind.removed,
+      );
+      expect(removed.name, 'good');
+      expect(removed.relativePath, 'good.cbz');
     });
   });
 }

@@ -12,12 +12,14 @@ class LocalScanProgressBanner extends StatelessWidget {
     required this.state,
     required this.l10n,
     required this.onCancel,
+    required this.onDetails,
     super.key,
   });
 
   final LocalLibraryScanState state;
   final AppLocalizations l10n;
   final VoidCallback onCancel;
+  final VoidCallback onDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +56,11 @@ class LocalScanProgressBanner extends StatelessWidget {
                       style: AppTypography.of(context).body,
                     ),
                   ),
+                  _ScanDetailsButton(
+                    key: const Key('local-center-scan-details'),
+                    label: l10n.localCenterScanDetails,
+                    onPressed: onDetails,
+                  ),
                   TextButton(
                     key: const Key('local-center-cancel-scan'),
                     onPressed: state.cancelling ? null : onCancel,
@@ -80,11 +87,13 @@ class LocalScanSummaryBanner extends StatelessWidget {
   const LocalScanSummaryBanner({
     required this.summary,
     required this.l10n,
+    required this.onDetails,
     super.key,
   });
 
   final ExternalScanSummary summary;
   final AppLocalizations l10n;
+  final VoidCallback onDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +159,11 @@ class LocalScanSummaryBanner extends StatelessWidget {
                   ],
                 ),
               ),
+              _ScanDetailsButton(
+                key: const Key('local-center-scan-details-summary'),
+                label: l10n.localCenterScanDetails,
+                onPressed: onDetails,
+              ),
             ],
           ),
         ),
@@ -160,10 +174,16 @@ class LocalScanSummaryBanner extends StatelessWidget {
 
 /// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 给出可操作的远程故障说明）。
 class LocalScanErrorBanner extends StatelessWidget {
-  const LocalScanErrorBanner({required this.l10n, this.errorKind, super.key});
+  const LocalScanErrorBanner({
+    required this.l10n,
+    required this.onDetails,
+    this.errorKind,
+    super.key,
+  });
 
   final AppLocalizations l10n;
   final ExternalRootErrorKind? errorKind;
+  final VoidCallback onDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -194,10 +214,42 @@ class LocalScanErrorBanner extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
+              _ScanDetailsButton(
+                key: const Key('local-center-scan-details-error'),
+                label: l10n.localCenterScanDetails,
+                onPressed: onDetails,
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// 横幅里的「详细信息」小字入口。
+class _ScanDetailsButton extends StatelessWidget {
+  const _ScanDetailsButton({
+    required this.label,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: TextButton.styleFrom(
+      minimumSize: Size.zero,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+    ),
+    onPressed: onPressed,
+    child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+  );
 }
