@@ -100,7 +100,11 @@ final class LocalReaderRepository implements ReaderRepository {
 
     await closeBookHandle(bookId);
     try {
-      final reader = await _readerFactory.open(row, passwordOverride: password);
+      final reader = await _readerFactory.open(
+        row,
+        sniffDimensions: false,
+        passwordOverride: password,
+      );
       _openReaders[bookId] = Future<ComicArchiveReader>.value(reader);
       await _passwordStore?.saveBookPassword(bookId, password);
       if (saveToDictionary) {
@@ -273,7 +277,11 @@ final class LocalReaderRepository implements ReaderRepository {
     final entries = upgrading
         ? const <ArchivePageEntry>[]
         : localPageRowsToArchiveEntries(indexedRows);
-    final reader = await _readerFactory.open(row, entries: entries);
+    final reader = await _readerFactory.open(
+      row,
+      entries: entries,
+      sniffDimensions: false,
+    );
     if (upgrading && reader is NativePdfComicReader) {
       await persistUpgradedTallPdfBook(
         db: _db,

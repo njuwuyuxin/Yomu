@@ -5,6 +5,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/download_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
+import 'package:yomu/src/providers/local_storage_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/widgets/download_settings_section.dart';
 import 'package:yomu/src/widgets/settings_backup_section.dart';
@@ -32,7 +33,24 @@ class SettingsScreen extends ConsumerWidget {
         ref.watch(serverListProvider).value ?? const <StoredServer>[];
     final usage = ref.watch(cacheUsageProvider);
     final downloads = ref.watch(downloadsUsageProvider).value;
+    final localBreakdown = ref.watch(localStorageBreakdownProvider).value;
     final localUsage = ref.watch(localStorageUsageProvider).value;
+    final localSubtitle = localBreakdown != null
+        ? (localBreakdown.externalBooksCount > 0
+              ? l10n.storageSettingsLocalSummary(
+                  formatStorageBytes(localBreakdown.internalTotalBytes),
+                  localBreakdown.externalBooksCount,
+                )
+              : l10n.storageSettingsLocalDeviceOnly(
+                  localBreakdown.managedBooksCount,
+                  formatStorageBytes(localBreakdown.internalTotalBytes),
+                ))
+        : (localUsage == null
+              ? '—'
+              : l10n.localComicsUsage(
+                  localUsage.entries,
+                  localUsage.humanSize,
+                ));
     final cacheUsage = usage.value;
     // 不用 AsyncValue.when：Riverpod 3 首次失败是 AsyncLoading + hasError，
     // 按值/错误位判断才不会把"算不出来"显示成永久 loading。
@@ -193,14 +211,7 @@ class SettingsScreen extends ConsumerWidget {
                           key: const Key('settings-local-comics'),
                           leading: const Icon(Icons.folder_zip_outlined),
                           title: Text(l10n.localLibraryCenterTitle),
-                          subtitle: Text(
-                            localUsage == null
-                                ? '—'
-                                : l10n.localComicsUsage(
-                                    localUsage.entries,
-                                    localUsage.humanSize,
-                                  ),
-                          ),
+                          subtitle: Text(localSubtitle),
                           onTap: () => context.push('/local-library'),
                         ),
                         ListTile(
@@ -248,10 +259,17 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// 清空被动浏览缓存（不含已整本下载的书与页图，ARC-08 / ARC-10 Drift 流自动推送更新）。
+/// 清空被动浏览缓存与远程非 Range 归档暂存区（不含已整本下载的书与页图）。
 Future<void> _clearCache(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   await ref.read(httpCacheProvider).clear();
+  try {
+    await ref.read(remoteStagingCacheProvider).clearAll();
+  } on Exception {
+    // 测试/无原生目录权限环境下安全跳过暂存目录清理。
+  }
+  ref.invalidate(cacheUsageProvider);
+  ref.invalidate(localStorageBreakdownProvider);
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(l10n.offlineContentCleared)));

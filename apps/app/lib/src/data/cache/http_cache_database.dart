@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/drift.dart';
 import 'package:yomu/src/data/cache/http_cache_tables.dart';
+import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 export 'package:yomu/src/data/cache/http_cache_tables.dart';
@@ -83,6 +84,9 @@ class HttpCacheDatabase extends _$HttpCacheDatabase {
         );
         await _backfillEmptyScopesToV9(targetScope);
       }
+    },
+    beforeOpen: (OpeningDetails details) async {
+      await configureIncrementalAutoVacuum(this);
     },
   );
 
@@ -173,23 +177,38 @@ class HttpCacheDatabase extends _$HttpCacheDatabase {
             ? t.pinned.equals(false)
             : t.pinned.equals(false) & t.scope.equals(scope),
       );
-    await statement.go();
+    final deleted = await statement.go();
+    if (deleted > 0) {
+      await reclaimSpace();
+    }
   }
+
+  /// 回收缓存库空闲页（零额外临时磁盘需求，必须在事务外调用）。
+  Future<int> reclaimSpace({int? maxPages}) =>
+      reclaimSqliteSpace(this, maxPages: maxPages);
+
+  /// 整理缓存库磁盘空间，返回估计释放的字节数。
+  Future<int> compactStorage() => compactSqliteDatabase(this);
 
   Future<void> _evictImages({required String keepUrl}) async {
     var over = await _imageBytes() - maxImageBytes;
+    var evictedBytes = 0;
     while (over > 0) {
       final rows = await _oldestImages();
-      if (rows.isEmpty) return;
+      if (rows.isEmpty) break;
       var removedAny = false;
       for (final row in rows) {
-        if (over <= 0) return;
+        if (over <= 0) break;
         if (row.url == keepUrl) continue;
         await _deleteRow(row);
         over -= row.byteSize;
+        evictedBytes += row.byteSize;
         removedAny = true;
       }
-      if (!removedAny) return;
+      if (!removedAny) break;
+    }
+    if (evictedBytes >= 1024 * 1024) {
+      await reclaimSpace();
     }
   }
 

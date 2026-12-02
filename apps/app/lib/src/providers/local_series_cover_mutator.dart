@@ -100,8 +100,9 @@ extension LocalSeriesCoverMutator on LocalCatalogMutator {
 
     final storage = ref.read(localComicsStorageProvider);
     final safeSeries = seriesId.replaceAll(':', '_');
+    final ext = coverFileExtensionForBytes(encoded);
     final relPath =
-        'covers/custom_series_${safeSeries}_${DateTime.now().microsecondsSinceEpoch}.png';
+        'covers/custom_series_${safeSeries}_${DateTime.now().microsecondsSinceEpoch}.$ext';
     final file = await storage.resolveFile(relPath);
     await file.parent.create(recursive: true);
     await file.writeAsBytes(encoded, flush: true);

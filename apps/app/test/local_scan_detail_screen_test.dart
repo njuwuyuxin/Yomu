@@ -9,6 +9,7 @@ import 'package:yomu/src/data/cache/http_cache_tables.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/local_scan_log_provider.dart';
+import 'package:yomu/src/providers/local_storage_provider.dart';
 import 'package:yomu/src/screens/local_library_center_screen.dart';
 import 'package:yomu/src/screens/local_scan_detail_screen.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
@@ -107,6 +108,11 @@ void main() {
           ),
           localStorageUsageProvider.overrideWithValue(
             const AsyncValue<CacheUsage>.data(CacheUsage(bytes: 0, entries: 0)),
+          ),
+          localStorageBreakdownProvider.overrideWithValue(
+            const AsyncValue<LocalStorageBreakdown>.data(
+              LocalStorageBreakdown.empty,
+            ),
           ),
           localLibraryScanProvider.overrideWith(
             () => FixedLocalLibraryScanController(

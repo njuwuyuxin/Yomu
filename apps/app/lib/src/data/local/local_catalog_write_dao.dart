@@ -15,6 +15,7 @@ final class LocalBookImportDraft {
     required this.relativePath,
     required this.sizeBytes,
     required this.pages,
+    this.pagesCount,
     this.seriesIdOverride,
     this.number = '',
     this.numberSort = 0,
@@ -50,6 +51,7 @@ final class LocalBookImportDraft {
   final int sizeBytes;
   final String? coverThumbPath;
   final List<ArchivePageEntry> pages;
+  final int? pagesCount;
   final List<ArchiveChapter> chapters;
   final String? mountRootId;
   final String? sourceRelativePath;
@@ -213,7 +215,7 @@ extension LocalCatalogWriteDao on ProgressDatabase {
           name: draft.bookName,
           number: Value<String>(draft.number),
           numberSort: Value<double>(draft.numberSort),
-          pagesCount: draft.pages.length,
+          pagesCount: draft.pagesCount ?? draft.pages.length,
           sizeBytes: draft.sizeBytes,
           storageKind: draft.storageKind,
           relativePath: draft.relativePath,
@@ -235,21 +237,23 @@ extension LocalCatalogWriteDao on ProgressDatabase {
         localBookChaptersRows,
       )..where((t) => t.bookId.equals(draft.bookId))).go();
       await batch((Batch b) {
-        b.insertAll(localPagesRows, <LocalPagesRowsCompanion>[
-          for (final p in draft.pages)
-            LocalPagesRowsCompanion.insert(
-              bookId: draft.bookId,
-              pageNumber: p.number,
-              entryName: p.entryName,
-              localHeaderOffset: Value<int>(p.localHeaderOffset),
-              compressedSize: Value<int>(p.compressedSize),
-              uncompressedSize: Value<int>(p.uncompressedSize),
-              compressionMethod: Value<int>(p.compressionMethod),
-              width: Value<int?>(p.width),
-              height: Value<int?>(p.height),
-              mediaType: Value<String?>(p.mediaType),
-            ),
-        ]);
+        if (draft.pages.isNotEmpty) {
+          b.insertAll(localPagesRows, <LocalPagesRowsCompanion>[
+            for (final p in draft.pages)
+              LocalPagesRowsCompanion.insert(
+                bookId: draft.bookId,
+                pageNumber: p.number,
+                entryName: p.entryName,
+                localHeaderOffset: Value<int>(p.localHeaderOffset),
+                compressedSize: Value<int>(p.compressedSize),
+                uncompressedSize: Value<int>(p.uncompressedSize),
+                compressionMethod: Value<int>(p.compressionMethod),
+                width: Value<int?>(p.width),
+                height: Value<int?>(p.height),
+                mediaType: Value<String?>(p.mediaType),
+              ),
+          ]);
+        }
         if (draft.chapters.isNotEmpty) {
           b.insertAll(localBookChaptersRows, <LocalBookChaptersRowsCompanion>[
             for (var i = 0; i < draft.chapters.length; i++)
@@ -267,9 +271,11 @@ extension LocalCatalogWriteDao on ProgressDatabase {
     });
   }
 
-  /// 本机已导入漫画的册数与总字节数。
+  /// 本机受管沙盒已导入漫画的册数与总字节数（不含零拷贝外部挂载书）。
   Future<({int booksCount, int totalBytes})> localStorageUsage() async {
-    final rows = await select(localBooksRows).get();
+    final rows = await (select(
+      localBooksRows,
+    )..where((t) => t.mountRootId.isNull())).get();
     var total = 0;
     for (final row in rows) {
       total += row.sizeBytes;
@@ -277,15 +283,18 @@ extension LocalCatalogWriteDao on ProgressDatabase {
     return (booksCount: rows.length, totalBytes: total);
   }
 
-  /// 首次打开远程惰性索引书籍（PDF / CBR / CB7）后，回填页表、章节与总页数。
+  /// 首次打开远程惰性索引或加密锁定书籍后，回填页数、章节与必要的持久化页表。
   Future<void> backfillLocalBookPagesAndChapters({
     required String bookId,
     required List<ArchivePageEntry> pages,
+    int? pagesCount,
     List<ArchiveChapter> chapters = const <ArchiveChapter>[],
   }) {
     return transaction(() async {
       await (update(localBooksRows)..where((t) => t.id.equals(bookId))).write(
-        LocalBooksRowsCompanion(pagesCount: Value<int>(pages.length)),
+        LocalBooksRowsCompanion(
+          pagesCount: Value<int>(pagesCount ?? pages.length),
+        ),
       );
       await (delete(
         localPagesRows,
@@ -294,21 +303,23 @@ extension LocalCatalogWriteDao on ProgressDatabase {
         localBookChaptersRows,
       )..where((t) => t.bookId.equals(bookId))).go();
       await batch((Batch b) {
-        b.insertAll(localPagesRows, <LocalPagesRowsCompanion>[
-          for (final p in pages)
-            LocalPagesRowsCompanion.insert(
-              bookId: bookId,
-              pageNumber: p.number,
-              entryName: p.entryName,
-              localHeaderOffset: Value<int>(p.localHeaderOffset),
-              compressedSize: Value<int>(p.compressedSize),
-              uncompressedSize: Value<int>(p.uncompressedSize),
-              compressionMethod: Value<int>(p.compressionMethod),
-              width: Value<int?>(p.width),
-              height: Value<int?>(p.height),
-              mediaType: Value<String?>(p.mediaType),
-            ),
-        ]);
+        if (pages.isNotEmpty) {
+          b.insertAll(localPagesRows, <LocalPagesRowsCompanion>[
+            for (final p in pages)
+              LocalPagesRowsCompanion.insert(
+                bookId: bookId,
+                pageNumber: p.number,
+                entryName: p.entryName,
+                localHeaderOffset: Value<int>(p.localHeaderOffset),
+                compressedSize: Value<int>(p.compressedSize),
+                uncompressedSize: Value<int>(p.uncompressedSize),
+                compressionMethod: Value<int>(p.compressionMethod),
+                width: Value<int?>(p.width),
+                height: Value<int?>(p.height),
+                mediaType: Value<String?>(p.mediaType),
+              ),
+          ]);
+        }
         if (chapters.isNotEmpty) {
           b.insertAll(localBookChaptersRows, <LocalBookChaptersRowsCompanion>[
             for (var i = 0; i < chapters.length; i++)

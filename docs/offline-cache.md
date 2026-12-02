@@ -55,10 +55,22 @@
 
 决策与理由见 [ADR 0003](adr/0003-http-response-cache.md)。
 
+## 本地书库存储治理与空间回收
+
+针对低容量机内存储（如 16 GB 墨水屏配合大容量 TF 卡外挂本地书库），Yomu 采用四层机内空间治理策略：
+
+- **原生有损封面缩略图（`NativeImageTranscoder`）**：扫描、导入与自定义封面经平台通道（Android `BitmapFactory` + `WEBP_LOSSY` / iOS `UIGraphicsImageRenderer` + `JPEG`）在 360px / 600px 尺寸下以有损 WebP/JPEG 落盘（单张约 15–35 KB，相较无损 PNG 缩减 80%–90%），无原生通道时回退到 Flutter PNG 解码器；覆盖重生成不同扩展名时自动清理旧文件。
+- **SQLite 增量空间回收（`sqlite_maintenance.dart`）**：`komga_native.sqlite` 与 `komga_cache.sqlite` 在打开阶段启用 `PRAGMA auto_vacuum = INCREMENTAL`（老库一次性升级），并在缓存清空、LRU 淘汰、下载删除、卸载挂载根、删书删系列后自动执行 `PRAGMA incremental_vacuum` 与 `PRAGMA wal_checkpoint(TRUNCATE)`，确保物理文件随数据删除实时缩小。
+- **按需页表索引（`local_page_index_policy.dart`）**：常规归档（CBZ/ZIP/EPUB/TAR/CBR/CB7/常规 PDF）与本地散图目录在扫描/导入期不再向 `local_pages_rows` 写入逐页明细（仅保存 `local_books_rows.pagesCount`），阅读器打开时再按需解析页表；仅对超长单页切分 PDF 与 SAF/WebDAV/SMB 远程散图目录保留持久化页表，并对长 URI 公共前缀做 `^<suffix>` 压缩。
+- **分项存储统计与清理（`LocalStorageInspector` / `LocalStorageSection`）**：
+  - `localStorageUsage()` 与设置页严格区分「本机受管漫画」与「外部原位挂载书」（不把外挂 TF 卡或网盘原文件体积误算进机内占用）；
+  - 本地书库管理中心拆项展示本机导入漫画、外部原位挂载、封面缩略图缓存（支持一键安全清理自动缩略图并保留系列自定义封面）与本地索引数据库（支持一键整理清理历史冗余页表并回收空闲页）；
+  - 设置页「离线内容」合并统计 `HttpCacheDatabase` 与 `RemoteStagingCache`，点击清空时一并释放远程暂存区。
+
 ## 容量与淘汰
 
 - **被动浏览图片（页图 + 封面，`pinned = false`）**：总字节预算 256 MB，按 `lastUsedSeq` LRU 淘汰，分批（32 行）删除。WebDAV / SMB 远程挂载书籍阅读期缓存的页图同样归属本分区（`scope = remote_mount:<rootId>`），支持断网回看已读页、设置页一键清空及卸载挂载根时按根清理（ADR 0012）。
-- **远程非 Range 归档暂存区（`RemoteStagingCache`）**：远程挂载的 `PDF / CBR / CB7` 扫描期零下载，首次翻开时按需流式暂存至 `<ApplicationCaches>/remote_staging/`（默认 512 MB LRU 上限），卸载挂载根时同步清理；单册亦可经长按菜单「保存到本机离线阅读」转存至受管沙盒。
+- **远程非 Range 归档暂存区（`RemoteStagingCache`）**：远程挂载的 `PDF / CBR / CB7` 扫描期零下载，首次翻开时按需流式暂存至 `<ApplicationCaches>/remote_staging/`（默认 512 MB LRU 上限），卸载挂载根或设置页清空离线内容时同步清理；单册亦可经长按菜单「保存到本机离线阅读」转存至受管沙盒。
 - **已整本下载页图（`pinned = true`）**：由 `KomgaDownloadService` 在下载期间与完成时钉住，**不计入 256 MB 被动预算、永不被 LRU 静默驱逐**；仅在删除该书下载时一并清理（ARC-08）。
 - **JSON（列表/详情/页列表）**：每服务器最多 400 条，按最久未用裁剪；**不参与字节预算**，
   因为它是"书能不能打开"的前提，而体积很小。

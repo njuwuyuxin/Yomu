@@ -205,6 +205,7 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState>
       await ref.read(remoteStagingCacheProvider).clearRoot(root.id);
     }
     await ref.read(mountCredentialStoreProvider).delete(root.id);
+    await db.reclaimSpace();
   }
 }
 

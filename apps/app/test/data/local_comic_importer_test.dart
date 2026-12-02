@@ -173,9 +173,20 @@ void main() {
 
       final series = (await db.queryLocalSeries()).items.single;
       expect(series.title, '孤独摇滚');
-      final pages = await db.localPagesForBook(result.importedBookIds.single);
+      final bookId = result.importedBookIds.single;
+      final bookRow = await db.localBookRowById(bookId);
+      expect(bookRow?.pagesCount, 2);
+      // 受管图片目录按需枚举，扫描导入期不落盘 local_pages_rows。
+      expect(await db.localPagesForBook(bookId), isEmpty);
+
+      final readerRepo = LocalReaderRepository(
+        db,
+        LocalComicsStorage(rootResolver: () async => sandboxTemp),
+      );
+      addTearDown(readerRepo.dispose);
+      final pages = await readerRepo.pages(bookId);
       expect(pages, hasLength(2));
-      expect(pages.first.entryName, '001.png');
+      expect(await readerRepo.pageImage(bookId, 1), isNotEmpty);
     });
 
     test('回归防护：Stream<Uint8List>（file_picker Android/iOS 真实返回流类型）入库不触发 IOSink 协变异常', () async {

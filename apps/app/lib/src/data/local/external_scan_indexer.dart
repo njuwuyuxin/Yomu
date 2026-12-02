@@ -190,6 +190,7 @@ _indexExternalArchiveEntry({
       reader: reader,
       generateSeriesId: () => nextId('s'),
       seriesIdOverride: existing?.seriesId,
+      previousCoverThumbPath: existing?.coverThumbPath,
       mountRootId: root.id,
       sourceRelativePath: entry.relativePath,
       sourceModifiedMs: entry.lastModifiedMs,

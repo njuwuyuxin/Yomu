@@ -171,8 +171,9 @@ class LocalCatalogMutator {
         : rawBytes;
 
     final safeBook = bookId.replaceAll(':', '_');
+    final ext = coverFileExtensionForBytes(payload);
     final relPath =
-        'covers/custom_${safeBook}_${DateTime.now().microsecondsSinceEpoch}.png';
+        'covers/custom_${safeBook}_${DateTime.now().microsecondsSinceEpoch}.$ext';
     final file = await storage.resolveFile(relPath);
     await file.parent.create(recursive: true);
     await file.writeAsBytes(payload, flush: true);
@@ -199,6 +200,7 @@ class LocalCatalogMutator {
     final deleted = await db.deleteLocalBookFromDb(bookId);
     if (deleted == null) return false;
     await _purgePhysicalFiles(deleted);
+    await db.reclaimSpace();
     _invalidateAfterMutation();
     return deleted.seriesDeleted;
   }
@@ -222,6 +224,7 @@ class LocalCatalogMutator {
     }
 
     if (removedCount > 0) {
+      await db.reclaimSpace();
       _invalidateAfterMutation();
     }
     return removedCount;

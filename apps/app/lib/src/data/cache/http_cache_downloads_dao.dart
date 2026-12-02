@@ -265,8 +265,12 @@ extension HttpCacheDownloadsDao on HttpCacheDatabase {
     // 解除元数据 JSON（book / pages）的保护标记，让它们回归普通被动缓存策略。
     await setBookPagesPinned(scope: scope, bookId: bookId, pinned: false);
     final fragment = '/books/$bookId/pages/';
-    return (delete(
+    final deleted = await (delete(
       cachedResponses,
     )..where((t) => t.scope.equals(scope) & t.url.contains(fragment))).go();
+    if (deleted > 0) {
+      await reclaimSpace();
+    }
+    return deleted;
   }
 }

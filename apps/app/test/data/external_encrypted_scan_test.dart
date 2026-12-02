@@ -249,7 +249,8 @@ void main() {
       final unlockedPages = await readerRepo.pages(book1.id);
       expect(unlockedPages, hasLength(3));
       expect((await db.localBookRowById(book1.id))?.pagesCount, 3);
-      expect(await db.localPagesForBook(book1.id), hasLength(3));
+      // 普通 PDF 无需持久化逐页索引，打开时按需读取页表以节省机内数据库空间。
+      expect(await db.localPagesForBook(book1.id), isEmpty);
 
       // 4) 将 beta88 加入常用密码词典后复扫：secret2.pdf 自动解锁并补齐页表与封面
       await passwordStore.addCommonPassword('beta88');

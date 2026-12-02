@@ -4,9 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
-import 'package:yomu/src/data/cache/http_cache_tables.dart';
-import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
+import 'package:yomu/src/providers/local_storage_provider.dart';
 import 'package:yomu/src/screens/local_library_center_screen.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -51,9 +50,17 @@ Future<void> _pumpCenter(
         mountedRootsProvider.overrideWithValue(
           AsyncValue<List<MountedRootSummary>>.data(sampleRoots),
         ),
-        localStorageUsageProvider.overrideWithValue(
-          const AsyncValue<CacheUsage>.data(
-            CacheUsage(bytes: 428 * 1024 * 1024, entries: 40),
+        localStorageBreakdownProvider.overrideWithValue(
+          const AsyncValue<LocalStorageBreakdown>.data(
+            LocalStorageBreakdown(
+              managedBooksCount: 12,
+              managedBooksBytes: 428 * 1024 * 1024,
+              externalBooksCount: 40,
+              externalBooksBytes: 18 * 1024 * 1024 * 1024,
+              coverThumbsCount: 52,
+              coverThumbsBytes: 3 * 1024 * 1024,
+              databaseBytes: 2400 * 1024,
+            ),
           ),
         ),
       ],

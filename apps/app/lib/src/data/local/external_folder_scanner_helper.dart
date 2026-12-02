@@ -164,6 +164,7 @@ Future<String> indexExternalImageFolder({
       reader: reader,
       generateSeriesId: () => nextId('s'),
       seriesIdOverride: existing?.seriesId,
+      previousCoverThumbPath: existing?.coverThumbPath,
       mountRootId: root.id,
       sourceRelativePath: candidate.dirRelPath,
       sourceModifiedMs: candidate.maxModifiedMs,

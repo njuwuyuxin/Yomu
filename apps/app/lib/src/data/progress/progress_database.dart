@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:yomu/src/data/local/local_tables.dart';
 import 'package:yomu/src/data/progress/user_tables.dart';
+import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_sync/yomu_sync.dart';
 
@@ -104,6 +105,7 @@ class ProgressDatabase extends _$ProgressDatabase {
       }
     },
     beforeOpen: (OpeningDetails details) async {
+      await configureIncrementalAutoVacuum(this);
       await _migrateFromLegacyCacheIfNeeded();
     },
   );
@@ -275,6 +277,13 @@ class ProgressDatabase extends _$ProgressDatabase {
       localProgress,
     )..where((t) => t.scope.equals(normalizedScope))).go();
   }
+
+  /// 回收已释放的数据库空闲页（必须在事务外调用）。
+  Future<int> reclaimSpace({int? maxPages}) =>
+      reclaimSqliteSpace(this, maxPages: maxPages);
+
+  /// 整理用户库并释放磁盘空闲空间，返回估计释放的字节数。
+  Future<int> compactStorage() => compactSqliteDatabase(this);
 
   Future<bool> _tableExists(String tableName) async {
     final rows = await customSelect(

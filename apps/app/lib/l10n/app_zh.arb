@@ -1171,5 +1171,67 @@
   "diagnosticsPreviewHeader": "最近日志预览（已脱敏）",
   "diagnosticsFilterAll": "全部",
   "diagnosticsFilterErrors": "仅警告与错误",
-  "diagnosticsPreviewEmpty": "暂无符合条件的日志记录。"
+  "diagnosticsPreviewEmpty": "暂无符合条件的日志记录。",
+  "storageManagedBooksTitle": "本机导入漫画",
+  "storageManagedBooksSummary": "{count} 本 · 机内占用 {size}",
+  "@storageManagedBooksSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageExternalBooksTitle": "外部原位挂载",
+  "storageExternalBooksSummary": "{count} 本 · 原文件 {size}（直读不占机内）",
+  "@storageExternalBooksSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageCoverThumbsTitle": "封面缩略图缓存",
+  "storageCoverThumbsSummary": "{count} 张 · {size}",
+  "@storageCoverThumbsSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageCoverThumbsEmpty": "暂无封面缩略图缓存",
+  "storageClearCoversConfirmTitle": "清理封面缩略图？",
+  "storageClearCoversConfirmBody": "仅清理自动生成的书籍封面缩略图以释放机内空间；手动设置的系列自定义封面会保留，后续浏览时按需重新提取。",
+  "storageClearCoversDone": "已清理 {count} 张封面缩略图（释放 {size}）",
+  "@storageClearCoversDone": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageIndexDbTitle": "本地索引数据库",
+  "storageIndexDbSummary": "机内占用 {size}",
+  "@storageIndexDbSummary": {
+    "placeholders": {
+      "size": {"type": "String"}
+    }
+  },
+  "storageCompactAction": "整理空间",
+  "storageCompactDone": "数据库空间整理完成（释放 {size}）",
+  "@storageCompactDone": {
+    "placeholders": {
+      "size": {"type": "String"}
+    }
+  },
+  "storageSettingsLocalSummary": "机内 {internalSize} · 外部挂载 {mountedCount} 本",
+  "@storageSettingsLocalSummary": {
+    "placeholders": {
+      "internalSize": {"type": "String"},
+      "mountedCount": {"type": "int"}
+    }
+  },
+  "storageSettingsLocalDeviceOnly": "{count} 本 · 机内占用 {internalSize}",
+  "@storageSettingsLocalDeviceOnly": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "internalSize": {"type": "String"}
+    }
+  }
 }

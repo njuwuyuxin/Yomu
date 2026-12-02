@@ -62,12 +62,25 @@ final Provider<RemotePageDiskCache> remotePageDiskCacheProvider =
 final Provider<RemoteStagingCache> remoteStagingCacheProvider =
     Provider<RemoteStagingCache>((Ref _) => RemoteStagingCache());
 
-/// 缓存占用（设置页，ARC-10 监听 Drift 表更新流自动刷新）。
-final cacheUsageProvider = FutureProvider<CacheUsage>((Ref ref) {
+/// 缓存占用（设置页，ARC-10 监听 Drift 表更新流自动刷新，并合并远程非 Range 归档暂存区）。
+final cacheUsageProvider = FutureProvider<CacheUsage>((Ref ref) async {
   final cache = ref.watch(httpCacheProvider);
+  final stagingCache = ref.watch(remoteStagingCacheProvider);
   final sub = cache.updates.listen((_) => ref.invalidateSelf());
   ref.onDispose(sub.cancel);
-  return cache.usage();
+  final httpUsage = await cache.usage();
+  try {
+    final staging = await stagingCache.inspectUsage();
+    return CacheUsage(
+      bytes: httpUsage.bytes + staging.totalBytes,
+      entries: httpUsage.entries + staging.fileCount,
+    );
+  } on MissingPluginException {
+    // 测试/无原生路径插件环境下忽略暂存目录统计，保留 SQLite 缓存统计。
+    return httpUsage;
+  } on FileSystemException {
+    return httpUsage;
+  }
 });
 
 /// 当前是否处于"离线（或服务端不可用）"状态。

@@ -39,6 +39,8 @@ import UIKit
         result(["isEink": false, "vendor": "apple"])
       case "saveImage":
         self?.handleSaveImage(call: call, result: result)
+      case "transcodeCover":
+        self?.handleTranscodeCover(call: call, result: result)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -74,6 +76,70 @@ import UIKit
         }
       default:
         result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func handleTranscodeCover(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard
+      let args = call.arguments as? [String: Any],
+      let typedBytes = args["bytes"] as? FlutterStandardTypedData,
+      !typedBytes.data.isEmpty
+    else {
+      result(nil)
+      return
+    }
+    let targetWidth = max(1, (args["targetWidth"] as? Int) ?? 360)
+    let quality = min(max((args["quality"] as? Int) ?? 78, 1), 100)
+    let cropWide = (args["cropWideWraparound"] as? Bool) ?? true
+    let cropRight = (args["cropRightHalf"] as? Bool) ?? false
+    let rawData = typedBytes.data
+
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard let image = UIImage(data: rawData), let cgImage = image.cgImage else {
+        DispatchQueue.main.async { result(nil) }
+        return
+      }
+      let rawW = cgImage.width
+      let rawH = cgImage.height
+      guard rawW > 0, rawH > 0 else {
+        DispatchQueue.main.async { result(nil) }
+        return
+      }
+
+      var workingCg = cgImage
+      if cropWide && (Double(rawW) / Double(rawH)) > 1.35 && rawW > 2 {
+        let cropW = max(1, min(rawW, Int((Double(rawW) * 0.48).rounded())))
+        let originX = cropRight ? max(0, rawW - cropW) : 0
+        let rect = CGRect(x: originX, y: 0, width: cropW, height: rawH)
+        if let cropped = cgImage.cropping(to: rect) {
+          workingCg = cropped
+        }
+      }
+
+      let curW = workingCg.width
+      let curH = workingCg.height
+      let outW = min(curW, targetWidth)
+      let outH = max(1, Int((Double(curH) * Double(outW) / Double(curW)).rounded()))
+      let size = CGSize(width: outW, height: outH)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1.0
+      format.opaque = true
+      let renderer = UIGraphicsImageRenderer(size: size, format: format)
+      let rendered = renderer.image { ctx in
+        UIColor.white.setFill()
+        ctx.fill(CGRect(origin: .zero, size: size))
+        UIImage(cgImage: workingCg).draw(in: CGRect(origin: .zero, size: size))
+      }
+      guard let jpeg = rendered.jpegData(compressionQuality: CGFloat(quality) / 100.0), !jpeg.isEmpty else {
+        DispatchQueue.main.async { result(nil) }
+        return
+      }
+      DispatchQueue.main.async {
+        result([
+          "bytes": FlutterStandardTypedData(bytes: jpeg),
+          "format": "jpeg",
+        ])
       }
     }
   }

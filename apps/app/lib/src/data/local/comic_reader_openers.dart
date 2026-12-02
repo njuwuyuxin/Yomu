@@ -2,15 +2,17 @@ import 'dart:io';
 
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/external_folder_reader.dart';
-import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
+import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
-import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+
+export 'package:yomu/src/data/local/local_page_index_policy.dart'
+    show backfillLazyBookIfNeeded;
 
 /// 解析本地或远程 PDF / CBR / CB7 的物理路径（远程文件透明流式暂存至 LRU 缓存区）。
 Future<String> resolveExternalNativePath({
@@ -36,25 +38,6 @@ Future<String> resolveExternalNativePath({
     knownSizeBytes: row.sizeBytes > 0 ? row.sizeBytes : null,
   );
   return staged.path;
-}
-
-/// 惰性索引或加密锁定的书籍首次成功打开后，回填页表与章节目录。
-Future<void> backfillLazyBookIfNeeded({
-  required ProgressDatabase db,
-  required LocalBooksRow row,
-  required List<ArchivePageEntry> entries,
-  required ComicArchiveReader reader,
-}) async {
-  if (entries.isEmpty && row.pagesCount == 0 && reader.pages.isNotEmpty) {
-    await db.backfillLocalBookPagesAndChapters(
-      bookId: row.id,
-      pages: reader.pages,
-      chapters: reader.chapters,
-    );
-    if (reader is NativePdfComicReader && reader.hasTallSlices) {
-      await upgradeSeriesDirectionToWebtoonIfUnknown(db, row.seriesId);
-    }
-  }
 }
 
 /// 尝试使用已存密码打开；遇到加密错误时按需静默回退尝试常用密码词典，命中后按 `bookId` 持久记忆。

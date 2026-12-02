@@ -92,5 +92,8 @@ Future<int> _removeMissingMountedBooks({
       removed++;
     }
   }
+  if (removed > 0) {
+    await db.reclaimSpace();
+  }
   return removed;
 }

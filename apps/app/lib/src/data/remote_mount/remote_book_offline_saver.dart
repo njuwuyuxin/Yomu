@@ -5,6 +5,7 @@ import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
+import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -88,7 +89,9 @@ final class RemoteBookOfflineSaver {
     MountedExternalRoot root,
     String safeFolder,
   ) async {
-    final pages = await _db.localPagesForBook(row.id);
+    final pages = localPageRowsToArchiveEntries(
+      await _db.localPagesForBook(row.id),
+    );
     if (pages.isEmpty) return false;
 
     final folderRelPath = 'books/$safeFolder/pages';
@@ -96,10 +99,9 @@ final class RemoteBookOfflineSaver {
     await destDir.create(recursive: true);
 
     var totalBytes = 0;
-    final updatedPages = <({int pageNumber, String entryName, int size})>[];
     for (final p in pages) {
       final ext = _imageExtension(p.mediaType, p.entryName);
-      final fileName = 'page_${p.pageNumber.toString().padLeft(4, '0')}.$ext';
+      final fileName = 'page_${p.number.toString().padLeft(4, '0')}.$ext';
       final destFile = File('${destDir.path}/$fileName');
       final partFile = File('${destFile.path}.part');
       final len = await _streamRemoteToFile(
@@ -110,11 +112,6 @@ final class RemoteBookOfflineSaver {
         knownSizeBytes: p.uncompressedSize > 0 ? p.uncompressedSize : null,
       );
       totalBytes += len;
-      updatedPages.add((
-        pageNumber: p.pageNumber,
-        entryName: fileName,
-        size: len,
-      ));
     }
 
     await _db.transaction(() async {
@@ -131,18 +128,10 @@ final class RemoteBookOfflineSaver {
           sourceEtag: const Value<String?>(null),
         ),
       );
-      for (final up in updatedPages) {
-        await (_db.update(_db.localPagesRows)..where(
-              (t) =>
-                  t.bookId.equals(row.id) & t.pageNumber.equals(up.pageNumber),
-            ))
-            .write(
-              LocalPagesRowsCompanion(
-                entryName: Value<String>(up.entryName),
-                uncompressedSize: Value<int>(up.size),
-              ),
-            );
-      }
+      // 转为本机受管文件夹后按需枚举即可，清除原远程散图 URI 页表节省数据库空间。
+      await (_db.delete(
+        _db.localPagesRows,
+      )..where((t) => t.bookId.equals(row.id))).go();
     });
     return true;
   }

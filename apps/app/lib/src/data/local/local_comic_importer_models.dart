@@ -7,6 +7,8 @@ import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
+import 'package:yomu/src/data/local/local_page_index_policy.dart';
+import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -144,6 +146,7 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
   required ComicArchiveReader reader,
   required String Function() generateSeriesId,
   String? seriesIdOverride,
+  String? previousCoverThumbPath,
   String? mountRootId,
   String? sourceRelativePath,
   int? sourceModifiedMs,
@@ -190,15 +193,28 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
         direction: meta.readingDirection,
       );
       if (encoded != null && encoded.isNotEmpty) {
-        coverRelPath = 'covers/$safeFolder.png';
+        final ext = coverFileExtensionForBytes(encoded);
+        coverRelPath = 'covers/$safeFolder.$ext';
         final coverFile = await storage.resolveFile(coverRelPath);
         await coverFile.parent.create(recursive: true);
         await coverFile.writeAsBytes(encoded, flush: true);
+        if (previousCoverThumbPath != null &&
+            previousCoverThumbPath.isNotEmpty &&
+            previousCoverThumbPath != coverRelPath) {
+          await _tryDeleteOldCover(storage, previousCoverThumbPath);
+        }
       }
     }
   } on Exception {
     coverRelPath = null;
   }
+
+  final parsedKind = LocalStorageKind.parse(storageKind);
+  final persistedPages = shouldPersistLocalPages(reader, parsedKind)
+      ? (reader is NativePdfComicReader
+            ? reader.pages
+            : compactPagesForStorage(reader.pages))
+      : const <ArchivePageEntry>[];
 
   return db.insertImportedLocalBook(
     LocalBookImportDraft(
@@ -218,7 +234,8 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
       relativePath: relativePath,
       sizeBytes: sizeBytes,
       coverThumbPath: coverRelPath,
-      pages: reader.pages,
+      pages: persistedPages,
+      pagesCount: reader.pages.length,
       chapters: reader.chapters,
       mountRootId: mountRootId,
       sourceRelativePath: sourceRelativePath,
@@ -264,15 +281,32 @@ Future<String?> applySidecarSeriesCover({
       ? encoded
       : imageBytes;
   final safeSeries = target.id.replaceAll(':', '_');
-  final relPath = 'covers/series_$safeSeries.png';
+  final ext = coverFileExtensionForBytes(payload);
+  final relPath = 'covers/series_$safeSeries.$ext';
   final coverFile = await storage.resolveFile(relPath);
   await coverFile.parent.create(recursive: true);
   await coverFile.writeAsBytes(payload, flush: true);
+  final prevCustom = target.customCoverPath;
   await db.setLocalSeriesCustomCoverPath(
     seriesId: target.id,
     coverRelativePath: relPath,
   );
+  if (prevCustom != null && prevCustom.isNotEmpty && prevCustom != relPath) {
+    await _tryDeleteOldCover(storage, prevCustom);
+  }
   return target.id;
+}
+
+Future<void> _tryDeleteOldCover(
+  LocalComicsStorage storage,
+  String relPath,
+) async {
+  try {
+    final oldFile = await storage.resolveFile(relPath);
+    if (await oldFile.exists()) await oldFile.delete();
+  } on FileSystemException {
+    // 旧格式封面清理失败不阻断入库。
+  }
 }
 
 String? _nonEmpty(String? s) =>

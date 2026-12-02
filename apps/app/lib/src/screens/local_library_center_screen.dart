@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/widgets/archive_password_dialog.dart';
 import 'package:yomu/src/widgets/local_auto_organize_sheet.dart';
 import 'package:yomu/src/widgets/local_mounted_root_tile.dart';
 import 'package:yomu/src/widgets/local_scan_status_banners.dart';
+import 'package:yomu/src/widgets/local_storage_section.dart';
 import 'package:yomu/src/widgets/remote_mount_setup_sheet.dart';
 import 'package:yomu/src/widgets/source_group_bar.dart';
 import 'package:yomu/src/widgets/wifi_transfer_sheet.dart';
@@ -28,7 +28,6 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
     final scanController = ref.read(localLibraryScanProvider.notifier);
     final roots =
         ref.watch(mountedRootsProvider).value ?? const <MountedRootSummary>[];
-    final usage = ref.watch(localStorageUsageProvider).value;
 
     return Scaffold(
       body: GlassPageBackground(
@@ -201,24 +200,7 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
                               ),
                           ],
                   ),
-                  AppListGroup(
-                    header: l10n.storage,
-                    children: <Widget>[
-                      ListTile(
-                        key: const Key('local-center-storage-summary'),
-                        leading: const Icon(Icons.sd_storage_outlined),
-                        title: Text(l10n.localComicsStorage),
-                        subtitle: Text(
-                          usage == null
-                              ? '—'
-                              : l10n.localComicsUsage(
-                                  usage.entries,
-                                  usage.humanSize,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const LocalStorageSection(),
                 ],
               ),
             ),

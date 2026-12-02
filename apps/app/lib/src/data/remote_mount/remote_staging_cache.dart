@@ -141,6 +141,40 @@ final class RemoteStagingCache {
     return target;
   }
 
+  /// 统计当前远程暂存区的文件数与实际磁盘字节数。
+  Future<({int fileCount, int totalBytes})> inspectUsage() async {
+    final dir = await _stagingDir();
+    var count = 0;
+    var total = 0;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      try {
+        final stat = await entity.stat();
+        count++;
+        total += stat.size;
+      } on FileSystemException {
+        // 忽略并发删除中的文件。
+      }
+    }
+    return (fileCount: count, totalBytes: total);
+  }
+
+  /// 清空全部远程暂存文件（供设置页「清空离线内容」统一释放）。
+  Future<int> clearAll() async {
+    final dir = await _stagingDir();
+    var removed = 0;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      try {
+        await entity.delete();
+        removed++;
+      } on FileSystemException {
+        // 忽略正在读取中的暂存文件。
+      }
+    }
+    return removed;
+  }
+
   /// 卸载指定挂载根时清理其名下全部暂存文件。
   Future<void> clearRoot(String rootId) async {
     final dir = await _stagingDir();

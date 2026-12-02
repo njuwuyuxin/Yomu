@@ -1332,5 +1332,67 @@
   "diagnosticsPreviewHeader": "RECENT LOGS (REDACTED)",
   "diagnosticsFilterAll": "All",
   "diagnosticsFilterErrors": "Warnings & errors",
-  "diagnosticsPreviewEmpty": "No matching log entries yet."
+  "diagnosticsPreviewEmpty": "No matching log entries yet.",
+  "storageManagedBooksTitle": "Imported local comics",
+  "storageManagedBooksSummary": "{count, plural, =1{1 book} other{{count} books}} · {size} on device",
+  "@storageManagedBooksSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageExternalBooksTitle": "Mounted external books",
+  "storageExternalBooksSummary": "{count, plural, =1{1 book} other{{count} books}} · {size} (read in place, no internal copy)",
+  "@storageExternalBooksSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageCoverThumbsTitle": "Cover thumbnails",
+  "storageCoverThumbsSummary": "{count, plural, =1{1 image} other{{count} images}} · {size}",
+  "@storageCoverThumbsSummary": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageCoverThumbsEmpty": "No cached cover thumbnails",
+  "storageClearCoversConfirmTitle": "Clear cover thumbnails?",
+  "storageClearCoversConfirmBody": "Removes auto-generated cover thumbnails to free internal storage. Custom series covers are kept, and covers will regenerate as you browse.",
+  "storageClearCoversDone": "Cleared {count} cover thumbnails ({size})",
+  "@storageClearCoversDone": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "size": {"type": "String"}
+    }
+  },
+  "storageIndexDbTitle": "Local index database",
+  "storageIndexDbSummary": "{size} on device",
+  "@storageIndexDbSummary": {
+    "placeholders": {
+      "size": {"type": "String"}
+    }
+  },
+  "storageCompactAction": "Optimize",
+  "storageCompactDone": "Database optimized (freed {size})",
+  "@storageCompactDone": {
+    "placeholders": {
+      "size": {"type": "String"}
+    }
+  },
+  "storageSettingsLocalSummary": "{internalSize} on device · {mountedCount, plural, =1{1 mounted book} other{{mountedCount} mounted books}}",
+  "@storageSettingsLocalSummary": {
+    "placeholders": {
+      "internalSize": {"type": "String"},
+      "mountedCount": {"type": "int"}
+    }
+  },
+  "storageSettingsLocalDeviceOnly": "{count, plural, =1{1 book} other{{count} books}} · {internalSize} on device",
+  "@storageSettingsLocalDeviceOnly": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "internalSize": {"type": "String"}
+    }
+  }
 }

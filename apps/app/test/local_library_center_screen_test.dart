@@ -175,9 +175,9 @@ void main() {
     );
     expect(find.byKey(const Key('local-center-roots-empty')), findsOneWidget);
 
-    await tester.drag(
-      find.byKey(const Key('local-library-center-scroll')),
-      const Offset(0, 400),
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('local-center-mount-root')),
+      -200,
     );
     await tester.pumpAndSettle();
 

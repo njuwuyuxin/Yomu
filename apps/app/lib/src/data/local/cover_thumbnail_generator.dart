@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:yomu_domain/yomu_domain.dart';
+import 'package:yomu_platform/yomu_platform.dart';
 
 /// 封面缩略图编码函数签名（单测可注入轻量实现）。
 typedef CoverThumbnailEncoder = Future<Uint8List?> Function(
@@ -11,27 +12,90 @@ typedef CoverThumbnailEncoder = Future<Uint8List?> Function(
 
 const int _targetCoverWidth = 360;
 const int _customCoverTargetWidth = 600;
+const int _defaultCoverQuality = 78;
+const int _customCoverQuality = 82;
 const double _wideCoverAspectThreshold = 1.35;
 
-/// 将用户手动上传的自定义封面压缩为轻量 PNG（保留完整画面，不裁切宽图；解码失败返回 `null`）。
-Future<Uint8List?> encodeCustomCoverImage(Uint8List rawImageBytes) =>
-    encodeDefaultCoverThumbnail(
-      rawImageBytes,
-      direction: ReadingDirection.unknown,
-      cropWideWraparound: false,
-      targetWidth: _customCoverTargetWidth,
-      fallbackToRawOnDecodeError: false,
-    );
+const NativeImageTranscoder _defaultTranscoder = ChannelNativeImageTranscoder();
 
-/// 将漫画封面页压缩为轻量缩略图；若检测到连体宽封皮（封底+书脊+正封），按阅读方向自动裁取正封半幅。
+/// 按编码后字节魔数推断封面落盘扩展名（WebP → `webp`、JPEG → `jpg`，其余回退 `png`）。
+String coverFileExtensionForBytes(Uint8List bytes) {
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50) {
+    return CoverEncodeFormat.webp.fileExtension;
+  }
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF) {
+    return CoverEncodeFormat.jpeg.fileExtension;
+  }
+  return CoverEncodeFormat.png.fileExtension;
+}
+
+/// 将用户手动上传的自定义封面压缩为轻量 WebP/JPEG（不可用时回退 PNG，不裁切宽图）。
+Future<Uint8List?> encodeCustomCoverImage(
+  Uint8List rawImageBytes, {
+  NativeImageTranscoder? transcoder,
+}) => encodeDefaultCoverThumbnail(
+  rawImageBytes,
+  direction: ReadingDirection.unknown,
+  cropWideWraparound: false,
+  targetWidth: _customCoverTargetWidth,
+  quality: _customCoverQuality,
+  fallbackToRawOnDecodeError: false,
+  transcoder: transcoder,
+);
+
+/// 将漫画封面页压缩为轻量缩略图；优先调用原生 WebP/JPEG 编码器，不可用时回退 Flutter PNG。
+///
+/// 若检测到连体宽封皮（封底+书脊+正封，`w/h > 1.35`），按阅读方向自动裁取正封半幅。
 Future<Uint8List?> encodeDefaultCoverThumbnail(
   Uint8List rawPageBytes, {
   required ReadingDirection direction,
   bool cropWideWraparound = true,
   int targetWidth = _targetCoverWidth,
+  int quality = _defaultCoverQuality,
   bool fallbackToRawOnDecodeError = true,
+  NativeImageTranscoder? transcoder,
 }) async {
   if (rawPageBytes.isEmpty) return null;
+
+  final activeTranscoder = transcoder ?? _defaultTranscoder;
+  final nativeEncoded = await activeTranscoder.transcodeCover(
+    rawPageBytes,
+    targetWidth: targetWidth,
+    quality: quality,
+    cropWideWraparound: cropWideWraparound,
+    cropRightHalf: direction.isRightToLeft,
+  );
+  if (nativeEncoded != null && nativeEncoded.bytes.isNotEmpty) {
+    return nativeEncoded.bytes;
+  }
+
+  return _encodeWithFlutterPng(
+    rawPageBytes,
+    direction: direction,
+    cropWideWraparound: cropWideWraparound,
+    targetWidth: targetWidth,
+    fallbackToRawOnDecodeError: fallbackToRawOnDecodeError,
+  );
+}
+
+Future<Uint8List?> _encodeWithFlutterPng(
+  Uint8List rawPageBytes, {
+  required ReadingDirection direction,
+  required bool cropWideWraparound,
+  required int targetWidth,
+  required bool fallbackToRawOnDecodeError,
+}) async {
   ui.ImmutableBuffer? buffer;
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;

@@ -118,6 +118,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 "saveImage" -> handleSaveImage(call, result)
+                "transcodeCover" -> handleTranscodeCover(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -250,6 +251,43 @@ class MainActivity : FlutterActivity() {
             } ?: uri.lastPathSegment
         } catch (_: Exception) {
             uri.lastPathSegment
+        }
+    }
+
+    private fun handleTranscodeCover(call: MethodCall, result: MethodChannel.Result) {
+        val bytes = call.argument<ByteArray>("bytes")
+        val targetWidth = call.argument<Int>("targetWidth") ?: 360
+        val quality = call.argument<Int>("quality") ?: 78
+        val cropWide = call.argument<Boolean>("cropWideWraparound") ?: true
+        val cropRight = call.argument<Boolean>("cropRightHalf") ?: false
+        if (bytes == null || bytes.isEmpty()) {
+            result.success(null)
+            return
+        }
+        readExecutor.execute {
+            try {
+                val out = CoverTranscoder.transcode(
+                    rawBytes = bytes,
+                    targetWidth = targetWidth,
+                    quality = quality,
+                    cropWideWraparound = cropWide,
+                    cropRightHalf = cropRight,
+                )
+                runOnUiThread {
+                    if (out == null) {
+                        result.success(null)
+                    } else {
+                        result.success(
+                            mapOf(
+                                "bytes" to out.bytes,
+                                "format" to out.format,
+                            ),
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { result.success(null) }
+            }
         }
     }
 

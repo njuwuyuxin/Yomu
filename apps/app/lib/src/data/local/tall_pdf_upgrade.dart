@@ -4,6 +4,7 @@ import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -11,23 +12,10 @@ import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_reader/yomu_reader.dart';
 
-/// 将 `LocalPagesRow` 列表映射为 [ArchivePageEntry] 列表。
+/// 将 `LocalPagesRow` 列表映射为 [ArchivePageEntry] 列表（自动展开紧凑前缀压缩）。
 List<ArchivePageEntry> localPageRowsToArchiveEntries(
   List<LocalPagesRow> rows,
-) => <ArchivePageEntry>[
-  for (final p in rows)
-    ArchivePageEntry(
-      number: p.pageNumber,
-      entryName: p.entryName,
-      uncompressedSize: p.uncompressedSize,
-      compressedSize: p.compressedSize,
-      localHeaderOffset: p.localHeaderOffset,
-      compressionMethod: p.compressionMethod,
-      width: p.width,
-      height: p.height,
-      mediaType: p.mediaType,
-    ),
-];
+) => expandStoredLocalPages(rows);
 
 /// 将 [ArchivePageEntry] 列表映射为携带 `fromTallStrip` 标记的 [PageInfo] 列表。
 List<PageInfo> archiveEntriesToPageInfos(List<ArchivePageEntry> entries) =>
@@ -43,18 +31,9 @@ List<PageInfo> archiveEntriesToPageInfos(List<ArchivePageEntry> entries) =>
         ),
     ];
 
-/// 将已缓存的 `LocalPagesRow` 列表映射为 [PageInfo] 列表。
-List<PageInfo> localPageRowsToPageInfos(List<LocalPagesRow> rows) => <PageInfo>[
-  for (final p in rows)
-    PageInfo(
-      number: p.pageNumber,
-      width: p.width,
-      height: p.height,
-      mediaType: p.mediaType,
-      sizeBytes: p.uncompressedSize,
-      fromTallStrip: isPdfSliceEntryName(p.entryName),
-    ),
-];
+/// 将已缓存的 `LocalPagesRow` 列表映射为 [PageInfo] 列表（自动展开紧凑前缀压缩）。
+List<PageInfo> localPageRowsToPageInfos(List<LocalPagesRow> rows) =>
+    archiveEntriesToPageInfos(expandStoredLocalPages(rows));
 
 /// 判断已入库的本地 PDF 页表是否仍停留在未切分的旧超长单页状态（需一次性静默升级）。
 bool needsTallPdfSliceUpgrade(
