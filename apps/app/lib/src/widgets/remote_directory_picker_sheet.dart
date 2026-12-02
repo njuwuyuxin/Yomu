@@ -21,29 +21,30 @@ Future<String?> showRemoteDirectoryPickerSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (BuildContext ctx) => _RemoteDirectoryPickerBody(
+    builder: (BuildContext ctx) => RemoteDirectoryPickerSheet(
       initialPath: normalizeRemoteMountPath(initialPath),
       loader: loader,
     ),
   );
 }
 
-class _RemoteDirectoryPickerBody extends StatefulWidget {
-  const _RemoteDirectoryPickerBody({
+class RemoteDirectoryPickerSheet extends StatefulWidget {
+  const RemoteDirectoryPickerSheet({
     required this.initialPath,
     required this.loader,
+    super.key,
   });
 
   final String initialPath;
   final RemoteDirectoryLoader loader;
 
   @override
-  State<_RemoteDirectoryPickerBody> createState() =>
-      _RemoteDirectoryPickerBodyState();
+  State<RemoteDirectoryPickerSheet> createState() =>
+      _RemoteDirectoryPickerSheetState();
 }
 
-class _RemoteDirectoryPickerBodyState
-    extends State<_RemoteDirectoryPickerBody> {
+class _RemoteDirectoryPickerSheetState
+    extends State<RemoteDirectoryPickerSheet> {
   late String _currentPath = widget.initialPath;
   bool _loading = true;
   ExternalRootErrorKind? _errorKind;

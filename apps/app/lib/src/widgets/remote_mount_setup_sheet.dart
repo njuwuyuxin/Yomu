@@ -20,22 +20,21 @@ Future<void> showRemoteMountSetupSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (BuildContext _) => _RemoteMountSetupSheet(existing: existing),
+    builder: (BuildContext _) => RemoteMountSetupSheet(existing: existing),
   );
 }
 
-class _RemoteMountSetupSheet extends ConsumerStatefulWidget {
-  const _RemoteMountSetupSheet({this.existing});
+class RemoteMountSetupSheet extends ConsumerStatefulWidget {
+  const RemoteMountSetupSheet({this.existing, super.key});
 
   final MountedRootSummary? existing;
 
   @override
-  ConsumerState<_RemoteMountSetupSheet> createState() =>
+  ConsumerState<RemoteMountSetupSheet> createState() =>
       _RemoteMountSetupSheetState();
 }
 
-class _RemoteMountSetupSheetState
-    extends ConsumerState<_RemoteMountSetupSheet> {
+class _RemoteMountSetupSheetState extends ConsumerState<RemoteMountSetupSheet> {
   late ExternalRootKind _protocol =
       widget.existing?.kind == ExternalRootKind.smb
       ? ExternalRootKind.smb

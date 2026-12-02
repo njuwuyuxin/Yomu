@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/l10n/failure_text.dart';
 import 'package:yomu/src/providers/wifi_transfer_provider.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
@@ -261,9 +262,13 @@ class _AddressCard extends StatelessWidget {
             ? const Center(child: CircularProgressIndicator())
             : primaryUrl == null
             ? Text(
-                state.error ?? l10n.wifiTransferStopped,
+                state.errorKind != null
+                    ? l10n.failureTitle(state.errorKind!)
+                    : l10n.wifiTransferStopped,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: state.errorKind != null
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
               )
             : Row(

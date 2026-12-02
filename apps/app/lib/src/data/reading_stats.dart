@@ -21,9 +21,6 @@ class ReadingDayBook {
   final int minutes;
   final DateTime lastReadAt;
 
-  /// 该条历史是否归属本机书库（把源键归属判断留在数据层，UI 不直接探测原始键）。
-  bool get isLocal => isLocalSourceKey(resolvedScope);
-
   /// 归一化后的内容源分区键（兼容历史空键）。
   String get resolvedScope => normalizeLegacySourceKey(scope);
 }

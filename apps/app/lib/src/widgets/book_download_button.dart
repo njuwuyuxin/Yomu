@@ -23,7 +23,12 @@ class BookDownloadButton extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scopedSourceKey = ScopedSourceScope.maybeOf(context);
-    final sourceKey = scopedSourceKey ?? (book.isCloud ? book.sourceKey : null);
+    final sourceKey = ref.watch(
+      downloadSourceKeyForItemProvider((
+        scopedSourceKey: scopedSourceKey,
+        entitySourceKey: book.sourceKey,
+      )),
+    );
     final scopedBook = sourceKey != null ? book.withSource(sourceKey) : book;
     final status = ref.watch(downloadsProvider)[book.id];
     final downloaded = ref

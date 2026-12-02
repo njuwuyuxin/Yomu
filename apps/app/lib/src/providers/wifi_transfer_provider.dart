@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/local/wifi_transfer_server.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 
@@ -19,7 +23,7 @@ final class WifiTransferState {
     this.receivedCount = 0,
     this.activeFileName,
     this.logs = const <WifiTransferEvent>[],
-    this.error,
+    this.errorKind,
   });
 
   final bool running;
@@ -30,7 +34,7 @@ final class WifiTransferState {
   final int receivedCount;
   final String? activeFileName;
   final List<WifiTransferEvent> logs;
-  final String? error;
+  final ShelfFailureKind? errorKind;
 
   WifiTransferState copyWith({
     bool? running,
@@ -42,7 +46,7 @@ final class WifiTransferState {
     String? activeFileName,
     bool clearActiveFile = false,
     List<WifiTransferEvent>? logs,
-    String? error,
+    ShelfFailureKind? errorKind,
     bool clearError = false,
   }) => WifiTransferState(
     running: running ?? this.running,
@@ -55,7 +59,7 @@ final class WifiTransferState {
         ? null
         : (activeFileName ?? this.activeFileName),
     logs: logs ?? this.logs,
-    error: clearError ? null : (error ?? this.error),
+    errorKind: clearError ? null : (errorKind ?? this.errorKind),
   );
 }
 
@@ -95,11 +99,14 @@ class WifiTransferController extends Notifier<WifiTransferState> {
       if (!ref.mounted) return;
       state = state.copyWith(running: true, starting: false, urls: urls);
     } on Exception catch (e) {
+      debugPrint(
+        'WifiTransferController: start failed: ${LogSanitizer.sanitize('$e')}',
+      );
       if (!ref.mounted) return;
       state = state.copyWith(
         running: false,
         starting: false,
-        error: e.toString(),
+        errorKind: mapToShelfFailure(e).kind,
       );
     }
   }

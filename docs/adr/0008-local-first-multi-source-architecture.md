@@ -76,4 +76,5 @@
 ## 后果
 
 - **体验与工程维护双赢**：未登录用户获得零打扰的纯粹本地阅读器；多源用户在高频续读与阅读器内获得无感体验，同时在书架整理与收藏集同步上拥有清晰稳定的边界。
-- **天然就绪的多服务器插件底座**：抽象出以 `sourceKey` 寻址的 `SourceRegistry`（管理每个源的 `Library` / `Reader` / `Collections` / `ReadStatus` 四大仓库实例与 `SourceCapabilities` 能力位），未来横向扩展 Kavita、OPDS、WebDAV 时无需改动上层状态机与 UI 框架。
+- **天然就绪的多服务器插件底座**：抽象出以 `sourceKey` 寻址的 `SourceRegistry`（管理每个源的 `Library` / `Reader` / `Collections` / `ReadStatus` / `Download` 仓库实例与 `SourceCapabilities` 能力位），未来横向扩展 Kavita、OPDS、WebDAV 时无需改动上层状态机与 UI 框架。
+- **UI 层能力位红线（`tool/ci_checks.dart` 强校验）**：`apps/app/lib/src/screens/**` 与 `widgets/**` 禁止直接比较 `kLocalSourceKey`、`isLocalSourceKey(...)` 或 `.isLocal`，必须统一经 `sourceCapabilitiesForItemProvider`、`sourceCapabilitiesForKeyProvider`、`downloadSourceKeyForItemProvider` 或 Provider 视图快照消费能力与业务状态。

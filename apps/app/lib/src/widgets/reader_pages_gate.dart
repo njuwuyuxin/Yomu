@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
+import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/archive_password_dialog.dart';
 import 'package:yomu/src/widgets/reader_auto_unlock_bubble.dart';
 import 'package:yomu/src/widgets/reader_chrome.dart';
@@ -60,7 +62,13 @@ Future<bool> unlockEncryptedReaderBook({
     if (submission.saveToDictionary) {
       ref.invalidate(commonPasswordsProvider);
     }
-    if (bookQuery.sourceKey == kLocalSourceKey) {
+    final caps = ref.read(
+      sourceCapabilitiesForItemProvider((
+        scopedSourceKey: bookQuery.sourceKey,
+        entitySourceKey: ref.read(activeSourceProvider).sourceKey,
+      )),
+    );
+    if (caps.canMutateCatalog) {
       ref.invalidate(seriesBooksProvider);
     }
     return true;

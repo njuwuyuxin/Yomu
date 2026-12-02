@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/reading_history_provider.dart';
@@ -74,9 +73,7 @@ class _RecentHistoryTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final resolvedScope = session.scope.isEmpty
-        ? kLocalSourceKey
-        : session.scope;
+    final resolvedScope = resolvedSessionScope(session);
     final cover = ref
         .watch(
           bookCoverProvider((sourceKey: resolvedScope, id: session.bookId)),

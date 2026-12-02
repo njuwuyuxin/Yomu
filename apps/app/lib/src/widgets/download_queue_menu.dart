@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/providers/download_providers.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,17 +95,6 @@ class QueueMenu extends ConsumerWidget {
     );
     if (confirmed != true) return;
     final records = ref.read(downloadedBooksProvider).value ?? const [];
-    final controller = ref.read(downloadsProvider.notifier);
-    for (final record in records) {
-      await controller.delete(
-        Book(
-          id: record.bookId,
-          seriesId: record.seriesId,
-          name: record.bookName.isEmpty ? record.bookId : record.bookName,
-          pagesCount: record.pageCount,
-          sourceKey: record.scope.isNotEmpty ? record.scope : kLocalSourceKey,
-        ),
-      );
-    }
+    await ref.read(downloadsProvider.notifier).deleteAllDownloaded(records);
   }
 }

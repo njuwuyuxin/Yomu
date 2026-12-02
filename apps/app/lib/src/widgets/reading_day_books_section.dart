@@ -13,12 +13,12 @@ import 'package:yomu_design_system/yomu_design_system.dart';
 class ReadingDayBooksSection extends StatelessWidget {
   const ReadingDayBooksSection({
     required this.day,
-    required this.existingLocalIds,
+    required this.removedBooks,
     super.key,
   });
 
   final ReadingDay day;
-  final Set<String>? existingLocalIds;
+  final Set<({String scope, String bookId})> removedBooks;
 
   @override
   Widget build(BuildContext context) {
@@ -71,10 +71,10 @@ class ReadingDayBooksSection extends StatelessWidget {
                     const SizedBox(width: AppSpacing.sm),
                 itemBuilder: (BuildContext context, int index) {
                   final book = day.readBooks[index];
-                  final removed =
-                      existingLocalIds != null &&
-                      book.isLocal &&
-                      !existingLocalIds!.contains(book.bookId);
+                  final removed = removedBooks.contains((
+                    scope: book.resolvedScope,
+                    bookId: book.bookId,
+                  ));
                   return _DayBookTile(book: book, removed: removed);
                 },
               ),

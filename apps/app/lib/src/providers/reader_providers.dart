@@ -65,7 +65,11 @@ final readerAutoUnlockedHintProvider =
       ReaderBookQuery query,
     ) async {
       final key = resolveEffectiveSourceKey(ref, query.sourceKey);
-      if (key != kLocalSourceKey) return false;
+      if (!ref
+          .watch(sourceCapabilitiesForKeyProvider(key))
+          .supportsArchiveUnlock) {
+        return false;
+      }
       final pages = await ref.watch(readerPagesProvider(query).future);
       if (pages.isEmpty) return false;
       final pwd = await ref

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
+import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 /// 按显式 `sourceKey` 寻址单本书的章节与页级书签（强制非空，禁止回退激活源）。
@@ -12,7 +13,11 @@ final bookChaptersProvider = FutureProvider.autoDispose
       Ref ref,
       BookTocQuery query,
     ) async {
-      if (!isLocalSourceKey(query.sourceKey)) return const <BookChapter>[];
+      if (!ref
+          .watch(sourceCapabilitiesForKeyProvider(query.sourceKey))
+          .supportsBookChapters) {
+        return const <BookChapter>[];
+      }
       return ref.watch(readerTocRepositoryProvider).bookChapters(query.bookId);
     });
 

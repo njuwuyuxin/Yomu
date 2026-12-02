@@ -160,7 +160,7 @@ class SeriesVolumeCoverTile extends ConsumerWidget {
     final eink = AppTheme.isEink(theme);
     final coverShape = AppShapes.of(context, AppShapes.cover);
     final cover = ref.watch(
-      bookCoverProvider((sourceKey: kLocalSourceKey, id: book.id)),
+      bookCoverProvider((sourceKey: book.sourceKey, id: book.id)),
     );
     final bytes = switch (cover) {
       AsyncData<Uint8List?>(:final value) => value,

@@ -87,7 +87,7 @@ class ProgressSyncService {
     required bool completed,
     required String scope,
   }) async {
-    if (isLocalSourceKey(scope) || !_syncsRemotely(scope)) {
+    if (!_syncsRemotely(scope)) {
       await _store.forceAdopt(
         bookId,
         ReadProgress(
@@ -152,7 +152,6 @@ class ProgressSyncService {
 
   Future<void> _flushScope(String scope) async {
     if (_disposed ||
-        isLocalSourceKey(scope) ||
         !_syncsRemotely(scope) ||
         _authBlockedScopes.contains(scope)) {
       return;

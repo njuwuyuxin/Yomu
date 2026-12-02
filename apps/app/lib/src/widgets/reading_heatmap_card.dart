@@ -15,7 +15,7 @@ class ReadingHeatmapCard extends StatelessWidget {
     required this.today,
     required this.selectedDate,
     required this.onSelectDate,
-    required this.existingLocalIds,
+    required this.removedBooks,
     super.key,
   });
 
@@ -23,7 +23,7 @@ class ReadingHeatmapCard extends StatelessWidget {
   final DateTime today;
   final DateTime? selectedDate;
   final ValueChanged<DateTime> onSelectDate;
-  final Set<String>? existingLocalIds;
+  final Set<({String scope, String bookId})> removedBooks;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +55,7 @@ class ReadingHeatmapCard extends StatelessWidget {
             if (selectedDay != null)
               ReadingDayBooksSection(
                 day: selectedDay,
-                existingLocalIds: existingLocalIds,
+                removedBooks: removedBooks,
               ),
           ],
         );

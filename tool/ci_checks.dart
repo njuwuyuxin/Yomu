@@ -140,6 +140,7 @@ List<String> _checkUiLayerRules() {
       ], reason: '用 FrostedSurface / AppHaptics，保证墨水屏退化与设置开关生效'),
     );
     violations.addAll(_scanUiRawExceptionCatch(dir));
+    violations.addAll(_scanUiSourceTypeLeak(dir));
   }
   return violations;
 }
@@ -228,6 +229,43 @@ List<String> _scanUiRawExceptionCatch(String dir) {
     if (kLegacyUiRawExceptionAllowlist.contains(norm)) continue;
     violations.addAll(
       scanUiRawExceptionSource(entity.readAsStringSync(), norm),
+    );
+  }
+  return violations;
+}
+
+final RegExp _uiSourceTypeLeakPattern = RegExp(
+  r'\bisLocalSourceKey\s*\(|[!=]=\s*kLocalSourceKey\b|\bkLocalSourceKey\s*[!=]=|\.isLocal\b',
+);
+
+/// 检查单个 UI 文件源码是否包含禁止的来源类型探测（供门禁与单测共用）。
+List<String> scanUiSourceTypeLeakSource(String source, String normPath) {
+  final violations = <String>[];
+  final stripped = stripDartCommentsAndStrings(source);
+  final lines = stripped.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final match = _uiSourceTypeLeakPattern.firstMatch(lines[i]);
+    if (match != null) {
+      violations.add(
+        '$normPath:${i + 1} UI 层禁止直接判断来源类型 `${match.group(0)}` '
+        '（请改用 sourceCapabilitiesForItemProvider / SourceCapabilities 或 Provider 视图快照）',
+      );
+    }
+  }
+  return violations;
+}
+
+/// 禁止 UI 层（screens/widgets）直接用字符串或 `.isLocal` 探测内容源类型（ADR-0008）。
+List<String> _scanUiSourceTypeLeak(String dir) {
+  final directory = Directory(dir);
+  if (!directory.existsSync()) return const <String>[];
+  final violations = <String>[];
+  for (final entity in directory.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    if (_isGeneratedDart(entity.path)) continue;
+    final norm = _normPath(entity.path);
+    violations.addAll(
+      scanUiSourceTypeLeakSource(entity.readAsStringSync(), norm),
     );
   }
   return violations;

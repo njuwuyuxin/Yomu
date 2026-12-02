@@ -230,7 +230,7 @@ class _SeriesPickerTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final cover = ref.watch(
-      seriesCoverProvider((sourceKey: kLocalSourceKey, id: series.id)),
+      seriesCoverProvider((sourceKey: series.sourceKey, id: series.id)),
     );
     final bytes = switch (cover) {
       AsyncData<Uint8List?>(:final value) => value,

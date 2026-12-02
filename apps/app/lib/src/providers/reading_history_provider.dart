@@ -8,17 +8,23 @@ import 'package:yomu_domain/yomu_domain.dart';
 export 'package:yomu/src/data/progress/reading_history_repository.dart'
     show ReadingSession;
 
+/// 归一化单条阅读会话的内容源分区键（兼容历史空键，UI 不直接探测 `kLocalSourceKey`）。
+String resolvedSessionScope(ReadingSession session) =>
+    normalizeLegacySourceKey(session.scope);
+
 /// 阅读历史视图快照（将「是否含本机记录 / 已移除条目识别」留在 Provider 层，UI 不碰源类型判断，P1-5）。
 final class ReadingHistorySnapshot {
   const ReadingHistorySnapshot({
     required this.sessions,
-    required this.existingLocalIds,
     required this.removedIds,
+    required this.removedBooks,
   });
 
   final List<ReadingSession> sessions;
-  final Set<String>? existingLocalIds;
   final List<int> removedIds;
+
+  /// 已从所属源移除的 `(scope, bookId)` 键集合（与具体来源类型解耦）。
+  final Set<({String scope, String bookId})> removedBooks;
 }
 
 Set<String> _readingSessionScopes(SourceRegistry registry) => <String>{
@@ -72,14 +78,23 @@ final Provider<ReadingHistorySnapshot> readingHistorySnapshotProvider =
       final existingLocalIds = hasLocal
           ? ref.watch(existingLocalBookIdsProvider).value
           : null;
-      final removedIds = <int>[
-        for (final session in sessions)
-          if (isRemovedLocalSession(session, existingLocalIds)) session.id,
-      ];
+      final removedIds = <int>[];
+      final removedBooks = <({String scope, String bookId})>{};
+      for (final session in sessions) {
+        if (isRemovedLocalSession(session, existingLocalIds)) {
+          removedIds.add(session.id);
+          removedBooks.add((
+            scope: resolvedSessionScope(session),
+            bookId: session.bookId,
+          ));
+        }
+      }
       return ReadingHistorySnapshot(
         sessions: sessions,
-        existingLocalIds: existingLocalIds,
         removedIds: removedIds,
+        removedBooks: Set<({String scope, String bookId})>.unmodifiable(
+          removedBooks,
+        ),
       );
     });
 

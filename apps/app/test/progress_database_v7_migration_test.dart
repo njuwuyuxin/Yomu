@@ -162,7 +162,7 @@ void main() {
               slivers: <Widget>[
                 HistoryList(
                   rows: <ReadingSession>[session],
-                  existingLocalIds: const <String>{'local-book-1'},
+                  removedSessionIds: const <int>{},
                   onDelete: (_) {},
                 ),
               ],

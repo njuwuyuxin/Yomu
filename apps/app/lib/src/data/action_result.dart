@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:komga_api/komga_api.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_failure_mapper.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -77,7 +78,7 @@ ShelfFailure mapToShelfFailure(
   if (error is FileSystemException) {
     return shelfFailureFromFileSystem(error);
   }
-  return UnexpectedFailure(error.toString());
+  return UnexpectedFailure(LogSanitizer.sanitize(error.toString()));
 }
 
 ShelfFailure _shelfFailureFromSqlite(SqliteException error) {

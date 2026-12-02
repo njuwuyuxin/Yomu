@@ -124,9 +124,9 @@ final Provider<ProgressSyncService> progressSyncProvider =
             .where((ContentSource s) => s.capabilities.syncsProgressRemotely)
             .map((ContentSource s) => s.sourceKey),
         syncsRemotely: (String scope) {
-          if (isLocalSourceKey(scope)) return false;
           final source = ref.read(contentSourceDescriptorsProvider)[scope];
-          // 冷启动服务器列表尚未加载完成时，不认识的非本地 scope 一律先入队，待上传时再按能力位决定上传或丢弃（N2）。
+          // 冷启动服务器列表尚未加载完成时，不认识的远程 scope 一律先入队，待上传时再按能力位决定上传或丢弃（N2）；
+          // 本机源在 contentSourceDescriptorsProvider 中恒常注册，其 syncsProgressRemotely 恒为 false。
           return source?.capabilities.syncsProgressRemotely ?? true;
         },
         scopedUpload: (String scope, ProgressTarget target) =>

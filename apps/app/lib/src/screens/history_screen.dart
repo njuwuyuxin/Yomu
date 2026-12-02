@@ -13,7 +13,10 @@ import 'package:yomu_design_system/yomu_design_system.dart';
 /// 数据全部来自本地 `reading_sessions`（HIS-01），不请求服务端——
 /// "我什么时候读了什么"是私有信息，没必要每次都问服务器。
 class HistoryScreen extends ConsumerStatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({this.now, super.key});
+
+  /// 分组口径里的「今天」；默认取系统时钟，测试（尤其是黄金图）应注入固定值。
+  final DateTime? now;
 
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
@@ -34,8 +37,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final l10n = AppLocalizations.of(context);
     final snapshot = ref.watch(readingHistorySnapshotProvider);
     final all = snapshot.sessions;
-    final existingLocalIds = snapshot.existingLocalIds;
     final removedIds = snapshot.removedIds;
+    final removedIdSet = removedIds.toSet();
     final query = _query.trim().toLowerCase();
     final rows = <ReadingSession>[
       for (final session in all)
@@ -134,7 +137,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             else
               HistoryList(
                 rows: rows,
-                existingLocalIds: existingLocalIds,
+                removedSessionIds: removedIdSet,
+                now: widget.now,
                 onDelete: (int id) => unawaited(
                   ref.read(readingSessionRecorderProvider).delete(id),
                 ),

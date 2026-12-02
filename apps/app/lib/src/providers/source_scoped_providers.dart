@@ -17,6 +17,21 @@ String resolveEffectiveSourceKey(Ref ref, String? sourceKey) =>
 String readEffectiveSourceKey(Ref ref, String? sourceKey) =>
     sourceKey ?? ref.read(activeSourceProvider).sourceKey;
 
+/// 供 Widget 入口解析初始书籍路由源键：显式路由键优先，其次非本地实体源键，最后回退当前激活源。
+String resolveInitialBookSourceKey(
+  WidgetRef ref, {
+  String? explicitSourceKey,
+  Book? book,
+}) {
+  if (explicitSourceKey != null && explicitSourceKey.isNotEmpty) {
+    return explicitSourceKey;
+  }
+  if (book != null && book.isCloud) {
+    return book.sourceKey;
+  }
+  return ref.read(activeSourceProvider).sourceKey;
+}
+
 /// 按非空 `sourceKey` 解析内容源静态能力位（P1-1）。
 ///
 /// 空串、未知或已移除的远程 `sourceKey` 统一降级为 [SourceCapabilities.none]。

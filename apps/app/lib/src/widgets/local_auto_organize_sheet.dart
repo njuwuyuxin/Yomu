@@ -23,7 +23,7 @@ Future<int> showLocalAutoOrganizeSheet(
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
-    builder: (BuildContext context) => const _LocalAutoOrganizeSheet(),
+    builder: (BuildContext context) => const LocalAutoOrganizeSheet(),
   );
   final count = applied ?? 0;
   if (count > 0) {
@@ -34,16 +34,16 @@ Future<int> showLocalAutoOrganizeSheet(
   return count;
 }
 
-class _LocalAutoOrganizeSheet extends ConsumerStatefulWidget {
-  const _LocalAutoOrganizeSheet();
+class LocalAutoOrganizeSheet extends ConsumerStatefulWidget {
+  const LocalAutoOrganizeSheet({super.key});
 
   @override
-  ConsumerState<_LocalAutoOrganizeSheet> createState() =>
+  ConsumerState<LocalAutoOrganizeSheet> createState() =>
       _LocalAutoOrganizeSheetState();
 }
 
 class _LocalAutoOrganizeSheetState
-    extends ConsumerState<_LocalAutoOrganizeSheet> {
+    extends ConsumerState<LocalAutoOrganizeSheet> {
   List<SeriesMergeSuggestion>? _suggestions;
   final Set<int> _selected = <int>{};
   final Map<int, String> _customTitles = <int, String>{};

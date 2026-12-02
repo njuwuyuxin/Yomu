@@ -45,6 +45,7 @@ FileSystemException(errno) ─┘         （数据层一次翻译，UI 只 swit
    `Image.memory` 必须带 `errorBuilder`，不能留白页或红屏。
 5. **本地路径必须是绝对路径**：`ChannelExternalRootsBridge` 拒绝相对路径，防止把
    `Books/Vol1` 这类相对目录误解析到进程 CWD。
+6. **禁止原始异常字符串进入 UI 状态**：`LocalLibraryScanState` 与 `WifiTransferState` 等控制器状态不得存储 `error.toString()` / `error.message`，统一映射为 `ExternalRootErrorKind` / `ShelfFailureKind` 枚举并在 UI 层按 Locale 渲染；调试日志与 `UnexpectedFailure` 须经 `LogSanitizer.sanitize` 脱敏，防止本地绝对路径、SMB/WebDAV 主机与 SQL 片段外泄。
 
 ## 扫描完整性（与错误文案一起生效）
 
@@ -89,6 +90,7 @@ FileSystemException(errno) ─┘         （数据层一次翻译，UI 只 swit
 - `apps/app/test/data/external_scan_safety_test.dart`（不完整枚举不删书）
 - `apps/app/test/data/external_directory_scanner_test.dart`（逐条扫描事件与失败原因）
 - `apps/app/test/providers/local_scan_log_provider_test.dart`（日志截断 / 计数 / 根级失败）
+- `apps/app/test/providers/scan_and_wifi_error_sanitization_test.dart`（扫描/Wi-Fi 控制器结构化错误状态与脱敏日志）
 - `apps/app/test/local_scan_detail_screen_test.dart`（详情页筛选与入口）
 - `apps/app/test/failure_l10n_test.dart`（中英文案与扫描/导入文案）
 - `apps/app/test/reader_page_decode_error_test.dart`（页图解不出来）

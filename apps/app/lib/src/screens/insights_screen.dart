@@ -37,7 +37,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final stats = snapshot.sessions.isEmpty
         ? ReadingStats.empty
         : ReadingStats.fromSessions(snapshot.sessions, now: widget.now);
-    final existingLocalIds = snapshot.existingLocalIds;
+    final removedBooks = snapshot.removedBooks;
 
     return Scaffold(
       body: GlassPageBackground(
@@ -170,7 +170,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       selectedDate: _selectedDate,
                       onSelectDate: (DateTime date) =>
                           setState(() => _selectedDate = date),
-                      existingLocalIds: existingLocalIds,
+                      removedBooks: removedBooks,
                     ),
                   ],
                 ),

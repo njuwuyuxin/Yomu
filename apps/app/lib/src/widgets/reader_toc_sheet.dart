@@ -243,23 +243,28 @@ class _ReaderTocSheetState extends ConsumerState<ReaderTocSheet> {
                   AppSpacing.md,
                   AppSpacing.sm,
                 ),
-                child: GlassSegmentedControl<_TocSegment>(
-                  key: const Key('reader-toc-segment'),
-                  selected: effectiveSegment,
-                  onSelected: (_TocSegment next) =>
-                      setState(() => _userSegment = next),
-                  segments: <GlassSegment<_TocSegment>>[
-                    GlassSegment<_TocSegment>(
-                      key: const Key('reader-toc-tab-book'),
-                      value: _TocSegment.book,
-                      label: l10n.readerTocTabBook,
-                    ),
-                    GlassSegment<_TocSegment>(
-                      key: const Key('reader-toc-tab-volumes'),
-                      value: _TocSegment.volumes,
-                      label: l10n.readerTocTabVolumes,
-                    ),
-                  ],
+                child: Theme(
+                  // 阅读器浮层在非墨水屏下固定为暗色表面；当 App 外层为浅色主题时，
+                  // 分段玻璃控件需同步切到暗色主题，避免暗底上出现刺眼的浅灰白条。
+                  data: palette.isEink ? Theme.of(context) : AppTheme.dark(),
+                  child: GlassSegmentedControl<_TocSegment>(
+                    key: const Key('reader-toc-segment'),
+                    selected: effectiveSegment,
+                    onSelected: (_TocSegment next) =>
+                        setState(() => _userSegment = next),
+                    segments: <GlassSegment<_TocSegment>>[
+                      GlassSegment<_TocSegment>(
+                        key: const Key('reader-toc-tab-book'),
+                        value: _TocSegment.book,
+                        label: l10n.readerTocTabBook,
+                      ),
+                      GlassSegment<_TocSegment>(
+                        key: const Key('reader-toc-tab-volumes'),
+                        value: _TocSegment.volumes,
+                        label: l10n.readerTocTabVolumes,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             Flexible(child: body),

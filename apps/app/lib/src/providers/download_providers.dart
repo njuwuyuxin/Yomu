@@ -71,6 +71,26 @@ final downloadServiceForSourceProvider =
           const NoopDownloadService();
     });
 
+/// 解析离线下载关联的显式远端源键：
+/// - 有祖先作用域 `scopedSourceKey` 时优先沿用；
+/// - 否则仅当 `entitySourceKey` 命中已注册且支持离线下载的远端源时返回该键；
+/// - 其余情况返回 `null`，由下游统一回退 [downloadScopeProvider]。
+final downloadSourceKeyForItemProvider =
+    Provider.family<
+      String?,
+      ({String? scopedSourceKey, String entitySourceKey})
+    >((Ref ref, ({String? scopedSourceKey, String entitySourceKey}) query) {
+      final scoped = query.scopedSourceKey;
+      if (scoped != null && scoped.isNotEmpty) return scoped;
+      final remote = ref
+          .watch(sourceRegistryProvider)
+          .remoteBundleOrNull(query.entitySourceKey);
+      if (remote != null && remote.source.capabilities.canDownloadOffline) {
+        return query.entitySourceKey;
+      }
+      return null;
+    });
+
 /// 当前服务器已下载书籍的合计占用（设置页，ARC-07 / ARC-10 表更新流驱动）。
 final downloadsUsageProvider = FutureProvider<CacheUsage>((Ref ref) {
   final scope = ref.watch(downloadScopeProvider);

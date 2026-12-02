@@ -8,7 +8,6 @@ import 'package:yomu/src/features/reader/reader_navigation_state.dart';
 import 'package:yomu/src/features/reader/reader_page_exporter.dart';
 import 'package:yomu/src/features/reader/reader_preloader.dart';
 import 'package:yomu/src/features/reader/reader_session_coordinator.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/reader_prefs_provider.dart';
@@ -106,12 +105,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     WidgetsBinding.instance.addObserver(this);
     _lastKnownSeriesId = widget.book?.seriesId;
     _nav.direction = widget.direction;
-    final initialKey = widget.sourceKey;
-    final resolvedInitialSource = (initialKey != null && initialKey.isNotEmpty)
-        ? initialKey
-        : (widget.book?.isCloud ?? false)
-        ? widget.book!.sourceKey
-        : ref.read(activeSourceProvider).sourceKey;
+    final resolvedInitialSource = resolveInitialBookSourceKey(
+      ref,
+      explicitSourceKey: widget.sourceKey,
+      book: widget.book,
+    );
     _session = ReaderSessionCoordinator(
       bookId: widget.bookId,
       sourceKey: resolvedInitialSource,

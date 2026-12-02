@@ -35,17 +35,30 @@ class DownloadRow extends ConsumerWidget {
     final controller = ref.read(downloadsProvider.notifier);
     final known = controller.knownBook(bookId);
     final downloadScope = ref.watch(downloadScopeProvider);
+    final knownSourceKey = known == null
+        ? null
+        : ref.watch(
+            downloadSourceKeyForItemProvider((
+              scopedSourceKey: null,
+              entitySourceKey: known.sourceKey,
+            )),
+          );
     final rowSourceKey = (record != null && record.scope.isNotEmpty)
         ? record.scope
-        : (known != null && known.isCloud)
-        ? known.sourceKey
-        : (downloadScope.isNotEmpty ? downloadScope : null);
+        : knownSourceKey ?? (downloadScope.isNotEmpty ? downloadScope : null);
     final book = ref
         .watch(bookByIdProvider((sourceKey: rowSourceKey, bookId: bookId)))
         .value;
-    final coverSourceKey = (book != null && book.isCloud)
-        ? book.sourceKey
-        : rowSourceKey;
+    final coverSourceKey =
+        (book == null
+            ? null
+            : ref.watch(
+                downloadSourceKeyForItemProvider((
+                  scopedSourceKey: null,
+                  entitySourceKey: book.sourceKey,
+                )),
+              )) ??
+        rowSourceKey;
     final cover = ref
         .watch(bookCoverProvider((sourceKey: coverSourceKey, id: bookId)))
         .value;
@@ -200,20 +213,13 @@ class DownloadRow extends ConsumerWidget {
       },
     );
     if (confirmed != true) return;
-    final deleteSourceKey = (record != null && record.scope.isNotEmpty)
-        ? record.scope
-        : (sourceKey ?? kLocalSourceKey);
     await ref
         .read(downloadsProvider.notifier)
-        .delete(
-          book ??
-              Book(
-                id: bookId,
-                seriesId: record?.seriesId ?? '',
-                name: record?.bookName ?? bookId,
-                pagesCount: record?.pageCount ?? 0,
-                sourceKey: deleteSourceKey,
-              ),
+        .deleteByRecord(
+          bookId: bookId,
+          book: book,
+          record: record,
+          fallbackSourceKey: sourceKey,
         );
   }
 }

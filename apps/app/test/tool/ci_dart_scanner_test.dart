@@ -196,5 +196,31 @@ void demo() {
       expect(violations[1], contains('on PlatformException'));
       expect(violations[2], contains('on FileSystemException'));
     });
+
+    test('scanUiSourceTypeLeakSource blocks kLocalSourceKey comparisons and isLocal in UI', () {
+      const source = '''
+void build(BuildContext context) {
+  if (query.sourceKey == kLocalSourceKey) {
+    refresh();
+  }
+  if (isLocalSourceKey(scope)) {
+    doLocal();
+  }
+  if (book.isLocal) {
+    mark();
+  }
+  // isLocalSourceKey in comment is ignored
+  const literal = 'book.isLocal';
+}
+''';
+      final violations = scanUiSourceTypeLeakSource(
+        source,
+        'apps/app/lib/src/widgets/demo_widget.dart',
+      );
+      expect(violations, hasLength(3));
+      expect(violations[0], contains('== kLocalSourceKey'));
+      expect(violations[1], contains('isLocalSourceKey('));
+      expect(violations[2], contains('.isLocal'));
+    });
   });
 }

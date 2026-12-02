@@ -46,9 +46,11 @@ final class SourceCapabilities {
     required this.showsNetworkOfflineBanner,
     required this.supportsCollections,
     required this.syncsProgressRemotely,
+    this.supportsBookChapters = false,
+    this.supportsArchiveUnlock = false,
   });
 
-  /// 本机书库默认能力：可导入、可编辑删除、支持本地收藏集，无需离线下载与断网横幅。
+  /// 本机书库默认能力：可导入、可编辑删除、支持本地收藏集与归档章节/加密解锁，无需离线下载与断网横幅。
   static const SourceCapabilities local = SourceCapabilities(
     canImportLocalFiles: true,
     canMutateCatalog: true,
@@ -56,6 +58,8 @@ final class SourceCapabilities {
     showsNetworkOfflineBanner: false,
     supportsCollections: true,
     syncsProgressRemotely: false,
+    supportsBookChapters: true,
+    supportsArchiveUnlock: true,
   );
 
   /// 双向同步型远程服务器能力：支持整本离线缓存、服务端收藏集与远程进度 Outbox 对账。
@@ -101,6 +105,8 @@ final class SourceCapabilities {
   final bool showsNetworkOfflineBanner;
   final bool supportsCollections;
   final bool syncsProgressRemotely;
+  final bool supportsBookChapters;
+  final bool supportsArchiveUnlock;
 }
 
 /// 书库内容源描述符（密封类型）。

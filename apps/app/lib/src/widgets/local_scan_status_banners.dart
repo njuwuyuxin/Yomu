@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
+import 'package:yomu/src/l10n/failure_text.dart';
 import 'package:yomu/src/l10n/import_failure_text.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/widgets/remote_directory_picker_sheet.dart';
@@ -172,23 +174,27 @@ class LocalScanSummaryBanner extends StatelessWidget {
   }
 }
 
-/// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 给出可操作的远程故障说明）。
+/// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 或 [ShelfFailureKind] 给出本地化可操作故障说明）。
 class LocalScanErrorBanner extends StatelessWidget {
   const LocalScanErrorBanner({
     required this.l10n,
     required this.onDetails,
     this.errorKind,
+    this.failureKind,
     super.key,
   });
 
   final AppLocalizations l10n;
   final ExternalRootErrorKind? errorKind;
+  final ShelfFailureKind? failureKind;
   final VoidCallback onDetails;
 
   @override
   Widget build(BuildContext context) {
     final message = errorKind != null
         ? remoteMountErrorText(l10n, errorKind!)
+        : (failureKind != null && failureKind != ShelfFailureKind.unexpected)
+        ? l10n.failureTitle(failureKind!)
         : l10n.localCenterScanFailed;
     return Padding(
       padding: const EdgeInsets.fromLTRB(

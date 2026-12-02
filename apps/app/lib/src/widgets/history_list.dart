@@ -8,27 +8,28 @@ import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/reading_history_provider.dart';
 import 'package:yomu/src/widgets/cover_image.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart' show kLocalSourceKey;
 
 /// 阅读历史按天分组列表：今天 / 昨天 / 具体日期。
 class HistoryList extends StatelessWidget {
   const HistoryList({
     required this.rows,
-    required this.existingLocalIds,
+    required this.removedSessionIds,
     required this.onDelete,
+    this.now,
     super.key,
   });
 
   final List<ReadingSession> rows;
-  final Set<String>? existingLocalIds;
+  final Set<int> removedSessionIds;
   final ValueChanged<int> onDelete;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final current = now ?? DateTime.now();
+    final today = DateTime(current.year, current.month, current.day);
     final yesterday = today.subtract(const Duration(days: 1));
 
     final groups = <String, List<ReadingSession>>{};
@@ -71,7 +72,7 @@ class HistoryList extends StatelessWidget {
                 for (final row in entry.value)
                   _HistoryRow(
                     session: row,
-                    removed: isRemovedLocalSession(row, existingLocalIds),
+                    removed: removedSessionIds.contains(row.id),
                     onDelete: onDelete,
                   ),
               ],
@@ -96,8 +97,7 @@ class _HistoryRow extends ConsumerWidget {
   final bool removed;
   final ValueChanged<int> onDelete;
 
-  String get _resolvedScope =>
-      session.scope.isEmpty ? kLocalSourceKey : session.scope;
+  String get _resolvedScope => resolvedSessionScope(session);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

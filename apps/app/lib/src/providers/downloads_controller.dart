@@ -304,6 +304,37 @@ class DownloadsController extends Notifier<Map<String, DownloadStatus>> {
     if (!_disposed) _invalidateDownloaded(book.id, scope);
   }
 
+  /// 按已下载记录或当前上下文删除单本离线缓存（避免 UI 层自行拼接源键）。
+  Future<void> deleteByRecord({
+    required String bookId,
+    Book? book,
+    DownloadedBookRecord? record,
+    String? fallbackSourceKey,
+  }) async {
+    final deleteSourceKey = (record != null && record.scope.isNotEmpty)
+        ? record.scope
+        : normalizeLegacySourceKey(fallbackSourceKey ?? _currentScope);
+    await delete(
+      book ??
+          Book(
+            id: bookId,
+            seriesId: record?.seriesId ?? '',
+            name: record?.bookName ?? bookId,
+            pagesCount: record?.pageCount ?? 0,
+            sourceKey: deleteSourceKey,
+          ),
+    );
+  }
+
+  /// 批量删除全部已下载记录（由控制器编排，UI 只派发单个 intent）。
+  Future<void> deleteAllDownloaded(
+    Iterable<DownloadedBookRecord> records,
+  ) async {
+    for (final record in records.toList(growable: false)) {
+      await deleteByRecord(bookId: record.bookId, record: record);
+    }
+  }
+
   void dismiss(String bookId) => _clear(bookId);
 
   void _set(String bookId, DownloadStatus status) {

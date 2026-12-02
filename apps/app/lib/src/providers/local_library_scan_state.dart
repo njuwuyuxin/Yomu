@@ -1,7 +1,11 @@
 import 'package:yomu/src/data/local/external_byte_source.dart';
+import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 /// 本地书库扫描控制器状态（扫描进度、最后一次统计与可操作的失败语义）。
+///
+/// 失败态只暴露结构化错误枚举（[lastErrorKind] / [lastFailureKind]），
+/// 严禁把原始 `error.toString()`、绝对路径、远程 URL/主机名或 SQL 片段带进 UI 状态。
 final class LocalLibraryScanState {
   const LocalLibraryScanState({
     this.scanning = false,
@@ -10,8 +14,9 @@ final class LocalLibraryScanState {
     this.scanned = 0,
     this.total = 0,
     this.lastSummary,
-    this.lastError,
+    this.hasError = false,
     this.lastErrorKind,
+    this.lastFailureKind,
   });
 
   final bool scanning;
@@ -20,8 +25,9 @@ final class LocalLibraryScanState {
   final int scanned;
   final int total;
   final ExternalScanSummary? lastSummary;
-  final String? lastError;
+  final bool hasError;
   final ExternalRootErrorKind? lastErrorKind;
+  final ShelfFailureKind? lastFailureKind;
 
   LocalLibraryScanState copyWith({
     bool? scanning,
@@ -30,8 +36,9 @@ final class LocalLibraryScanState {
     int? scanned,
     int? total,
     ExternalScanSummary? lastSummary,
-    String? lastError,
+    bool? hasError,
     ExternalRootErrorKind? lastErrorKind,
+    ShelfFailureKind? lastFailureKind,
     bool clearLastError = false,
   }) => LocalLibraryScanState(
     scanning: scanning ?? this.scanning,
@@ -40,9 +47,12 @@ final class LocalLibraryScanState {
     scanned: scanned ?? this.scanned,
     total: total ?? this.total,
     lastSummary: lastSummary ?? this.lastSummary,
-    lastError: clearLastError ? null : (lastError ?? this.lastError),
+    hasError: clearLastError ? false : (hasError ?? this.hasError),
     lastErrorKind: clearLastError
         ? null
         : (lastErrorKind ?? this.lastErrorKind),
+    lastFailureKind: clearLastError
+        ? null
+        : (lastFailureKind ?? this.lastFailureKind),
   );
 }
