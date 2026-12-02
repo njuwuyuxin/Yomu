@@ -1,4 +1,5 @@
 import 'package:yomu/src/data/collections_repository.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
@@ -6,9 +7,11 @@ import 'package:yomu_domain/yomu_domain.dart';
 
 /// 本机书库的收藏集与阅读列表仓库（无需任何服务器连接，完整支持本地策展）。
 final class LocalCollectionsRepository implements CollectionsRepository {
-  LocalCollectionsRepository(this._db);
+  LocalCollectionsRepository(this._db, {ProgressDatabase? progressDb})
+    : _progressDb = progressDb;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   int _idSeq = 0;
 
   String _nextId(String prefix) {
@@ -80,7 +83,12 @@ final class LocalCollectionsRepository implements CollectionsRepository {
     int page = 0,
     int size = 20,
   }) {
-    return _db.queryLocalCollectionSeries(collectionId, page: page, size: size);
+    return _db.queryLocalCollectionSeries(
+      collectionId,
+      page: page,
+      size: size,
+      loadProgress: _progressDb?.localReadProgressMap,
+    );
   }
 
   @override
@@ -145,6 +153,11 @@ final class LocalCollectionsRepository implements CollectionsRepository {
     int page = 0,
     int size = 20,
   }) {
-    return _db.queryLocalReadListBooks(readListId, page: page, size: size);
+    return _db.queryLocalReadListBooks(
+      readListId,
+      page: page,
+      size: size,
+      loadProgress: _progressDb?.localReadProgressMap,
+    );
   }
 }

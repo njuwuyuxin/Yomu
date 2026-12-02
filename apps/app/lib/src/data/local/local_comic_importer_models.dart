@@ -10,7 +10,7 @@ import 'package:yomu/src/data/local/local_import_cleanup.dart';
 import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -133,7 +133,7 @@ ImportFailureReason mapExternalRootImportFailure(ExternalRootException error) =>
 
 /// 从已打开的 [ComicArchiveReader] 提取元数据与封面缩略图，并事务写入本地目录表。
 Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required String bookId,
@@ -251,7 +251,7 @@ Future<({String seriesId, String bookId})> commitComicReaderToDatabase({
 ///
 /// 未找到目标系列，或系列已锁定/已有自定义封面且 [overwriteExisting] 为 `false` 时返回 `null`。
 Future<String?> applySidecarSeriesCover({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required Uint8List imageBytes,

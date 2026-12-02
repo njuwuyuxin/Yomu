@@ -1,12 +1,12 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-/// [ProgressDatabase] 的本地元数据编辑、系列合并/拆分与自定义封面扩展（LMA-10 / LMA-11）。
-extension LocalCatalogEditDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地元数据编辑、系列合并/拆分与自定义封面扩展（LMA-10 / LMA-11）。
+extension LocalCatalogEditDao on LocalCatalogDatabase {
   /// 修改本地系列元数据并置 `metadataLocked = true` 锁定保护。
   Future<void> updateLocalSeriesMetadata(
     String seriesId, {
@@ -66,8 +66,9 @@ extension LocalCatalogEditDao on ProgressDatabase {
     );
   }
 
-  /// 将多个本地系列合并进 [targetSeriesId]，清理被抽空的源系列并同步修正收藏集引用。
-  Future<void> mergeLocalSeriesInto({
+  /// 将多个本地系列合并进 [targetSeriesId]，清理被抽空的源系列并同步修正收藏集引用；
+  /// 返回已被移除的源系列 ID 集合（供上层同步清理用户资产库中的置顶记录）。
+  Future<Set<String>> mergeLocalSeriesInto({
     required List<String> sourceSeriesIds,
     required String targetSeriesId,
     String? mergedTitle,
@@ -76,12 +77,12 @@ extension LocalCatalogEditDao on ProgressDatabase {
       final target = await (select(
         localSeriesRows,
       )..where((t) => t.id.equals(targetSeriesId))).getSingleOrNull();
-      if (target == null) return;
+      if (target == null) return const <String>{};
 
       final others = sourceSeriesIds
           .where((id) => id != targetSeriesId && id.startsWith('local:'))
           .toSet();
-      if (others.isEmpty && mergedTitle == null) return;
+      if (others.isEmpty && mergedTitle == null) return const <String>{};
 
       for (final sid in others) {
         await (update(
@@ -90,11 +91,6 @@ extension LocalCatalogEditDao on ProgressDatabase {
           LocalBooksRowsCompanion(seriesId: Value<String>(targetSeriesId)),
         );
         await (delete(localSeriesRows)..where((t) => t.id.equals(sid))).go();
-        await (delete(pinnedSeriesRows)..where(
-              (t) =>
-                  t.serverId.equals(kLocalSourceKey) & t.seriesId.equals(sid),
-            ))
-            .go();
       }
 
       if (others.isNotEmpty) {
@@ -137,6 +133,7 @@ extension LocalCatalogEditDao on ProgressDatabase {
           updatedAt: Value<DateTime>(DateTime.now().toUtc()),
         ),
       );
+      return others;
     });
   }
 

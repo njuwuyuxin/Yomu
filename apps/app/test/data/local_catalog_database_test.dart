@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_ondeck_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
@@ -59,7 +60,12 @@ void main() {
       raw.close();
 
       final db = ProgressDatabase(NativeDatabase(dbFile));
+      final catalogDb = LocalCatalogDatabase(
+        NativeDatabase.memory(),
+        legacyProgressDbPath: () => dbFile.path,
+      );
       addTearDown(db.close);
+      addTearDown(catalogDb.close);
 
       final existing = await db.record(
         'remote-b1',
@@ -67,17 +73,19 @@ void main() {
       );
       expect(existing?.page, 9);
       expect(existing?.pendingSeq, 77);
-      expect((await db.queryLocalSeries()).items, isEmpty);
-      expect((await db.queryLocalCollections()).items, isEmpty);
+      expect((await catalogDb.queryLocalSeries()).items, isEmpty);
+      expect((await catalogDb.queryLocalCollections()).items, isEmpty);
     });
 
     test('同名系列自动归并、排序/阅读状态筛选、本地 ondeck 下一卷推导与纯本地进度直写', () async {
-      final db = ProgressDatabase(NativeDatabase.memory());
-      addTearDown(db.close);
+      final catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
+      addTearDown(catalogDb.close);
+      addTearDown(progressDb.close);
 
       var remoteUploads = 0;
       final sync = ProgressSyncService(
-        store: DriftProgressStore(db),
+        store: DriftProgressStore(progressDb),
         scopedUpload: (String scope, ProgressTarget target) async {
           remoteUploads++;
         },
@@ -86,7 +94,7 @@ void main() {
       var idCounter = 0;
       String nextSeriesId() => 'local:s_${++idCounter}';
 
-      final r1 = await db.insertImportedLocalBook(
+      final r1 = await catalogDb.insertImportedLocalBook(
         const LocalBookImportDraft(
           bookId: 'local:b_1',
           seriesTitle: '葬送的芙莉莲',
@@ -119,7 +127,7 @@ void main() {
         generateSeriesId: nextSeriesId,
       );
 
-      final r2 = await db.insertImportedLocalBook(
+      final r2 = await catalogDb.insertImportedLocalBook(
         const LocalBookImportDraft(
           bookId: 'local:b_2',
           seriesTitle: '葬送的芙莉莲',
@@ -142,13 +150,14 @@ void main() {
       );
 
       expect(r2.seriesId, r1.seriesId, reason: '同名系列应自动归并');
-      final usage = await db.localStorageUsage();
+      final usage = await catalogDb.localStorageUsage();
       expect(usage.booksCount, 2);
       expect(usage.totalBytes, 3072);
 
       // 未读筛选
-      final unreadShelf = await db.queryLocalSeries(
+      final unreadShelf = await catalogDb.queryLocalSeries(
         readStatus: SeriesReadStatus.unread,
+        loadProgress: progressDb.localReadProgressMap,
       );
       expect(unreadShelf.items, hasLength(1));
       expect(unreadShelf.items.single.booksCount, 2);
@@ -163,9 +172,11 @@ void main() {
         scope: kLocalSourceKey,
       );
       expect(remoteUploads, 0);
-      expect(await db.pending(scope: kLocalSourceKey), isEmpty);
+      expect(await progressDb.pending(scope: kLocalSourceKey), isEmpty);
 
-      final inProgressOndeck = await db.localOndeck();
+      final inProgressOndeck = await catalogDb.localOndeck(
+        loadProgress: progressDb.localReadProgressMap,
+      );
       expect(inProgressOndeck.items.map((b) => b.id), <String>['local:b_1']);
       expect(inProgressOndeck.items.single.readProgress?.page, 1);
 
@@ -176,13 +187,21 @@ void main() {
         completed: true,
         scope: kLocalSourceKey,
       );
-      final upNextOndeck = await db.localOndeck();
+      final upNextOndeck = await catalogDb.localOndeck(
+        loadProgress: progressDb.localReadProgressMap,
+      );
       expect(upNextOndeck.items.map((b) => b.id), <String>['local:b_2']);
-      expect((await db.localSeriesById(r1.seriesId))?.booksReadCount, 1);
+      expect(
+        (await catalogDb.localSeriesById(
+          r1.seriesId,
+          loadProgress: progressDb.localReadProgressMap,
+        ))?.booksReadCount,
+        1,
+      );
     });
 
     test('本地收藏集与阅读列表完整 CRUD 并保留指定顺序', () async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
       for (final (sid, title) in <(String, String)>[

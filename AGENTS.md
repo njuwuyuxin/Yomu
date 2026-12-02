@@ -147,7 +147,7 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 核心功能、架构治理（`ARC-01` ~ `ARC-12`）与本地/多源双栖演进（`LMA-01` ~ `LMA-12`）已完成：
 - **本地优先免登录与多源双栖架构（ADR 0008 / 0009）**：取消开屏强制登录墙，冷启动免登录直达主界面；通过 `SourceRegistry`（`sourceKey` 插件注册表）实现「编目按源清晰分组（单源时隐藏分组栏）+ 首页正在读/阅读器/历史热力图跨源无感汇聚（云端项配低调小云标）」，支持 `CBZ/ZIP` 与图片文件夹流式入库、本地收藏集/阅读列表、本地系列合并/拆分/元数据编辑/自定义封面以及系统外部文件「用 Yomu 打开」。
 - **连接与多服务器隔离**：连接流程、TOFU 自签名证书固定（`lib/src/session/`）、统一共享 `komgaSessionProvider` 连接池；本地进度、已下载书籍、下载队列、置顶系列、阅读历史与阅读器按系列覆盖全面按 `sourceKey / serverKey` 复合主键分区物理隔离。
-- **数据层与离线能力**：按限界上下文拆分为 `LibraryRepository`、`CollectionsRepository`、`ReadStatusRepository`、`ReaderRepository`；用户资产库 `komga_native.sqlite`（本地进度 Outbox、系列置顶、阅读会话统计）与可再生缓存库 `komga_cache.sqlite`（HTTP 响应缓存、整本下载 `pinned` 页图保护与 256 MB 被动浏览 LRU 淘汰）物理分离。
+- **数据层与离线能力（ADR 0013 三库隔离）**：按限界上下文拆分为 `LibraryRepository`、`CollectionsRepository`、`ReadStatusRepository`、`ReaderRepository`、`LocalCatalogRepository`、`MountedRootsRepository`；物理分离跨源用户阅读资产库 `komga_native.sqlite`（`ProgressDatabase`，4 张表：进度 Outbox、置顶、阅读会话、页级书签）、本机/挂载漫画编目库 `local_catalog.sqlite`（`LocalCatalogDatabase`，7 张 `local_*` 表，支持旧库无损幂等迁出）与可再生缓存库 `komga_cache.sqlite`（`HttpCacheDatabase`）。
 - **阅读器与 UI**：单页 / 双页 / 条漫纵向滚动与自动滚动、卷页着色器、纯配置值对象 `ReaderConfig`（预设快照与按系列覆盖零漂移）、平板双栏自适应（`WindowSizeClass` 唯一出口）、中英双语 i18n 与 CJK 字体测试回退、阅读统计热力图。
 - **自动化门禁（`tool/ci.dart`）**：代码生成 + 格式检查 + 静态分析 + 分层与逻辑单元红线（单文件 ≤ 500 行、单类型 ≤ 350 行、逻辑单元聚合 ≤ 450 行、非生成 `part` / `mixin on State` / `providers/` 直连 DB / UI 裸异常捕获棘轮禁令、零裸 `catch (_)`）+ 黄金图确定性检查 + 全量单测与黄金图基线。
 

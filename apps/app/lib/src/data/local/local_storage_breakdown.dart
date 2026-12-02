@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:path_provider/path_provider.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
+import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
@@ -84,8 +86,8 @@ final class DatabaseCompactResult {
   final int reclaimedBytes;
 }
 
-/// [ProgressDatabase] 的冗余页表清理与按受管/外部拆分的轻量查询扩展。
-extension LocalStorageDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的冗余页表清理与按受管/外部拆分的轻量查询扩展。
+extension LocalStorageDao on LocalCatalogDatabase {
   /// 分别统计受管沙盒书与外部原位挂载书的册数和标称体积。
   Future<
     ({int managedCount, int managedBytes, int externalCount, int externalBytes})
@@ -156,20 +158,38 @@ extension LocalStorageDao on ProgressDatabase {
 /// 本地书库磁盘占用巡检与维护服务（精准拆分机内真实占用，并提供安全清理入口）。
 class LocalStorageInspector {
   LocalStorageInspector({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
+    ProgressDatabase? progressDb,
     required LocalComicsStorage storage,
     RemoteStagingCache? stagingCache,
+    Future<File?> Function()? catalogDbFileResolver,
     Future<File?> Function()? progressDbFileResolver,
   }) : _db = db,
+       _progressDb = progressDb,
        _storage = storage,
        _stagingCache = stagingCache,
+       _catalogDbFileResolver = catalogDbFileResolver ?? _defaultCatalogDbFile,
        _progressDbFileResolver =
            progressDbFileResolver ?? _defaultProgressDbFile;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final RemoteStagingCache? _stagingCache;
+  final Future<File?> Function() _catalogDbFileResolver;
   final Future<File?> Function() _progressDbFileResolver;
+
+  /// 订阅本地编目表变更流（供 Provider 自动刷新空间统计，彻底屏蔽底层 Drift 类型）。
+  Stream<void> watchCatalogUpdates() => _db.localCatalogUpdates().map((_) {});
+
+  static Future<File?> _defaultCatalogDbFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}/local_catalog.sqlite');
+    } on Exception {
+      return null;
+    }
+  }
 
   static Future<File?> _defaultProgressDbFile() async {
     try {
@@ -184,8 +204,14 @@ class LocalStorageInspector {
   Future<LocalStorageBreakdown> inspect() async {
     final split = await _db.localBooksStorageSplit();
     final covers = await _inspectCoversDirectory();
-    final dbFile = await _progressDbFileResolver();
-    final dbBytes = dbFile == null ? 0 : await sqliteFilesTotalBytes(dbFile);
+    final catalogDbFile = await _catalogDbFileResolver();
+    final progressDbFile = await _progressDbFileResolver();
+    final catalogBytes = catalogDbFile == null
+        ? 0
+        : await sqliteFilesTotalBytes(catalogDbFile);
+    final progressBytes = progressDbFile == null
+        ? 0
+        : await sqliteFilesTotalBytes(progressDbFile);
     final staging = await _inspectStaging();
 
     return LocalStorageBreakdown(
@@ -195,7 +221,7 @@ class LocalStorageInspector {
       externalBooksBytes: split.externalBytes,
       coverThumbsCount: covers.count,
       coverThumbsBytes: covers.bytes,
-      databaseBytes: dbBytes,
+      databaseBytes: catalogBytes + progressBytes,
       stagingFilesCount: staging.fileCount,
       stagingBytes: staging.totalBytes,
     );
@@ -232,16 +258,19 @@ class LocalStorageInspector {
     );
   }
 
-  /// 清理历史非必要页表并执行 SQLite 增量空间回收（含可选缓存库整理）。
+  /// 清理历史非必要页表并执行 SQLite 增量空间回收（含用户库与可选缓存库整理）。
   Future<DatabaseCompactResult> compactDatabases({
     HttpCacheDatabase? cacheDb,
   }) async {
     final pruned = await _db.pruneRedundantLocalPages();
-    final savedPrimary = await _db.compactStorage();
+    final savedCatalog = await _db.compactStorage();
+    final savedProgress = _progressDb == null
+        ? 0
+        : await _progressDb.compactStorage();
     final savedCache = cacheDb == null ? 0 : await cacheDb.compactStorage();
     return DatabaseCompactResult(
       prunedPageRows: pruned,
-      reclaimedBytes: savedPrimary + savedCache,
+      reclaimedBytes: savedCatalog + savedProgress + savedCache,
     );
   }
 

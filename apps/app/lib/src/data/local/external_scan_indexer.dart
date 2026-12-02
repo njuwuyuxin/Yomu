@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/external_scan_password_pool.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -27,7 +27,7 @@ Future<
   })
 >
 scanExternalArchiveCandidate({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required ExternalRootsBridge bridge,
   required NativePdfBridge pdfBridge,
@@ -74,7 +74,7 @@ scanExternalArchiveCandidate({
 
 Future<({String seriesId, ExternalArchiveIndexStatus status})>
 _indexExternalArchiveEntry({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required ExternalRootsBridge bridge,
   required NativePdfBridge pdfBridge,
@@ -269,7 +269,7 @@ _openReaderOrTryUnlock({
 }
 
 Future<({String seriesId, String bookId})> _insertLazyExternalBook({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required String bookId,
   required LocalBooksRow? existing,
   required ({

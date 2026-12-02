@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
@@ -87,13 +87,12 @@ List<String> decodeJsonStringList(String raw) {
   return const <String>[];
 }
 
-/// [ProgressDatabase] 的本地漫画入库、存储统计与变更流扩展。
-extension LocalCatalogWriteDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地漫画入库、存储统计与变更流扩展。
+extension LocalCatalogWriteDao on LocalCatalogDatabase {
   Stream<Set<TableUpdate>> localCatalogUpdates() => tableUpdates(
     TableUpdateQuery.onAllTables(<TableInfo<Table, Object?>>[
       localSeriesRows,
       localBooksRows,
-      localProgress,
     ]),
   );
 

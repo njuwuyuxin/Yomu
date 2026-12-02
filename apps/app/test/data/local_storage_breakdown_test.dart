@@ -12,7 +12,7 @@ import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/local_storage_provider.dart';
@@ -25,14 +25,14 @@ void main() {
   group('LocalStorageInspector 与存储统计校准', () {
     late Directory tempDir;
     late File dbFile;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicsStorage storage;
     late RemoteStagingCache stagingCache;
 
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('yomu_storage_split_');
       dbFile = File('${tempDir.path}/komga_native.sqlite');
-      db = ProgressDatabase(NativeDatabase(dbFile));
+      db = LocalCatalogDatabase(NativeDatabase(dbFile));
       storage = LocalComicsStorage(
         rootResolver: () async => Directory('${tempDir.path}/local_comics'),
       );
@@ -211,7 +211,7 @@ void main() {
 
   group('LocalStorageSection Widget 交互', () {
     testWidgets('展示拆分项并支持确认清理封面缩略图与整理数据库', (WidgetTester tester) async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       addTearDown(cacheDb.close);
@@ -231,7 +231,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: <Override>[
-            progressDatabaseProvider.overrideWithValue(db),
+            localCatalogDatabaseProvider.overrideWithValue(db),
             httpCacheDatabaseProvider.overrideWithValue(cacheDb),
             localStorageInspectorProvider.overrideWithValue(fakeInspector),
           ],
@@ -284,6 +284,9 @@ class _FakeLocalStorageInspector implements LocalStorageInspector {
   LocalStorageBreakdown _state;
   int clearCalls = 0;
   int compactCalls = 0;
+
+  @override
+  Stream<void> watchCatalogUpdates() => const Stream<void>.empty();
 
   @override
   Future<LocalStorageBreakdown> inspect() async => _state;

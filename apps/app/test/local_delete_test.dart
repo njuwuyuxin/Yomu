@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
@@ -74,17 +75,20 @@ void main() {
   group('LMA-09 本地书籍与系列删除（SQLite + 沙盒清理 + 存储统计）', () {
     late Directory srcDir;
     late Directory sandboxDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
+    late ProgressDatabase progressDb;
     late ProviderContainer container;
 
     setUp(() {
       srcDir = Directory.systemTemp.createTempSync('yomu_del_src_');
       sandboxDir = Directory.systemTemp.createTempSync('yomu_del_sandbox_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
+      progressDb = ProgressDatabase(NativeDatabase.memory());
       final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
       container = ProviderContainer(
         overrides: [
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
+          progressDatabaseProvider.overrideWithValue(progressDb),
           localComicsStorageProvider.overrideWithValue(storage),
           localComicImporterProvider.overrideWithValue(
             LocalComicImporter(
@@ -103,6 +107,7 @@ void main() {
     tearDown(() async {
       container.dispose();
       await db.close();
+      await progressDb.close();
       if (srcDir.existsSync()) srcDir.deleteSync(recursive: true);
       if (sandboxDir.existsSync()) sandboxDir.deleteSync(recursive: true);
     });
@@ -129,7 +134,7 @@ void main() {
 
       final akiraSeriesId = batch.importedSeriesIds.first;
       final blameSeriesId = batch.importedSeriesIds.last;
-      await db.setPinned(
+      await progressDb.setPinned(
         serverId: kLocalSourceKey,
         seriesId: akiraSeriesId,
         pinned: true,
@@ -156,7 +161,7 @@ void main() {
       )).valueOrNull;
       expect(seriesGoneSecond, isTrue);
       expect(await db.localSeriesById(akiraSeriesId), isNull);
-      expect(await db.pinnedSeries(kLocalSourceKey), isEmpty);
+      expect(await progressDb.pinnedSeries(kLocalSourceKey), isEmpty);
       expect((await db.localCollectionById('local:col_1'))?.seriesIds, <String>[
         blameSeriesId,
       ]);

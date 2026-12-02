@@ -5,25 +5,29 @@ import 'package:yomu/src/data/byte_cache.dart';
 import 'package:yomu/src/data/library_repository.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_ondeck_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// 本机书库的 [LibraryRepository] 实现（零网络依赖，全走本地 SQLite 与受管沙盒）。
+/// 本机书库的 [LibraryRepository] 实现（零网络依赖，编目走 `LocalCatalogDatabase`，进度拼装走 `ProgressDatabase`）。
 final class LocalLibraryRepository implements LibraryRepository {
   LocalLibraryRepository(
     this._db,
     this._storage, {
+    ProgressDatabase? progressDb,
     int coverCacheCapacity = 64,
     ExternalRootsBridge? externalRoots,
     NativePdfBridge? pdfBridge,
     NativeArchiveBridge? archiveBridge,
     ArchivePasswordStore? passwordStore,
-  }) : _covers = ByteLruCache(capacity: coverCacheCapacity),
+  }) : _progressDb = progressDb,
+       _covers = ByteLruCache(capacity: coverCacheCapacity),
        _readerFactory = ComicReaderFactory(
          db: _db,
          storage: _storage,
@@ -33,10 +37,24 @@ final class LocalLibraryRepository implements LibraryRepository {
          passwordStore: passwordStore,
        );
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final ComicReaderFactory _readerFactory;
   final ByteLruCache _covers;
+
+  LocalProgressLoader? get _loadProgress => _progressDb?.localReadProgressMap;
+
+  /// 查询某本书当前是否属于 WebDAV / SMB 远程原位挂载书。
+  Future<bool> isRemoteMountedBook(String bookId) async {
+    final row = await _db.localBookRowById(bookId);
+    if (row == null || row.mountRootId == null) return false;
+    return LocalStorageKind.parse(row.storageKind).isRemote;
+  }
+
+  /// 查询本机受管沙盒已导入漫画的册数与总字节数。
+  Future<({int booksCount, int totalBytes})> storageUsage() =>
+      _db.localStorageUsage();
 
   void evictCoverCache({String? seriesId, String? bookId}) {
     if (seriesId == null && bookId == null) {
@@ -67,14 +85,17 @@ final class LocalLibraryRepository implements LibraryRepository {
       sort: sort,
       readStatus: readStatus,
       tag: tag,
+      loadProgress: _loadProgress,
     );
   }
 
   @override
-  Future<Series?> seriesById(String seriesId) => _db.localSeriesById(seriesId);
+  Future<Series?> seriesById(String seriesId) =>
+      _db.localSeriesById(seriesId, loadProgress: _loadProgress);
 
   @override
-  Future<Book?> book(String bookId) => _db.localBookById(bookId);
+  Future<Book?> book(String bookId) =>
+      _db.localBookById(bookId, loadProgress: _loadProgress);
 
   @override
   Future<PageResult<Book>> searchBooks(
@@ -82,7 +103,12 @@ final class LocalLibraryRepository implements LibraryRepository {
     int page = 0,
     int size = 20,
   }) {
-    return _db.searchLocalBooks(query, page: page, size: size);
+    return _db.searchLocalBooks(
+      query,
+      page: page,
+      size: size,
+      loadProgress: _loadProgress,
+    );
   }
 
   @override
@@ -99,12 +125,13 @@ final class LocalLibraryRepository implements LibraryRepository {
       size: size,
       sort: sort,
       readStatus: readStatus,
+      loadProgress: _loadProgress,
     );
   }
 
   @override
   Future<PageResult<Book>> ondeck({int size = 20}) =>
-      _db.localOndeck(size: size);
+      _db.localOndeck(size: size, loadProgress: _loadProgress);
 
   @override
   Future<Uint8List?> seriesCover(String seriesId) async {

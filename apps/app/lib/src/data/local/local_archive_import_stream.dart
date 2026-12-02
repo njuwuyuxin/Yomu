@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -25,7 +25,7 @@ typedef ArchivePasswordPromptCallback =
 /// - 原生 PDF（LMB-11）与 CBR/CB7（LMB-12）；
 /// - 加密包自动尝试常用密码词典 + 交互弹窗 + 钥匙串按 `bookId` 记忆（LMB-13）。
 Future<LocalImportBatchResult> importArchiveOrCollectionStream({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required Stream<List<int>> Function() openStream,
@@ -224,7 +224,7 @@ Future<({ComicArchiveReader reader, String password})> _unlockEncryptedArchive({
 }
 
 Future<LocalImportBatchResult?> _tryUnpackNestedCollection({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required File outerFile,

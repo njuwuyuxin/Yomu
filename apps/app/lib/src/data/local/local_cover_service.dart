@@ -11,7 +11,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -49,7 +49,7 @@ const int _maxCustomCoverBytes = 50 * 1024 * 1024;
 /// 与封面抽屉数据读取，替代原分散在 `LocalCatalogMutator` 与 `extension LocalSeriesCoverMutator` 中的实现。
 final class LocalCoverService {
   LocalCoverService({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
     required LocalComicsStorage storage,
     required LocalLibraryRepository libraryRepository,
     required LocalReaderRepository readerRepository,
@@ -62,7 +62,7 @@ final class LocalCoverService {
        _filePicker = filePicker,
        _customEncoder = customEncoder;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
   final LocalComicsStorage _storage;
   final LocalLibraryRepository _libraryRepository;
   final LocalReaderRepository _readerRepository;

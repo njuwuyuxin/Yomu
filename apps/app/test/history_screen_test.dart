@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -23,6 +24,7 @@ import 'support/test_source_overrides.dart';
 /// HIS-02：阅读历史页（按天分组、删除单条、清空、空态）。
 void main() {
   late ProgressDatabase db;
+  late LocalCatalogDatabase catalogDb;
 
   Future<void> seed() async {
     Future<void> add(String bookId, DateTime startedAt, {int minutes = 12}) {
@@ -69,6 +71,7 @@ void main() {
       ProviderScope(
         overrides: <Override>[
           progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(catalogDb),
           ...testSourceOverrides(
             library: FakeLibraryRepository(series: demoShelf()),
           ),
@@ -88,8 +91,14 @@ void main() {
     );
   }
 
-  setUp(() => db = ProgressDatabase(NativeDatabase.memory()));
-  tearDown(() => db.close());
+  setUp(() {
+    db = ProgressDatabase(NativeDatabase.memory());
+    catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+  });
+  tearDown(() async {
+    await db.close();
+    await catalogDb.close();
+  });
 
   testWidgets('按天分组显示：今天两条 + 昨天一条', (WidgetTester tester) async {
     await seed();
@@ -149,7 +158,7 @@ void main() {
   });
 
   Future<void> seedLocalBook(String bookId, String title) async {
-    await db.insertImportedLocalBook(
+    await catalogDb.insertImportedLocalBook(
       LocalBookImportDraft(
         bookId: bookId,
         seriesTitle: title,
@@ -206,7 +215,7 @@ void main() {
     );
 
     // 删除本机书籍：按策略 B，reading_sessions 仍保留以维持阅读统计。
-    await db.deleteLocalBookFromDb('local:b_gone');
+    await catalogDb.deleteLocalBookFromDb('local:b_gone');
     final container = await pumpHistory(tester);
     final sessions = await container.read(readingSessionsProvider.future);
     expect(sessions.length, 2);
@@ -307,6 +316,7 @@ void main() {
       ProviderScope(
         overrides: <Override>[
           progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(catalogDb),
           ...testSourceOverrides(
             library: FakeLibraryRepository(series: demoShelf()),
           ),
@@ -327,7 +337,7 @@ void main() {
     expect(find.text('Deleted Local'), findsNothing);
 
     // 再把仅存的本机书也删掉，RecentHistoryRow 自动隐藏。
-    await db.deleteLocalBookFromDb('local:b_alive');
+    await catalogDb.deleteLocalBookFromDb('local:b_alive');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('recent-history')), findsNothing);
   });

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/app_settings.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/missing_source_repository.dart';
@@ -127,7 +128,7 @@ void main() {
     });
 
     test('mergeCrossSourceContinueReading 按最后阅读时间跨源排序并保序追加待读下一卷', () async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await db.insertImportedLocalBook(
         const LocalBookImportDraft(
@@ -346,9 +347,10 @@ void main() {
       );
       final settingsCompleter = Completer<AppSettings>();
       final delayedStore = _DelayedSettingsStore(settingsCompleter.future);
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
       // 往本机库先种入一本漫画，若冷启动误走本机仓库则书架会闪出本机内容。
-      await db.insertImportedLocalBook(
+      await catalogDb.insertImportedLocalBook(
         const LocalBookImportDraft(
           bookId: 'local:seed-1',
           seriesTitle: 'Local Flash Trap',
@@ -368,7 +370,8 @@ void main() {
       );
       final container = ProviderContainer(
         overrides: <Override>[
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(catalogDb),
+          progressDatabaseProvider.overrideWithValue(progressDb),
           localComicsStorageProvider.overrideWithValue(
             LocalComicsStorage(rootResolver: () async => tempDir),
           ),
@@ -380,7 +383,8 @@ void main() {
       );
       addTearDown(() async {
         container.dispose();
-        await db.close();
+        await catalogDb.close();
+        await progressDb.close();
       });
 
       await container.read(serverListProvider.future);

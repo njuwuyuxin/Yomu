@@ -10,7 +10,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/providers/wifi_transfer_provider.dart';
 import 'package:yomu/src/widgets/wifi_transfer_sheet.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
@@ -21,7 +21,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final sandboxTemp = Directory.systemTemp.createTempSync('yomu_wifi_ui_');
-    final db = ProgressDatabase(NativeDatabase.memory());
+    final db = LocalCatalogDatabase(NativeDatabase.memory());
     final server = WifiTransferServer(
       importer: LocalComicImporter(
         db: db,

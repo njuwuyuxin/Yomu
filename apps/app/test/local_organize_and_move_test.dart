@@ -15,6 +15,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
@@ -120,7 +121,7 @@ Uint8List _buildEpubWithoutCollection(String dcTitle) =>
     });
 
 Future<void> _seedBook(
-  ProgressDatabase db, {
+  LocalCatalogDatabase db, {
   required String seriesId,
   required String seriesTitle,
   required String bookId,
@@ -154,17 +155,22 @@ void main() {
 
   group('本地漫画手动移入系列与智能整理数据层', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late ProviderContainer container;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_org_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       container = ProviderContainer(
         overrides: <Override>[
           serverStoreProvider.overrideWithValue(InMemoryServerStore()),
           settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
+          progressDatabaseProvider.overrideWith((Ref ref) {
+            final pDb = ProgressDatabase(NativeDatabase.memory());
+            ref.onDispose(pDb.close);
+            return pDb;
+          }),
           localComicsStorageProvider.overrideWithValue(
             LocalComicsStorage(rootResolver: () async => tempDir),
           ),
@@ -370,11 +376,11 @@ void main() {
 
   group('手动移入/合并与智能整理 UI 交互', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_org_ui_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
     });
 
     tearDown(() async {
@@ -385,7 +391,12 @@ void main() {
     List<Override> buildOverrides() => <Override>[
       serverStoreProvider.overrideWithValue(InMemoryServerStore()),
       settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-      progressDatabaseProvider.overrideWithValue(db),
+      localCatalogDatabaseProvider.overrideWithValue(db),
+      progressDatabaseProvider.overrideWith((Ref ref) {
+        final pDb = ProgressDatabase(NativeDatabase.memory());
+        ref.onDispose(pDb.close);
+        return pDb;
+      }),
       localComicsStorageProvider.overrideWithValue(
         LocalComicsStorage(rootResolver: () async => tempDir),
       ),

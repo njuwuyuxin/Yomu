@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
@@ -88,13 +89,13 @@ Uint8List _buildStoredZip(Map<String, List<int>> entries) {
 void main() {
   group('P2-8 批量导入取消与嵌套合集全失败保留原压缩包', () {
     late Directory sandboxDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicsStorage storage;
     late LocalComicImporter importer;
 
     setUp(() {
       sandboxDir = Directory.systemTemp.createTempSync('yomu_p28_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
       importer = LocalComicImporter(
         db: db,
@@ -186,11 +187,17 @@ void main() {
         ],
       );
 
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await progressDb.close();
+      });
       final container = ProviderContainer(
         overrides: <Override>[
           serverStoreProvider.overrideWithValue(InMemoryServerStore()),
           settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
+          progressDatabaseProvider.overrideWithValue(progressDb),
           localComicsStorageProvider.overrideWithValue(storage),
           comicFilePickerProvider.overrideWithValue(picker),
           localComicImporterProvider.overrideWithValue(importer),

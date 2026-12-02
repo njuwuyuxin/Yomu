@@ -11,6 +11,7 @@ import 'package:yomu/l10n/l10n.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
@@ -29,11 +30,11 @@ void main() {
 
   group('书架页长按编辑信息面板层级', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_edit_layer_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
     });
 
     tearDown(() async {
@@ -134,7 +135,12 @@ void main() {
           overrides: <Override>[
             serverStoreProvider.overrideWithValue(InMemoryServerStore()),
             settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-            progressDatabaseProvider.overrideWithValue(db),
+            localCatalogDatabaseProvider.overrideWithValue(db),
+            progressDatabaseProvider.overrideWith((Ref ref) {
+              final pDb = ProgressDatabase(NativeDatabase.memory());
+              ref.onDispose(pDb.close);
+              return pDb;
+            }),
             localComicsStorageProvider.overrideWithValue(
               LocalComicsStorage(rootResolver: () async => tempDir),
             ),

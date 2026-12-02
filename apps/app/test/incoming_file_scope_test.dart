@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/app.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/incoming_files_provider.dart';
@@ -179,13 +179,13 @@ void main() {
       final incomingFile = File('${incomingDir.path}/External_Vol1.cbz')
         ..writeAsBytesSync(_validOnePageCbz());
 
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
 
       final container = ProviderContainer(
         overrides: <Override>[
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
           localComicsStorageProvider.overrideWithValue(storage),
           localComicImporterProvider.overrideWithValue(
             LocalComicImporter(
@@ -223,7 +223,7 @@ void main() {
     testWidgets('IncomingFileScope 在启动守卫就绪后自动消费外部文件并打开阅读器路由', (
       WidgetTester tester,
     ) async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
@@ -248,7 +248,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: <Override>[
-            progressDatabaseProvider.overrideWithValue(db),
+            localCatalogDatabaseProvider.overrideWithValue(db),
             httpCacheDatabaseProvider.overrideWithValue(cacheDb),
             incomingFilesProvider.overrideWithValue(fakeIncoming),
             incomingComicCoordinatorProvider.overrideWith((Ref ref) {

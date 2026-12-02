@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_collections_repository.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -83,16 +84,18 @@ Uint8List _fakePng(int width, int height, int markerByte) {
 void main() {
   group('Local 四大仓库离线契约测试', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase catalogDb;
+    late ProgressDatabase progressDb;
     late LocalComicsStorage storage;
     late ProgressSyncService sync;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_local_repos_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+      progressDb = ProgressDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(rootResolver: () async => tempDir);
       sync = ProgressSyncService(
-        store: DriftProgressStore(db),
+        store: DriftProgressStore(progressDb),
         scopedUpload: (String s, ProgressTarget t) async {
           fail('本地源不应发起远程上传');
         },
@@ -100,7 +103,8 @@ void main() {
     });
 
     tearDown(() async {
-      await db.close();
+      await catalogDb.close();
+      await progressDb.close();
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
       }
@@ -123,7 +127,7 @@ void main() {
         final indexedPages = zipReader.pages;
         await zipReader.close();
 
-        final inserted = await db.insertImportedLocalBook(
+        final inserted = await catalogDb.insertImportedLocalBook(
           LocalBookImportDraft(
             bookId: 'local:b1',
             seriesTitle: '迷宫饭',
@@ -138,11 +142,22 @@ void main() {
           generateSeriesId: () => 'local:s1',
         );
 
-        final libRepo = LocalLibraryRepository(db, storage);
-        final readerRepo = LocalReaderRepository(db, storage);
+        final libRepo = LocalLibraryRepository(
+          catalogDb,
+          storage,
+          progressDb: progressDb,
+        );
+        final readerRepo = LocalReaderRepository(
+          catalogDb,
+          storage,
+          progressDb: progressDb,
+        );
         addTearDown(readerRepo.dispose);
-        final statusRepo = LocalReadStatusRepository(db, sync);
-        final colRepo = LocalCollectionsRepository(db);
+        final statusRepo = LocalReadStatusRepository(catalogDb, sync);
+        final colRepo = LocalCollectionsRepository(
+          catalogDb,
+          progressDb: progressDb,
+        );
 
         expect(await libRepo.libraries(), isEmpty);
         final shelf = await libRepo.series();

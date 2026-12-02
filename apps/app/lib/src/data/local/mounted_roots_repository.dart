@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/mounted_root_summary.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -13,23 +14,26 @@ import 'package:yomu_platform/yomu_platform.dart';
 /// 外部挂载根目录的持久化与生命周期仓储（LMB-08 / RM-07）。
 ///
 /// 统一收口目录选择、`.nomedia` 保护、远程配置/凭据写入、历史重复根收敛、
-/// 实时订阅以及安全卸载（清索引、缩略图、远程缓存与钥匙串凭据，绝不触碰用户源文件）。
+/// 实时订阅以及安全卸载（清索引、缩略图、远程缓存、钥匙串凭据与对应用户阅读资产，绝不触碰用户源文件）。
 final class MountedRootsRepository {
   MountedRootsRepository({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
+    ProgressDatabase? progressDb,
     required LocalComicsStorage storage,
     required ExternalRootsBridge bridge,
     required MountCredentialStore credentialStore,
     required RemotePageDiskCache remotePageCache,
     required RemoteStagingCache remoteStagingCache,
   }) : _db = db,
+       _progressDb = progressDb,
        _storage = storage,
        _bridge = bridge,
        _credentialStore = credentialStore,
        _remotePageCache = remotePageCache,
        _remoteStagingCache = remoteStagingCache;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final ExternalRootsBridge _bridge;
   final MountCredentialStore _credentialStore;
@@ -149,8 +153,10 @@ final class MountedRootsRepository {
 
   /// 删除单个挂载根的本机索引、缩略图、远程页缓存与钥匙串凭据（绝不触碰外部源文件）。
   Future<void> _purgeRootIndex(MountedExternalRoot root) async {
-    final coverPaths = await _db.unmountExternalRootFromDb(root.id);
-    for (final rel in coverPaths) {
+    final cleanup = await _db.unmountExternalRootFromDb(root.id);
+    await _progressDb?.purgeLocalBookAssets(cleanup.deletedBookIds);
+    await _progressDb?.unpinLocalSeries(cleanup.deletedSeriesIds);
+    for (final rel in cleanup.coverPaths) {
       try {
         final f = await _storage.resolveFile(rel);
         if (await f.exists()) await f.delete();

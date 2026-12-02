@@ -8,6 +8,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/widgets/local_folder_tree_sliver.dart';
@@ -19,7 +20,7 @@ void main() {
   testWidgets('LMB-10 LocalFolderTreeSliver 支持逐级下钻目录、面包屑回退与点书直开阅读器', (
     WidgetTester tester,
   ) async {
-    final db = ProgressDatabase(NativeDatabase.memory());
+    final db = LocalCatalogDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
     await db.upsertMountedRoot(
@@ -78,7 +79,14 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: <Override>[progressDatabaseProvider.overrideWithValue(db)],
+        overrides: <Override>[
+          localCatalogDatabaseProvider.overrideWithValue(db),
+          progressDatabaseProvider.overrideWith((Ref ref) {
+            final pDb = ProgressDatabase(NativeDatabase.memory());
+            ref.onDispose(pDb.close);
+            return pDb;
+          }),
+        ],
         child: MaterialApp.router(
           locale: const Locale('en'),
           localizationsDelegates: appLocalizationsDelegates,

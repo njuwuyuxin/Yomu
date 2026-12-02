@@ -1,10 +1,19 @@
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-/// [ProgressDatabase] 的本地书架、系列与章节列表查询扩展。
-extension LocalCatalogQueryDao on ProgressDatabase {
+/// 批量按 bookId 加载本机阅读进度的跨库回调签名（编目库不直接依赖用户进度库）。
+typedef LocalProgressLoader = Future<Map<String, ReadProgress>> Function(
+  Iterable<String> bookIds,
+);
+
+Future<Map<String, ReadProgress>> _emptyProgressLoader(
+  Iterable<String> _,
+) async => const <String, ReadProgress>{};
+
+/// [LocalCatalogDatabase] 的本地书架、系列、页表与章节目录查询扩展。
+extension LocalCatalogQueryDao on LocalCatalogDatabase {
   Future<LocalSeriesRow?> localSeriesRowById(String seriesId) => (select(
     localSeriesRows,
   )..where((t) => t.id.equals(seriesId))).getSingleOrNull();
@@ -32,24 +41,50 @@ extension LocalCatalogQueryDao on ProgressDatabase {
             ]))
           .get();
 
-  Future<Series?> localSeriesById(String seriesId) async {
+  /// 读取本地书籍持久化的内部章节列表（按 `chapterIndex` 排序）。
+  Future<List<BookChapter>> bookChapters(String bookId) async {
+    final rows =
+        await (select(localBookChaptersRows)
+              ..where((t) => t.bookId.equals(bookId))
+              ..orderBy(<OrderClauseGenerator<LocalBookChaptersRows>>[
+                (t) => OrderingTerm(expression: t.chapterIndex),
+              ]))
+            .get();
+    return <BookChapter>[
+      for (final r in rows) BookChapter(title: r.title, startPage: r.startPage),
+    ];
+  }
+
+  Future<Series?> localSeriesById(
+    String seriesId, {
+    LocalProgressLoader? loadProgress,
+  }) async {
     final row = await localSeriesRowById(seriesId);
     if (row == null) return null;
     final booksRows = await (select(
       localBooksRows,
     )..where((t) => t.seriesId.equals(seriesId))).get();
-    final progressMap = await localProgressByBookIds(
+    final progressMap = await (loadProgress ?? _emptyProgressLoader)(
       booksRows.map((b) => b.id),
     );
     return mapLocalSeries(row, booksRows, progressMap);
   }
 
-  Future<Book?> localBookById(String bookId) async {
+  Future<Book?> localBookById(
+    String bookId, {
+    LocalProgressLoader? loadProgress,
+  }) async {
     final row = await localBookRowById(bookId);
     if (row == null) return null;
     final seriesRow = await localSeriesRowById(row.seriesId);
-    final prog = await record(bookId, scope: kLocalSourceKey);
-    return mapLocalBook(row, seriesTitle: seriesRow?.title, progress: prog);
+    final progressMap = await (loadProgress ?? _emptyProgressLoader)(<String>[
+      bookId,
+    ]);
+    return mapLocalBook(
+      row,
+      seriesTitle: seriesRow?.title,
+      progress: progressMap[bookId],
+    );
   }
 
   /// 本机系列分页查询（支持关键词搜索、阅读状态过滤、标签过滤与 5 种排序）。
@@ -60,6 +95,7 @@ extension LocalCatalogQueryDao on ProgressDatabase {
     SeriesSort? sort,
     SeriesReadStatus? readStatus,
     String? tag,
+    LocalProgressLoader? loadProgress,
   }) async {
     final seriesRows = await select(localSeriesRows).get();
     if (seriesRows.isEmpty) {
@@ -76,7 +112,9 @@ extension LocalCatalogQueryDao on ProgressDatabase {
     for (final b in allBooks) {
       booksBySeries.putIfAbsent(b.seriesId, () => <LocalBooksRow>[]).add(b);
     }
-    final progressMap = await localProgressByBookIds(allBooks.map((b) => b.id));
+    final progressMap = await (loadProgress ?? _emptyProgressLoader)(
+      allBooks.map((b) => b.id),
+    );
 
     final q = (query ?? '').trim().toLowerCase();
     final filterTag = (tag ?? '').trim().toLowerCase();
@@ -124,12 +162,15 @@ extension LocalCatalogQueryDao on ProgressDatabase {
     int size = 100,
     BooksSort? sort,
     SeriesReadStatus? readStatus,
+    LocalProgressLoader? loadProgress,
   }) async {
     final seriesRow = await localSeriesRowById(seriesId);
     final rows = await (select(
       localBooksRows,
     )..where((t) => t.seriesId.equals(seriesId))).get();
-    final progressMap = await localProgressByBookIds(rows.map((b) => b.id));
+    final progressMap = await (loadProgress ?? _emptyProgressLoader)(
+      rows.map((b) => b.id),
+    );
 
     rows.sort((a, b) {
       final cmp = a.numberSort.compareTo(b.numberSort);
@@ -158,21 +199,12 @@ extension LocalCatalogQueryDao on ProgressDatabase {
       size: size,
     );
   }
-
-  Future<Map<String, LocalProgressData>> localProgressByBookIds(
-    Iterable<String> ids,
-  ) async {
-    final list = ids.toSet().toList(growable: false);
-    if (list.isEmpty) return const <String, LocalProgressData>{};
-    final rows = await records(list, scope: kLocalSourceKey);
-    return <String, LocalProgressData>{for (final r in rows) r.bookId: r};
-  }
 }
 
 Series mapLocalSeries(
   LocalSeriesRow row,
   List<LocalBooksRow> books,
-  Map<String, LocalProgressData> progressMap,
+  Map<String, ReadProgress> progressMap,
 ) {
   var readCount = 0;
   for (final b in books) {
@@ -201,7 +233,7 @@ Series mapLocalSeries(
 Book mapLocalBook(
   LocalBooksRow row, {
   String? seriesTitle,
-  LocalProgressData? progress,
+  ReadProgress? progress,
 }) {
   return Book(
     id: row.id,
@@ -213,13 +245,7 @@ Book mapLocalBook(
     mediaProfile: MediaProfile.divina,
     sizeBytes: row.sizeBytes,
     sourceKey: kLocalSourceKey,
-    readProgress: progress == null
-        ? null
-        : ReadProgress(
-            page: progress.page,
-            completed: progress.completed,
-            lastModified: progress.updatedAt.toUtc(),
-          ),
+    readProgress: progress,
   );
 }
 

@@ -6,12 +6,12 @@ import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
 /// 将一组选中的散装图片页合成为单本漫画目录入库（兼容移动端相册/SAF 多选图片导入）。
 Future<LocalImportBatchResult> importImageFilesAsBookToSandbox({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required List<PickedComicFile> imageFiles,
@@ -136,7 +136,7 @@ Future<LocalImportBatchResult> importImageFilesAsBookToSandbox({
 
 /// 将本地图片文件夹整体拷贝至受管沙盒并索引入库。
 Future<LocalImportBatchResult> importLocalImageFolderToSandbox({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required Directory sourceDir,

@@ -1,14 +1,14 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
-/// [ProgressDatabase] 的本地书籍跨系列迁移与零散系列「智能整理」事务扩展。
-extension LocalCatalogOrganizeDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地书籍跨系列迁移与零散系列「智能整理」事务扩展。
+extension LocalCatalogOrganizeDao on LocalCatalogDatabase {
   /// 将一本或多本本地书籍移入已有目标系列 [targetSeriesId]。
   ///
   /// 自动修复原系列封面引用、清理被移空的源系列，并同步修正收藏集与置顶记录；
@@ -99,11 +99,14 @@ extension LocalCatalogOrganizeDao on ProgressDatabase {
   }
 
   /// 执行用户确认后的多组「智能整理」合并计划，并自动补全缺失卷号以便按卷升序排列。
+  /// 可通过 [onSeriesRemoved] 回调通知上层同步清理用户资产库中的置顶记录。
   Future<int> applyAutoOrganizeSuggestions(
-    List<SeriesMergeSuggestion> suggestions,
-  ) async {
+    List<SeriesMergeSuggestion> suggestions, {
+    Future<void> Function(Set<String> removedSeriesIds)? onSeriesRemoved,
+  }) async {
     if (suggestions.isEmpty) return 0;
     var applied = 0;
+    final removedAll = <String>{};
     for (final plan in suggestions) {
       if (plan.sourceSeriesIds.length < 2) continue;
       final targetExists = await (select(
@@ -111,13 +114,17 @@ extension LocalCatalogOrganizeDao on ProgressDatabase {
       )..where((t) => t.id.equals(plan.targetSeriesId))).getSingleOrNull();
       if (targetExists == null) continue;
 
-      await mergeLocalSeriesInto(
+      final removed = await mergeLocalSeriesInto(
         sourceSeriesIds: plan.sourceSeriesIds,
         targetSeriesId: plan.targetSeriesId,
         mergedTitle: plan.suggestedTitle,
       );
+      removedAll.addAll(removed);
       await _backfillMissingBookNumbers(plan.targetSeriesId);
       applied++;
+    }
+    if (removedAll.isNotEmpty && onSeriesRemoved != null) {
+      await onSeriesRemoved(removedAll);
     }
     return applied;
   }
@@ -171,12 +178,6 @@ extension LocalCatalogOrganizeDao on ProgressDatabase {
       )..where((t) => t.seriesId.equals(oldSid))).get();
       if (remaining.isEmpty) {
         await (delete(localSeriesRows)..where((t) => t.id.equals(oldSid))).go();
-        await (delete(pinnedSeriesRows)..where(
-              (t) =>
-                  t.serverId.equals(kLocalSourceKey) &
-                  t.seriesId.equals(oldSid),
-            ))
-            .go();
         emptiedIds.add(oldSid);
       } else {
         final oldSeries = await (select(

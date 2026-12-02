@@ -3,12 +3,12 @@ import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
 /// 惰性索引或加密锁定的书籍首次成功打开后，按页表持久化策略回填页表与章节目录。
 Future<void> backfillLazyBookIfNeeded({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalBooksRow row,
   required List<ArchivePageEntry> entries,
   required ComicArchiveReader reader,

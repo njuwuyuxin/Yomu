@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
@@ -160,8 +161,10 @@ void main() {
     test('远程 CBZ 与散图目录保存至本机后保留 bookId/进度，且断网仍可完整翻页', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_rm10_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
       addTearDown(db.close);
+      addTearDown(progressDb.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
 
       final p1 = _pngSeed(11);
@@ -225,7 +228,7 @@ void main() {
       );
 
       // 先写入阅读进度
-      await db.enqueue(
+      await progressDb.enqueue(
         ProgressTarget(bookId: cbzBook.id, page: 2, completed: false),
         scope: kLocalSourceKey,
       );
@@ -245,7 +248,10 @@ void main() {
       final savedCbz = (await db.localBookRowById(cbzBook.id))!;
       expect(savedCbz.storageKind, 'zip');
       expect(savedCbz.mountRootId, isNull);
-      expect((await db.record(cbzBook.id, scope: kLocalSourceKey))?.page, 2);
+      expect(
+        (await progressDb.record(cbzBook.id, scope: kLocalSourceKey))?.page,
+        2,
+      );
 
       final savedFolder = (await db.localBookRowById(folderBook.id))!;
       expect(savedFolder.storageKind, 'folder');

@@ -7,7 +7,7 @@ import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -19,7 +19,7 @@ export 'package:yomu/src/data/local/local_storage_kind.dart';
 /// 阅读器打开整书与书架封面提取共用同一套分派逻辑，杜绝「能读不能出封面」或格式遗漏。
 final class ComicReaderFactory {
   ComicReaderFactory({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
     required LocalComicsStorage storage,
     ExternalRootsBridge? externalRoots,
     NativePdfBridge? pdfBridge,
@@ -34,7 +34,7 @@ final class ComicReaderFactory {
        _passwordStore = passwordStore,
        _stagingCache = stagingCache ?? RemoteStagingCache();
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
   final LocalComicsStorage _storage;
   final ExternalRootsBridge _externalRoots;
   final NativePdfBridge _pdfBridge;

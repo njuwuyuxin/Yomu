@@ -11,7 +11,7 @@ import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -187,7 +187,7 @@ void main() {
     test('挂载根缺失时打开 content:// 散图文件夹：明确报"挂载已失效"，绝不报加密', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_err_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
 
@@ -258,7 +258,7 @@ void main() {
       File('${bookDir.path}/001.png')
           .writeAsBytesSync(Uint8List.fromList(<int>[1, 2, 3]));
 
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
       final realRoot = MountedExternalRoot(

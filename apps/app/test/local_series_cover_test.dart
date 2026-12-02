@@ -15,6 +15,7 @@ import 'package:yomu/src/data/local/local_catalog_cover_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/local_cover_actions_provider.dart';
@@ -89,7 +90,7 @@ Future<({int width, int height})> _decodeDimensions(Uint8List bytes) async {
 }
 
 Future<void> _seedBookWithCover(
-  ProgressDatabase db,
+  LocalCatalogDatabase db,
   Directory tempDir, {
   required String seriesId,
   required String seriesTitle,
@@ -129,12 +130,14 @@ void main() {
 
   group('手动设置本地系列封面（单行本封面 + 上传自定义图片）', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
+    late ProgressDatabase progressDb;
     late _TestImagePicker picker;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_series_cover_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
+      progressDb = ProgressDatabase(NativeDatabase.memory());
       picker = _TestImagePicker();
     });
 
@@ -142,13 +145,15 @@ void main() {
       // 等未 await 的后台书架刷新微任务落地再关内存库，避免 Drift 报重开已关闭库。
       await Future<void>.delayed(const Duration(milliseconds: 20));
       await db.close();
+      await progressDb.close();
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
     List<Override> buildOverrides() => <Override>[
       serverStoreProvider.overrideWithValue(InMemoryServerStore()),
       settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-      progressDatabaseProvider.overrideWithValue(db),
+      localCatalogDatabaseProvider.overrideWithValue(db),
+      progressDatabaseProvider.overrideWithValue(progressDb),
       localComicsStorageProvider.overrideWithValue(
         LocalComicsStorage(rootResolver: () async => tempDir),
       ),

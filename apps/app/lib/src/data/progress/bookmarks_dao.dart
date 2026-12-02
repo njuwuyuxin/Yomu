@@ -2,21 +2,11 @@ import 'package:drift/drift.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-/// [ProgressDatabase] 的单书内部章节目录与通用页级书签 DAO（LMB-05）。
-extension BookmarksDao on ProgressDatabase {
-  /// 读取本地书籍持久化的内部章节列表（按 `chapterIndex` 排序）。
-  Future<List<BookChapter>> bookChapters(String bookId) async {
-    final rows =
-        await (select(localBookChaptersRows)
-              ..where((t) => t.bookId.equals(bookId))
-              ..orderBy(<OrderClauseGenerator<LocalBookChaptersRows>>[
-                (t) => OrderingTerm(expression: t.chapterIndex),
-              ]))
-            .get();
-    return <BookChapter>[
-      for (final r in rows) BookChapter(title: r.title, startPage: r.startPage),
-    ];
-  }
+/// 通用页级书签 DAO（具名黑盒类，显式持有 [ProgressDatabase]，仅访问 `page_bookmarks_rows`）。
+final class BookmarksDao {
+  const BookmarksDao(this._db);
+
+  final ProgressDatabase _db;
 
   /// 读取某本书的页级书签列表（按页码升序）。
   Future<List<PageBookmark>> pageBookmarks({
@@ -24,7 +14,7 @@ extension BookmarksDao on ProgressDatabase {
     required String bookId,
   }) async {
     final rows =
-        await (select(pageBookmarksRows)
+        await (_db.select(_db.pageBookmarksRows)
               ..where((t) => t.scope.equals(scope) & t.bookId.equals(bookId))
               ..orderBy(<OrderClauseGenerator<PageBookmarksRows>>[
                 (t) => OrderingTerm(expression: t.page),
@@ -51,7 +41,7 @@ extension BookmarksDao on ProgressDatabase {
     DateTime? nowOverride,
   }) async {
     final existing =
-        await (select(pageBookmarksRows)..where(
+        await (_db.select(_db.pageBookmarksRows)..where(
               (t) =>
                   t.scope.equals(scope) &
                   t.bookId.equals(bookId) &
@@ -62,15 +52,17 @@ extension BookmarksDao on ProgressDatabase {
       await removePageBookmark(scope: scope, bookId: bookId, page: page);
       return false;
     }
-    await into(pageBookmarksRows).insertOnConflictUpdate(
-      PageBookmarksRowsCompanion.insert(
-        scope: Value<String>(scope),
-        bookId: bookId,
-        page: page,
-        note: Value<String>(note),
-        createdAt: (nowOverride ?? DateTime.now()).toUtc(),
-      ),
-    );
+    await _db
+        .into(_db.pageBookmarksRows)
+        .insertOnConflictUpdate(
+          PageBookmarksRowsCompanion.insert(
+            scope: Value<String>(scope),
+            bookId: bookId,
+            page: page,
+            note: Value<String>(note),
+            createdAt: (nowOverride ?? DateTime.now()).toUtc(),
+          ),
+        );
     return true;
   }
 
@@ -79,7 +71,7 @@ extension BookmarksDao on ProgressDatabase {
     required String bookId,
     required int page,
   }) =>
-      (delete(pageBookmarksRows)..where(
+      (_db.delete(_db.pageBookmarksRows)..where(
             (t) =>
                 t.scope.equals(scope) &
                 t.bookId.equals(bookId) &
@@ -88,5 +80,5 @@ extension BookmarksDao on ProgressDatabase {
           .go();
 
   Stream<Set<TableUpdate>> pageBookmarksUpdates() =>
-      tableUpdates(TableUpdateQuery.onTable(pageBookmarksRows));
+      _db.tableUpdates(TableUpdateQuery.onTable(_db.pageBookmarksRows));
 }

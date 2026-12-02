@@ -8,13 +8,18 @@ import 'package:yomu/src/data/local/local_catalog_repository.dart';
 import 'package:yomu/src/data/local/local_collections_repository.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_cover_service.dart';
+import 'package:yomu/src/data/local/local_folder_tree_repository.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/local_read_status_repository.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
+import 'package:yomu/src/data/local/local_storage_breakdown.dart';
 import 'package:yomu/src/data/local/mounted_roots_repository.dart';
+import 'package:yomu/src/data/progress/reader_toc_repository.dart';
+import 'package:yomu/src/data/progress/reading_history_repository.dart';
 import 'package:yomu/src/data/progress_sink.dart';
 import 'package:yomu/src/data/read_status_repository.dart';
 import 'package:yomu/src/data/reader_repository.dart';
+import 'package:yomu/src/data/remote_mount/remote_book_offline_saver.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
@@ -220,8 +225,9 @@ final Provider<LocalComicsStorage> localComicsStorageProvider =
 final Provider<LocalLibraryRepository> localLibraryRepositoryProvider =
     Provider<LocalLibraryRepository>((Ref ref) {
       return LocalLibraryRepository(
-        ref.watch(progressDatabaseProvider),
+        ref.watch(localCatalogDatabaseProvider),
         ref.watch(localComicsStorageProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
         externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
       );
@@ -230,8 +236,9 @@ final Provider<LocalLibraryRepository> localLibraryRepositoryProvider =
 final Provider<LocalReaderRepository> localReaderRepositoryProvider =
     Provider<LocalReaderRepository>((Ref ref) {
       final repo = LocalReaderRepository(
-        ref.watch(progressDatabaseProvider),
+        ref.watch(localCatalogDatabaseProvider),
         ref.watch(localComicsStorageProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
         externalRoots: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
         remotePageCache: ref.watch(remotePageDiskCacheProvider),
@@ -250,7 +257,8 @@ final Provider<LocalCatalogRepository> localCatalogRepositoryProvider =
     Provider<LocalCatalogRepository>((Ref ref) {
       final readerRepo = ref.watch(localReaderRepositoryProvider);
       return LocalCatalogRepository(
-        db: ref.watch(progressDatabaseProvider),
+        db: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
         storage: ref.watch(localComicsStorageProvider),
         onBeforeDeleteBook: readerRepo.closeBookHandle,
       );
@@ -260,7 +268,7 @@ final Provider<LocalCatalogRepository> localCatalogRepositoryProvider =
 final Provider<LocalCoverService> localCoverServiceProvider =
     Provider<LocalCoverService>((Ref ref) {
       return LocalCoverService(
-        db: ref.watch(progressDatabaseProvider),
+        db: ref.watch(localCatalogDatabaseProvider),
         storage: ref.watch(localComicsStorageProvider),
         libraryRepository: ref.watch(localLibraryRepositoryProvider),
         readerRepository: ref.watch(localReaderRepositoryProvider),
@@ -273,7 +281,8 @@ final Provider<LocalCoverService> localCoverServiceProvider =
 final Provider<MountedRootsRepository> mountedRootsRepositoryProvider =
     Provider<MountedRootsRepository>((Ref ref) {
       return MountedRootsRepository(
-        db: ref.watch(progressDatabaseProvider),
+        db: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
         storage: ref.watch(localComicsStorageProvider),
         bridge: ref.watch(externalRootsBridgeProvider),
         credentialStore: ref.watch(mountCredentialStoreProvider),
@@ -286,23 +295,86 @@ final Provider<MountedRootsRepository> mountedRootsRepositoryProvider =
 final Provider<ExternalDirectoryScanner> externalDirectoryScannerProvider =
     Provider<ExternalDirectoryScanner>((Ref ref) {
       return ExternalDirectoryScanner(
-        db: ref.watch(progressDatabaseProvider),
+        db: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
         storage: ref.watch(localComicsStorageProvider),
         bridge: ref.watch(externalRootsBridgeProvider),
         passwordStore: ref.watch(archivePasswordStoreProvider),
       );
     });
 
+/// 本地书库导入器。
+final Provider<LocalComicImporter> localComicImporterProvider =
+    Provider<LocalComicImporter>((Ref ref) {
+      return LocalComicImporter(
+        db: ref.watch(localCatalogDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        passwordStore: ref.watch(archivePasswordStoreProvider),
+      );
+    });
+
+/// 本地书库空间巡检与维护服务。
+final Provider<LocalStorageInspector> localStorageInspectorProvider =
+    Provider<LocalStorageInspector>((Ref ref) {
+      return LocalStorageInspector(
+        db: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        stagingCache: ref.watch(remoteStagingCacheProvider),
+      );
+    });
+
+/// 本地文件夹树仓储。
+final Provider<LocalFolderTreeRepository> localFolderTreeRepositoryProvider =
+    Provider<LocalFolderTreeRepository>((Ref ref) {
+      return LocalFolderTreeRepository(
+        catalogDb: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
+      );
+    });
+
+/// 远程挂载书籍流式保存到本机受管沙盒服务（RM-10）。
+final Provider<RemoteBookOfflineSaver> remoteBookOfflineSaverProvider =
+    Provider<RemoteBookOfflineSaver>((Ref ref) {
+      return RemoteBookOfflineSaver(
+        db: ref.watch(localCatalogDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        bridge: ref.watch(externalRootsBridgeProvider),
+      );
+    });
+
+/// 阅读历史与本机书存在性仓储。
+final Provider<ReadingHistoryRepository> readingHistoryRepositoryProvider =
+    Provider<ReadingHistoryRepository>((Ref ref) {
+      return ReadingHistoryRepository(
+        progressDb: ref.watch(progressDatabaseProvider),
+        catalogDb: ref.watch(localCatalogDatabaseProvider),
+      );
+    });
+
+/// 阅读器内部章节目录与通用页级书签仓储。
+final Provider<ReaderTocRepository> readerTocRepositoryProvider =
+    Provider<ReaderTocRepository>((Ref ref) {
+      return ReaderTocRepository(
+        catalogDb: ref.watch(localCatalogDatabaseProvider),
+        progressDb: ref.watch(progressDatabaseProvider),
+      );
+    });
+
 final Provider<SourceBundle> localSourceBundleProvider = Provider<SourceBundle>(
   (Ref ref) {
-    final db = ref.watch(progressDatabaseProvider);
+    final catalogDb = ref.watch(localCatalogDatabaseProvider);
+    final progressDb = ref.watch(progressDatabaseProvider);
     final sync = ref.watch(progressSyncProvider);
     return SourceBundle(
       source: const LocalContentSource(),
       library: ref.watch(localLibraryRepositoryProvider),
       reader: ref.watch(localReaderRepositoryProvider),
-      collections: LocalCollectionsRepository(db),
-      readStatus: LocalReadStatusRepository(db, sync),
+      collections: LocalCollectionsRepository(
+        catalogDb,
+        progressDb: progressDb,
+      ),
+      readStatus: LocalReadStatusRepository(catalogDb, sync),
     );
   },
 );

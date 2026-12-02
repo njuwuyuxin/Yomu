@@ -8,7 +8,7 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -89,7 +89,7 @@ const int _maxExternalSidecarCoverBytes = 20 * 1024 * 1024;
 
 /// 将外部挂载目录中的同级侧车封面（`cover.*` / `folder.*` / `poster.*`）绑定到对应单一本地系列。
 Future<void> applyExternalSidecarCovers({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required ExternalRootsBridge bridge,
   required CoverThumbnailEncoder coverEncoder,

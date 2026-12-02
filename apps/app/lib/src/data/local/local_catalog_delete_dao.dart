@@ -1,26 +1,30 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
-import 'package:yomu_domain/yomu_domain.dart';
 
-/// 一次本地删除事务完成后需要在磁盘上清理的相对路径清单。
+/// 一次本地删除事务完成后需要清理的沙盒路径与用户资产库级联清理 ID 清单。
 final class DeletedLocalPaths {
   const DeletedLocalPaths({
     this.bookRelativePaths = const <String>[],
     this.coverRelativePaths = const <String>[],
+    this.deletedBookIds = const <String>[],
+    this.deletedSeriesIds = const <String>[],
     this.seriesDeleted = false,
   });
 
   final List<String> bookRelativePaths;
   final List<String> coverRelativePaths;
+  final List<String> deletedBookIds;
+  final List<String> deletedSeriesIds;
   final bool seriesDeleted;
 }
 
-/// [ProgressDatabase] 的本地书籍/系列事务性删除扩展（LMA-09）。
-extension LocalCatalogDeleteDao on ProgressDatabase {
-  /// 从数据库删除单本本地书籍（若所属系列变空则同步删除系列、置顶与空收藏集引用）。
+/// [LocalCatalogDatabase] 的本地书籍/系列事务性删除扩展（LMA-09）。
+extension LocalCatalogDeleteDao on LocalCatalogDatabase {
+  /// 从编目库删除单本本地书籍（若所属系列变空则同步删除系列与空收藏集引用）。
+  /// 返回待清理的沙盒文件与用户资产库（进度/书签/置顶）清理 ID 清单。
   Future<DeletedLocalPaths?> deleteLocalBookFromDb(String bookId) {
     return transaction(() async {
       final bookRow = await (select(
@@ -35,14 +39,6 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
         localBookChaptersRows,
       )..where((t) => t.bookId.equals(bookId))).go();
       await (delete(localBooksRows)..where((t) => t.id.equals(bookId))).go();
-      await (delete(localProgress)..where(
-            (t) => t.scope.equals(kLocalSourceKey) & t.bookId.equals(bookId),
-          ))
-          .go();
-      await (delete(pageBookmarksRows)..where(
-            (t) => t.scope.equals(kLocalSourceKey) & t.bookId.equals(bookId),
-          ))
-          .go();
 
       await _scrubBookFromReadLists(bookId);
 
@@ -74,12 +70,6 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
         await (delete(
           localSeriesRows,
         )..where((t) => t.id.equals(bookRow.seriesId))).go();
-        await (delete(pinnedSeriesRows)..where(
-              (t) =>
-                  t.serverId.equals(kLocalSourceKey) &
-                  t.seriesId.equals(bookRow.seriesId),
-            ))
-            .go();
         await _scrubSeriesFromCollections(bookRow.seriesId);
       } else if (seriesRow != null && seriesRow.coverBookId == bookId) {
         await (update(
@@ -98,12 +88,16 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
             ? <String>[bookRow.relativePath]
             : const <String>[],
         coverRelativePaths: covers,
+        deletedBookIds: <String>[bookId],
+        deletedSeriesIds: seriesDeleted
+            ? <String>[bookRow.seriesId]
+            : const <String>[],
         seriesDeleted: seriesDeleted,
       );
     });
   }
 
-  /// 从数据库删除整个本地系列及其名下所有书籍、进度、置顶与收藏集引用。
+  /// 从编目库删除整个本地系列及其名下所有书籍与收藏集引用。
   Future<DeletedLocalPaths?> deleteLocalSeriesFromDb(String seriesId) {
     return transaction(() async {
       final seriesRow = await (select(
@@ -115,6 +109,7 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
       if (seriesRow == null && books.isEmpty) return null;
 
       final bookPaths = <String>[];
+      final deletedBookIds = <String>[];
       final coverPaths = <String>[
         if (seriesRow?.customCoverPath != null &&
             seriesRow!.customCoverPath!.isNotEmpty)
@@ -122,6 +117,7 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
       ];
 
       for (final b in books) {
+        deletedBookIds.add(b.id);
         if (b.mountRootId == null) {
           bookPaths.add(b.relativePath);
         }
@@ -134,14 +130,6 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
         await (delete(
           localBookChaptersRows,
         )..where((t) => t.bookId.equals(b.id))).go();
-        await (delete(localProgress)..where(
-              (t) => t.scope.equals(kLocalSourceKey) & t.bookId.equals(b.id),
-            ))
-            .go();
-        await (delete(pageBookmarksRows)..where(
-              (t) => t.scope.equals(kLocalSourceKey) & t.bookId.equals(b.id),
-            ))
-            .go();
         await _scrubBookFromReadLists(b.id);
       }
 
@@ -149,17 +137,13 @@ extension LocalCatalogDeleteDao on ProgressDatabase {
         localBooksRows,
       )..where((t) => t.seriesId.equals(seriesId))).go();
       await (delete(localSeriesRows)..where((t) => t.id.equals(seriesId))).go();
-      await (delete(pinnedSeriesRows)..where(
-            (t) =>
-                t.serverId.equals(kLocalSourceKey) &
-                t.seriesId.equals(seriesId),
-          ))
-          .go();
       await _scrubSeriesFromCollections(seriesId);
 
       return DeletedLocalPaths(
         bookRelativePaths: bookPaths,
         coverRelativePaths: coverPaths,
+        deletedBookIds: deletedBookIds,
+        deletedSeriesIds: <String>[seriesId],
         seriesDeleted: true,
       );
     });

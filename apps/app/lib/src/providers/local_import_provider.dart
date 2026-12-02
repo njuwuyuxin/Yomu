@@ -4,19 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/cache/http_cache_tables.dart';
 import 'package:yomu/src/data/local/comic_file_picker.dart';
 import 'package:yomu/src/data/local/local_archive_import_stream.dart';
-import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
-import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
-import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 export 'package:yomu/src/data/local/comic_file_picker.dart';
 export 'package:yomu/src/data/local/local_comic_importer.dart';
+export 'package:yomu/src/providers/source_registry_provider.dart'
+    show localComicImporterProvider;
 
 /// 本地导入状态快照（供书架进度胶囊与结果 SnackBar 订阅）。
 final class LocalImportState {
@@ -57,22 +56,17 @@ final class LocalImportState {
 final Provider<ComicFilePicker> comicFilePickerProvider =
     Provider<ComicFilePicker>((Ref ref) => const PlatformComicFilePicker());
 
-final Provider<LocalComicImporter> localComicImporterProvider =
-    Provider<LocalComicImporter>((Ref ref) {
-      return LocalComicImporter(
-        db: ref.watch(progressDatabaseProvider),
-        storage: ref.watch(localComicsStorageProvider),
-        passwordStore: ref.watch(archivePasswordStoreProvider),
-      );
-    });
-
-/// 本机已导入漫画的空间占用统计（Drift 表变更后自动响应式更新）。
+/// 本机已导入漫画的空间占用统计（编目变更后自动响应式更新）。
 final FutureProvider<CacheUsage> localStorageUsageProvider =
     FutureProvider<CacheUsage>((Ref ref) async {
-      final db = ref.watch(progressDatabaseProvider);
-      final sub = db.localCatalogUpdates().listen((_) => ref.invalidateSelf());
+      final inspector = ref.watch(localStorageInspectorProvider);
+      final sub = inspector.watchCatalogUpdates().listen(
+        (_) => ref.invalidateSelf(),
+      );
       ref.onDispose(sub.cancel);
-      final usage = await db.localStorageUsage();
+      final usage = await ref
+          .watch(localLibraryRepositoryProvider)
+          .storageUsage();
       return CacheUsage(bytes: usage.totalBytes, entries: usage.booksCount);
     });
 

@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/progress/progress_store.dart';
 import 'package:yomu/src/data/progress/progress_sync_service.dart';
@@ -37,6 +39,20 @@ final Provider<ProgressDatabase> progressDatabaseProvider =
       return db;
     });
 
+/// 本地与外部挂载漫画编目数据库（`local_catalog.sqlite`，ADR 0013）。
+final Provider<LocalCatalogDatabase> localCatalogDatabaseProvider =
+    Provider<LocalCatalogDatabase>((Ref ref) {
+      final db = LocalCatalogDatabase(
+        _openLocalCatalogConnection(),
+        legacyProgressDbPath: () async {
+          final dir = await getApplicationSupportDirectory();
+          return '${dir.path}/komga_native.sqlite';
+        },
+      );
+      ref.onDispose(db.close);
+      return db;
+    });
+
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     try {
@@ -44,6 +60,22 @@ LazyDatabase _openConnection() {
       final file = File('${dir.path}/komga_native.sqlite');
       return NativeDatabase.createInBackground(file);
     } on MissingPluginException {
+      return NativeDatabase.memory();
+    } on FlutterError {
+      return NativeDatabase.memory();
+    }
+  });
+}
+
+LazyDatabase _openLocalCatalogConnection() {
+  return LazyDatabase(() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final file = File('${dir.path}/local_catalog.sqlite');
+      return NativeDatabase.createInBackground(file);
+    } on MissingPluginException {
+      return NativeDatabase.memory();
+    } on FlutterError {
       return NativeDatabase.memory();
     }
   });

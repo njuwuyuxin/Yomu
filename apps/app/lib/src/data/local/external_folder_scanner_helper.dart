@@ -6,7 +6,7 @@ import 'package:yomu/src/data/local/external_folder_reader.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -101,7 +101,7 @@ List<ExternalImageFolderCandidate> collectExternalImageFolderCandidates(
 
 /// 将外部散图文件夹索引写入本地目录表（仅拉取可选 `ComicInfo.xml` 与封面第 1 页）。
 Future<String> indexExternalImageFolder({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required ExternalRootsBridge bridge,
   required CoverThumbnailEncoder coverEncoder,

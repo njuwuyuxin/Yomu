@@ -1,13 +1,11 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/progress/reading_history_repository.dart';
 import 'package:yomu/src/data/reading_session_tracker.dart';
-import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-export 'package:yomu/src/data/progress/progress_database.dart'
+export 'package:yomu/src/data/progress/reading_history_repository.dart'
     show ReadingSession;
 
 /// 阅读历史视图快照（将「是否含本机记录 / 已移除条目识别」留在 Provider 层，UI 不碰源类型判断，P1-5）。
@@ -34,30 +32,26 @@ final FutureProvider<List<ReadingSession>> readingSessionsProvider =
     FutureProvider<List<ReadingSession>>((Ref ref) {
       final registry = ref.watch(sourceRegistryProvider);
       final scopes = _readingSessionScopes(registry);
-      final db = ref.watch(progressDatabaseProvider);
-      final sub = db.readingSessionsUpdates().listen(
+      final repo = ref.watch(readingHistoryRepositoryProvider);
+      final sub = repo.watchSessionsUpdates().listen(
         (_) => ref.invalidateSelf(),
       );
       ref.onDispose(sub.cancel);
-      return db.readingSessionList(scopes: scopes);
+      return repo.listSessions(scopes: scopes);
     });
 
-/// 当前本机书库中仍然存在的书籍 ID 集合（随 `local_books_rows` 变更自动刷新）。
-///
-/// 用于在保留 `reading_sessions`（保住 `InsightsScreen` 统计与热力图）的前提下，
-/// 于「最近阅读」过滤已删本机书并在「阅读历史」标记已移除状态。
+/// 当前本机书库中仍然存在的书籍 ID 集合（随编目库变更自动刷新）。
 final FutureProvider<Set<String>> existingLocalBookIdsProvider =
     FutureProvider<Set<String>>((Ref ref) {
-      final db = ref.watch(progressDatabaseProvider);
-      final sub = db.localBooksUpdates().listen((_) => ref.invalidateSelf());
+      final repo = ref.watch(readingHistoryRepositoryProvider);
+      final sub = repo.watchLocalBooksUpdates().listen(
+        (_) => ref.invalidateSelf(),
+      );
       ref.onDispose(sub.cancel);
-      return db.existingLocalBookIds();
+      return repo.existingLocalBookIds();
     });
 
 /// 判断一条阅读会话是否指向已从本机书库移除的书籍。
-///
-/// 仅当 `session.scope` 明确为本机源且 [existingLocalBookIds] 已加载完毕时才判定为已移除；
-/// 加载中（`null`）或远程服务器记录一律视为可用，避免误标。
 bool isRemovedLocalSession(
   ReadingSession session,
   Set<String>? existingLocalBookIds,
@@ -116,7 +110,7 @@ recentHistoryBooksProvider = Provider<List<ReadingSession>>((Ref ref) {
   return books;
 });
 
-/// 写入一次阅读会话（HIS-01；写入/删除后由 Drift 流自动通知所有监听页）。
+/// 写入一次阅读会话（HIS-01；写入/删除后经仓储流自动通知所有监听页）。
 final Provider<ReadingSessionRecorder> readingSessionRecorderProvider =
     Provider<ReadingSessionRecorder>((Ref ref) {
       return ReadingSessionRecorder(ref);
@@ -129,18 +123,16 @@ class ReadingSessionRecorder {
 
   Future<void> delete(int id) async {
     try {
-      await _ref.read(progressDatabaseProvider).deleteReadingSession(id);
+      await _ref.read(readingHistoryRepositoryProvider).deleteSession(id);
     } on Exception catch (error) {
-      // 见 [record]。
       debugPrint('ReadingSessionRecorder: delete($id) failed: $error');
     }
   }
 
   Future<void> deleteMany(Iterable<int> ids) async {
     try {
-      await _ref.read(progressDatabaseProvider).deleteReadingSessions(ids);
+      await _ref.read(readingHistoryRepositoryProvider).deleteSessions(ids);
     } on Exception catch (error) {
-      // 见 [record]。
       debugPrint('ReadingSessionRecorder: deleteMany failed: $error');
     }
   }
@@ -149,10 +141,9 @@ class ReadingSessionRecorder {
     try {
       final scopes = _readingSessionScopes(_ref.read(sourceRegistryProvider));
       await _ref
-          .read(progressDatabaseProvider)
-          .clearReadingSessions(scopes: scopes);
+          .read(readingHistoryRepositoryProvider)
+          .clearSessions(scopes: scopes);
     } on Exception catch (error) {
-      // 见 [record]。
       debugPrint('ReadingSessionRecorder: clear failed: $error');
     }
   }
@@ -163,21 +154,9 @@ class ReadingSessionRecorder {
   }) async {
     try {
       await _ref
-          .read(progressDatabaseProvider)
-          .addReadingSession(
-            scope: scope,
-            bookId: draft.bookId,
-            seriesId: draft.seriesId,
-            bookName: draft.bookName,
-            startedAt: draft.startedAt,
-            endedAt: draft.endedAt,
-            durationMs: draft.duration.inMilliseconds,
-            startPage: draft.startPage,
-            endPage: draft.endPage,
-            completed: draft.completed,
-          );
+          .read(readingHistoryRepositoryProvider)
+          .recordSession(draft, scope: scope);
     } on Exception catch (error) {
-      // 历史记录不该影响阅读本身。
       debugPrint(
         'ReadingSessionRecorder: record(${draft.bookId}) failed: $error',
       );

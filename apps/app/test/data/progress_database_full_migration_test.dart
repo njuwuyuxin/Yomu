@@ -6,11 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
-import 'package:yomu_platform/yomu_platform.dart';
 
 typedef _ColumnSpec = ({String name, String type, bool notNull, int pk});
 
@@ -46,12 +46,21 @@ void _assertSchemaMatchesFresh(
   Map<String, Map<String, _ColumnSpec>> migrated,
   Map<String, Map<String, _ColumnSpec>> fresh, {
   required String label,
+  bool allowExtraLegacyTables = false,
 }) {
-  expect(
-    migrated.keys.toSet(),
-    fresh.keys.toSet(),
-    reason: '$label 升级后表集合必须与全新建库完全一致',
-  );
+  if (allowExtraLegacyTables) {
+    expect(
+      migrated.keys.toSet(),
+      containsAll(fresh.keys),
+      reason: '$label 升级后必须包含全新建库的全部用户表',
+    );
+  } else {
+    expect(
+      migrated.keys.toSet(),
+      fresh.keys.toSet(),
+      reason: '$label 升级后表集合必须与全新建库完全一致',
+    );
+  }
   for (final table in fresh.keys) {
     final expectedCols = fresh[table]!;
     final actualCols = migrated[table]!;
@@ -305,7 +314,7 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test('v1 → v6 全链路升级：保留旧进度并回填 scope，表列结构与全新建库 100% 一致', () async {
+    test('v1 → v9 全链路升级：保留旧进度并回填 scope，4 张用户表列结构与全新建库 100% 一致', () async {
       final dbFile = File('${tempDir.path}/v1.sqlite');
       _seedV1(dbFile);
 
@@ -317,35 +326,30 @@ void main() {
       expect(rec?.page, 9);
       expect(rec?.pendingSeq, 7);
 
-      // 验证升级后新表均可正常读写
-      await db.togglePageBookmark(
+      // 验证升级后用户资产表均可正常读写
+      final bookmarksDao = BookmarksDao(db);
+      await bookmarksDao.togglePageBookmark(
         scope: kLocalSourceKey,
         bookId: 'b-new',
         page: 3,
       );
       expect(
-        await db.pageBookmarks(scope: kLocalSourceKey, bookId: 'b-new'),
+        await bookmarksDao.pageBookmarks(
+          scope: kLocalSourceKey,
+          bookId: 'b-new',
+        ),
         hasLength(1),
       );
-      await db.upsertMountedRoot(
-        const MountedExternalRoot(
-          id: 'root-1',
-          displayName: 'SD Comics',
-          uriOrBookmark: '/comics',
-          kind: ExternalRootKind.localDirectory,
-        ),
-      );
-      expect(await db.allMountedRoots(), hasLength(1));
       await db.close();
 
       _assertSchemaMatchesFresh(
         _inspectSchema(dbFile),
         freshSchema,
-        label: 'v1→v6',
+        label: 'v1→v9',
       );
     });
 
-    test('v2 → v6 全链路升级：保留置顶与会话并回填 reading_sessions.scope，表列完全一致', () async {
+    test('v2 → v9 全链路升级：保留置顶与会话并回填 reading_sessions.scope，表列完全一致', () async {
       final dbFile = File('${tempDir.path}/v2.sqlite');
       _seedV2(dbFile);
 
@@ -364,11 +368,11 @@ void main() {
       _assertSchemaMatchesFresh(
         _inspectSchema(dbFile),
         freshSchema,
-        label: 'v2→v6',
+        label: 'v2→v9',
       );
     });
 
-    test('v3 → v6 全链路升级：保留分区进度并补齐本地编目/书签/挂载表，表列完全一致', () async {
+    test('v3 → v9 全链路升级：保留分区进度并补齐书签表，表列完全一致', () async {
       final dbFile = File('${tempDir.path}/v3.sqlite');
       _seedV3(dbFile);
 
@@ -380,68 +384,103 @@ void main() {
       _assertSchemaMatchesFresh(
         _inspectSchema(dbFile),
         freshSchema,
-        label: 'v3→v6',
+        label: 'v3→v9',
       );
     });
 
-    test('v4 → v6 全链路升级：保留本地系列/书籍并扩充 v6 外部挂载 4 列，表列完全一致', () async {
-      final dbFile = File('${tempDir.path}/v4.sqlite');
-      _seedV4(dbFile);
+    test(
+      'v4 → v9 + LocalCatalogDatabase 无损拆库迁移：保留用户表并完整迁移 v4 编目表且幂等',
+      () async {
+        final dbFile = File('${tempDir.path}/v4.sqlite');
+        final catalogFile = File('${tempDir.path}/v4_catalog.sqlite');
+        _seedV4(dbFile);
 
-      final db = ProgressDatabase(NativeDatabase(dbFile));
-      final bookRow = await db.localBookRowById('local:b-v4');
-      expect(bookRow?.name, 'Vol. 1');
-      expect(bookRow?.mountRootId, isNull);
-      expect(bookRow?.isCloudPlaceholder, isFalse);
-      await db.close();
+        final db = ProgressDatabase(NativeDatabase(dbFile));
+        expect(await db.record('b-v3', scope: 'https://v3.komga'), isNotNull);
+        await db.close();
 
-      _assertSchemaMatchesFresh(
-        _inspectSchema(dbFile),
-        freshSchema,
-        label: 'v4→v6',
-      );
-    });
+        final catalogDb = LocalCatalogDatabase(
+          NativeDatabase(catalogFile),
+          legacyProgressDbPath: () => dbFile.path,
+        );
+        final bookRow = await catalogDb.localBookRowById('local:b-v4');
+        expect(bookRow?.name, 'Vol. 1');
+        expect(bookRow?.mountRootId, isNull);
+        expect(bookRow?.isCloudPlaceholder, isFalse);
+        await catalogDb.close();
 
-    test('v5 → v6 升级：保留书签与本地书籍并创建外部挂载根目录表，表列完全一致', () async {
+        // 再次打开验证幂等不重复插入/不报错
+        final reopened = LocalCatalogDatabase(
+          NativeDatabase(catalogFile),
+          legacyProgressDbPath: () => dbFile.path,
+        );
+        expect(await reopened.localBookRowById('local:b-v4'), isNotNull);
+        await reopened.close();
+
+        _assertSchemaMatchesFresh(
+          _inspectSchema(dbFile),
+          freshSchema,
+          label: 'v4→v9',
+          allowExtraLegacyTables: true,
+        );
+      },
+    );
+
+    test('v5 → v9 + LocalCatalogDatabase 无损迁移：保留书签与本地书籍', () async {
       final dbFile = File('${tempDir.path}/v5.sqlite');
+      final catalogFile = File('${tempDir.path}/v5_catalog.sqlite');
       _seedV5(dbFile);
 
       final db = ProgressDatabase(NativeDatabase(dbFile));
-      final bookmarks = await db.pageBookmarks(
-        scope: kLocalSourceKey,
-        bookId: 'local:b-v4',
-      );
+      final bookmarks = await BookmarksDao(db)
+          .pageBookmarks(scope: kLocalSourceKey, bookId: 'local:b-v4');
       expect(bookmarks, hasLength(1));
       expect(bookmarks.single.page, 5);
       await db.close();
 
+      final catalogDb = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => dbFile.path,
+      );
+      expect(await catalogDb.localBookRowById('local:b-v4'), isNotNull);
+      await catalogDb.close();
+
       _assertSchemaMatchesFresh(
         _inspectSchema(dbFile),
         freshSchema,
-        label: 'v5→v6',
+        label: 'v5→v9',
+        allowExtraLegacyTables: true,
       );
     });
 
-    test('v7 → v8 升级：保留已有挂载根与本地书并补齐 configJson 与 sourceEtag，表列完全一致', () async {
+    test('v7 → v9 + LocalCatalogDatabase 无损迁移：保留已有挂载根与本地书并对齐新列', () async {
       final dbFile = File('${tempDir.path}/v7.sqlite');
+      final catalogFile = File('${tempDir.path}/v7_catalog.sqlite');
       _seedV7(dbFile);
 
       final db = ProgressDatabase(NativeDatabase(dbFile));
-      final root = await db.mountedRootById('root-v7');
+      await db.close();
+
+      final catalogDb = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => dbFile.path,
+      );
+      final root = await catalogDb.mountedRootById('root-v7');
       expect(root?.displayName, 'SD');
       expect(root?.configJson, isNull);
-      final book = await db.localBookRowById('local:b-v4');
+      final book = await catalogDb.localBookRowById('local:b-v4');
       expect(book?.sourceEtag, isNull);
-      await db.close();
+      await catalogDb.close();
 
       _assertSchemaMatchesFresh(
         _inspectSchema(dbFile),
         freshSchema,
-        label: 'v7→v8',
+        label: 'v7→v9',
+        allowExtraLegacyTables: true,
       );
     });
 
-    test('Drift schema dump 快照（ProgressDatabase v6 & HttpCacheDatabase v8）与运行时表列一致', () async {
+    test('Drift schema dump 快照（ProgressDatabase v9 / LocalCatalogDatabase v1 / HttpCacheDatabase v8）与运行时一致', () async {
       void verifySnapshot(
         String path,
         Map<String, Map<String, _ColumnSpec>> actual,
@@ -487,6 +526,16 @@ void main() {
       verifySnapshot(
         'drift_schemas/progress_database/drift_schema_v$progressVersion.json',
         freshSchema,
+      );
+
+      final catalogFile = File('${tempDir.path}/fresh_catalog_v1.sqlite');
+      final catalogDb = LocalCatalogDatabase(NativeDatabase(catalogFile));
+      final catalogVersion = catalogDb.schemaVersion;
+      await catalogDb.allMountedRoots();
+      await catalogDb.close();
+      verifySnapshot(
+        'drift_schemas/local_catalog_database/drift_schema_v$catalogVersion.json',
+        _inspectSchema(catalogFile),
       );
 
       final cacheFile = File('${tempDir.path}/fresh_cache_v8.sqlite');

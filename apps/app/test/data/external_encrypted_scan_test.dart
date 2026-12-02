@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -36,12 +36,12 @@ Uint8List _fakePng(int width, int height) {
 void main() {
   group('外部挂载目录加密 PDF/归档静默解锁、同目录密码复用与锁定占位建索引', () {
     late Directory sandboxDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late ArchivePasswordStore passwordStore;
 
     setUp(() {
       sandboxDir = Directory.systemTemp.createTempSync('yomu_enc_scan_sb_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       passwordStore = ArchivePasswordStore.inMemory();
     });
 

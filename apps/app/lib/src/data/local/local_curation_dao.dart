@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-/// [ProgressDatabase] 的本地收藏集（Collection）与阅读列表（ReadList）CRUD 扩展。
-extension LocalCurationDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地收藏集（Collection）与阅读列表（ReadList）CRUD 扩展。
+extension LocalCurationDao on LocalCatalogDatabase {
   Future<PageResult<Collection>> queryLocalCollections({
     int page = 0,
     int size = 20,
@@ -104,6 +104,7 @@ extension LocalCurationDao on ProgressDatabase {
     String collectionId, {
     int page = 0,
     int size = 20,
+    LocalProgressLoader? loadProgress,
   }) async {
     final col = await localCollectionById(collectionId);
     if (col == null || col.seriesIds.isEmpty) {
@@ -116,7 +117,7 @@ extension LocalCurationDao on ProgressDatabase {
     }
     final resolved = <Series>[];
     for (final sid in col.seriesIds) {
-      final s = await localSeriesById(sid);
+      final s = await localSeriesById(sid, loadProgress: loadProgress);
       if (s != null) resolved.add(s);
     }
     if (!col.ordered) {
@@ -235,6 +236,7 @@ extension LocalCurationDao on ProgressDatabase {
     String readListId, {
     int page = 0,
     int size = 20,
+    LocalProgressLoader? loadProgress,
   }) async {
     final rl = await localReadListById(readListId);
     if (rl == null || rl.bookIds.isEmpty) {
@@ -247,7 +249,7 @@ extension LocalCurationDao on ProgressDatabase {
     }
     final resolved = <Book>[];
     for (final bid in rl.bookIds) {
-      final b = await localBookById(bid);
+      final b = await localBookById(bid, loadProgress: loadProgress);
       if (b != null) resolved.add(b);
     }
     return PageResult<Book>(

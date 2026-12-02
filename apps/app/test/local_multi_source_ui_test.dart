@@ -10,7 +10,7 @@ import 'package:yomu/l10n/l10n.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
@@ -43,7 +43,7 @@ void main() {
     });
 
     testWidgets('纯本地未配服务器时：隐藏源分组栏，展示本机空态导入引导', (WidgetTester tester) async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
@@ -53,7 +53,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: <Override>[
-            progressDatabaseProvider.overrideWithValue(db),
+            localCatalogDatabaseProvider.overrideWithValue(db),
             httpCacheDatabaseProvider.overrideWithValue(cacheDb),
             localComicsStorageProvider.overrideWithValue(
               LocalComicsStorage(rootResolver: () async => tempDir),
@@ -82,7 +82,7 @@ void main() {
     testWidgets('同时存在本机与 Komga 服务器时：展示源分组胶囊并按分组切换，云端系列显示小云标', (
       WidgetTester tester,
     ) async {
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
@@ -146,7 +146,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: <Override>[
-            progressDatabaseProvider.overrideWithValue(db),
+            localCatalogDatabaseProvider.overrideWithValue(db),
             httpCacheDatabaseProvider.overrideWithValue(cacheDb),
             serverStoreProvider.overrideWithValue(InMemoryServerStore(server)),
             settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),

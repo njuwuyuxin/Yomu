@@ -9,8 +9,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/bookmarks_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -75,7 +74,7 @@ void main() {
       () async {
         final srcTemp = Directory.systemTemp.createTempSync('yomu_pdf_src_');
         final sandboxTemp = Directory.systemTemp.createTempSync('yomu_pdf_sb_');
-        final db = ProgressDatabase(NativeDatabase.memory());
+        final db = LocalCatalogDatabase(NativeDatabase.memory());
         addTearDown(() async {
           await db.close();
           if (srcTemp.existsSync()) srcTemp.deleteSync(recursive: true);
@@ -137,7 +136,7 @@ void main() {
     test('加密 PDF 导入失败返回 encrypted 原因并清理沙盒', () async {
       final srcTemp = Directory.systemTemp.createTempSync('yomu_pdf_enc_');
       final sandboxTemp = Directory.systemTemp.createTempSync('yomu_pdf_esb_');
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
         if (srcTemp.existsSync()) srcTemp.deleteSync(recursive: true);

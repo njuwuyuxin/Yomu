@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
@@ -52,7 +52,7 @@ void main() {
       );
     });
 
-    test('旧版本 auto_vacuum = 0 的 ProgressDatabase 打开时平滑升级并可回收删除空间', () async {
+    test('旧版本 auto_vacuum = 0 的 LocalCatalogDatabase 打开时平滑升级并可回收删除空间', () async {
       final dbFile = File('${tempDir.path}/legacy_progress.sqlite');
 
       // 1) 用原始 sqlite3 构造一个默认 auto_vacuum = 0 的旧库文件
@@ -62,8 +62,8 @@ void main() {
       raw.execute('INSERT INTO legacy_dummy VALUES (1)');
       raw.dispose();
 
-      // 2) 通过 ProgressDatabase 打开（beforeOpen 自动切到 INCREMENTAL）
-      final db = ProgressDatabase(NativeDatabase(dbFile));
+      // 2) 通过 LocalCatalogDatabase 打开（beforeOpen 自动切到 INCREMENTAL）
+      final db = LocalCatalogDatabase(NativeDatabase(dbFile));
       addTearDown(db.close);
 
       // 插入 2000 行长 entryName 页表制造 ~600 KB 体积

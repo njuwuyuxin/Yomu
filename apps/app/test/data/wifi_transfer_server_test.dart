@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/wifi_transfer_quota.dart';
 import 'package:yomu/src/data/local/wifi_transfer_server.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 Uint8List _fakePng(int width, int height) {
@@ -84,13 +84,13 @@ Uint8List _buildCbz(Map<String, List<int>> entries) {
 void main() {
   group('LMB-07 WifiTransferServer 局域网 HTTP 传书服务', () {
     late Directory sandboxTemp;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late WifiTransferServer server;
     late HttpClient client;
 
     setUp(() {
       sandboxTemp = Directory.systemTemp.createTempSync('yomu_wifi_sandbox_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       final importer = LocalComicImporter(
         db: db,
         storage: LocalComicsStorage(rootResolver: () async => sandboxTemp),

@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
@@ -170,7 +170,7 @@ void main() {
 
   late Directory srcTemp;
   late Directory sandboxTemp;
-  late ProgressDatabase db;
+  late LocalCatalogDatabase db;
   late _FakeComicFilePicker picker;
   late _StubExternalRootsBridge externalBridge;
   late ProviderContainer container;
@@ -180,7 +180,7 @@ void main() {
     sandboxTemp = await Directory.systemTemp.createTemp(
       'yomu_import_refresh_box_',
     );
-    db = ProgressDatabase(NativeDatabase.memory());
+    db = LocalCatalogDatabase(NativeDatabase.memory());
     picker = _FakeComicFilePicker();
     externalBridge = _StubExternalRootsBridge(<String, Uint8List>{});
     final storage = LocalComicsStorage(rootResolver: () async => sandboxTemp);
@@ -192,7 +192,7 @@ void main() {
 
     container = ProviderContainer(
       overrides: <Override>[
-        progressDatabaseProvider.overrideWithValue(db),
+        localCatalogDatabaseProvider.overrideWithValue(db),
         localComicsStorageProvider.overrideWithValue(storage),
         localComicImporterProvider.overrideWithValue(importer),
         comicFilePickerProvider.overrideWithValue(picker),

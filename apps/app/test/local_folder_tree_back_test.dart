@@ -11,6 +11,7 @@ import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
@@ -39,7 +40,7 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    final db = ProgressDatabase(NativeDatabase.memory());
+    final db = LocalCatalogDatabase(NativeDatabase.memory());
     final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
     addTearDown(() async {
       await db.close();
@@ -98,7 +99,12 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: <Override>[
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
+          progressDatabaseProvider.overrideWith((Ref ref) {
+            final pDb = ProgressDatabase(NativeDatabase.memory());
+            ref.onDispose(pDb.close);
+            return pDb;
+          }),
           httpCacheDatabaseProvider.overrideWithValue(cacheDb),
           localComicsStorageProvider.overrideWithValue(
             LocalComicsStorage(rootResolver: () async => tempDir),

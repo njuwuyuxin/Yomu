@@ -8,7 +8,7 @@ import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -101,7 +101,7 @@ void main() {
       final stagingDir = Directory('${tempDir.path}/staging')..createSync();
       addTearDown(() => tempDir.deleteSync(recursive: true));
 
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
       final staging = RemoteStagingCache(

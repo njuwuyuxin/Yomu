@@ -8,7 +8,7 @@ import 'package:yomu/src/data/local/local_archive_import_stream.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_import_cleanup.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -53,7 +53,7 @@ scanLocalDirectoryForArchivesAndCover(Directory sourceDir) async {
 /// - 否则按图片页文件夹保留子目录层级（支持子目录章节与 `ComicInfo.xml`）拷贝并索引入库；
 /// - 全程流式分块拷贝，不依赖系统相册选择器，无数量上限也无需额外存储权限。
 Future<LocalImportBatchResult> importExternalDirectoryToSandbox({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required CoverThumbnailEncoder coverEncoder,
   required ExternalRootsBridge bridge,

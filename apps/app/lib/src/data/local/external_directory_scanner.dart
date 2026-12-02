@@ -12,6 +12,7 @@ import 'package:yomu/src/data/local/external_scan_log.dart';
 import 'package:yomu/src/data/local/external_scan_password_pool.dart';
 import 'package:yomu/src/data/local/external_scan_planner.dart';
 import 'package:yomu/src/data/local/external_scan_run.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -39,7 +40,8 @@ export 'package:yomu/src/data/local/external_scan_log.dart'
 /// - 远程挂载支持有界并发（默认 3）与逐本落库断点续扫。
 final class ExternalDirectoryScanner {
   ExternalDirectoryScanner({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
+    ProgressDatabase? progressDb,
     required LocalComicsStorage storage,
     required ExternalRootsBridge bridge,
     NativePdfBridge? pdfBridge,
@@ -47,6 +49,7 @@ final class ExternalDirectoryScanner {
     ArchivePasswordStore? passwordStore,
     CoverThumbnailEncoder coverEncoder = encodeDefaultCoverThumbnail,
   }) : _db = db,
+       _progressDb = progressDb,
        _storage = storage,
        _bridge = bridge,
        _pdfBridge = pdfBridge ?? ChannelNativePdfBridge(),
@@ -54,7 +57,8 @@ final class ExternalDirectoryScanner {
        _passwordStore = passwordStore,
        _coverEncoder = coverEncoder;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final ExternalRootsBridge _bridge;
   final NativePdfBridge _pdfBridge;
@@ -363,6 +367,8 @@ final class ExternalDirectoryScanner {
       if (rel != null && !seenRelPaths.contains(rel)) {
         final deleted = await _db.deleteLocalBookFromDb(row.id);
         if (deleted != null) {
+          await _progressDb?.purgeLocalBookAssets(deleted.deletedBookIds);
+          await _progressDb?.unpinLocalSeries(deleted.deletedSeriesIds);
           for (final cover in deleted.coverRelativePaths) {
             await tryDeleteExternalCoverThumb(_storage, cover);
           }

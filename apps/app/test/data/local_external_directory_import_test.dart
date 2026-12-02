@@ -8,7 +8,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 Uint8List _fakePng(int width, int height, {int extraPadding = 0}) {
@@ -144,13 +144,13 @@ final class _FakeExternalRootsBridge implements ExternalRootsBridge {
 void main() {
   group('importExternalDirectory (SAF / Bookmark 目录导入受管沙盒)', () {
     late Directory sandboxTemp;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicsStorage storage;
     late LocalComicImporter importer;
 
     setUp(() {
       sandboxTemp = Directory.systemTemp.createTempSync('yomu_ext_dir_box_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(rootResolver: () async => sandboxTemp);
       importer = LocalComicImporter(
         db: db,

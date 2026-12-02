@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_domain/yomu_domain.dart';
-import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/download/download_queue_persistence.dart';
 import 'package:yomu/src/data/download/download_service.dart';
+import 'package:yomu/src/data/download/downloads_store.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/download_policy_gate.dart';
@@ -142,7 +142,7 @@ class DownloadsController extends Notifier<Map<String, DownloadStatus>> {
   }
 
   DownloadQueuePersistence get _queueStore =>
-      DownloadQueuePersistence(ref.read(httpCacheDatabaseProvider));
+      ref.read(downloadsStoreProvider).queue;
 
   Future<void> _restore(
     List<DownloadQueueEntry> entries,

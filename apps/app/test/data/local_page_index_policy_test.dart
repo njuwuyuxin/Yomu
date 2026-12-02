@@ -11,7 +11,7 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/local_storage_breakdown.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -106,13 +106,13 @@ void main() {
   group('外部扫描零全量页表落盘与存量清理', () {
     late Directory extDir;
     late Directory sbDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicsStorage storage;
 
     setUp(() {
       extDir = Directory.systemTemp.createTempSync('yomu_nopages_ext_');
       sbDir = Directory.systemTemp.createTempSync('yomu_nopages_sb_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(rootResolver: () async => sbDir);
     });
 

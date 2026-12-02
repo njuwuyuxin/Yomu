@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/download/download_service.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/providers/app_update_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
@@ -244,6 +245,8 @@ void main() {
         completed: false,
       );
     }
+    final catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+    addTearDown(catalogDb.close);
     final fake = FakeLibraryRepository(series: demoShelf());
     await pumpGoldenScreen(
       tester,
@@ -252,6 +255,7 @@ void main() {
       theme: theme,
       overrides: <Override>[
         progressDatabaseProvider.overrideWithValue(db),
+        localCatalogDatabaseProvider.overrideWithValue(catalogDb),
         ...testSourceOverrides(library: fake),
       ],
       realTimeSettle: true,

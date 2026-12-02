@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
@@ -29,10 +30,12 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    final db = ProgressDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
+    final catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
+    final progressDb = ProgressDatabase(NativeDatabase.memory());
+    addTearDown(catalogDb.close);
+    addTearDown(progressDb.close);
 
-    await db.insertImportedLocalBook(
+    await catalogDb.insertImportedLocalBook(
       const LocalBookImportDraft(
         bookId: 'local:b1',
         seriesTitle: 'Test Series',
@@ -81,7 +84,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: <Override>[
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(catalogDb),
+          progressDatabaseProvider.overrideWithValue(progressDb),
           ...testSourceOverrides(
             library: repo,
             source: const LocalContentSource(),

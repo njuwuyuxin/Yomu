@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 
 /// 本地系列当前封面来源快照（优先 `customCoverPath`，否则取 `coverBookId` 或首卷）。
 final class LocalSeriesCoverConfig {
@@ -28,8 +28,8 @@ final class LocalSeriesCoverUpdateResult {
   final String? obsoleteCoverPath;
 }
 
-/// [ProgressDatabase] 的本地系列手动封面设置扩展。
-extension LocalCatalogCoverDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地系列手动封面设置扩展。
+extension LocalCatalogCoverDao on LocalCatalogDatabase {
   /// 查询本地系列当前的封面配置；系列不存在时返回 `null`。
   Future<LocalSeriesCoverConfig?> localSeriesCoverConfig(
     String seriesId,

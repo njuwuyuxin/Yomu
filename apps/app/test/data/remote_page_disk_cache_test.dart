@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_page_disk_cache.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -202,7 +202,7 @@ void main() {
     test('已读页落盘 komga_cache.sqlite 后断网重启阅读器仍可直接命中，卸载可按根清空', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_rm04_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
       addTearDown(cacheDb.close);

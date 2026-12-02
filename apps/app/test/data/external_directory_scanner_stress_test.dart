@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -24,18 +24,21 @@ void main() {
   group('ExternalDirectoryScanner 复杂多级目录与全格式混排压测', () {
     late Directory extDir;
     late Directory sandboxDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
+    late ProgressDatabase progressDb;
     late LocalComicsStorage storage;
 
     setUp(() {
       extDir = Directory.systemTemp.createTempSync('yomu_stress_ext_');
       sandboxDir = Directory.systemTemp.createTempSync('yomu_stress_sb_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
+      progressDb = ProgressDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
     });
 
     tearDown(() async {
       await db.close();
+      await progressDb.close();
       if (extDir.existsSync()) extDir.deleteSync(recursive: true);
       if (sandboxDir.existsSync()) sandboxDir.deleteSync(recursive: true);
     });
@@ -322,7 +325,7 @@ void main() {
               .substring(extDir.path.replaceAll(r'\', '/').length + 1);
           final row = books1.firstWhere((b) => b.sourceRelativePath == rel);
           trackedBookIds[rel] = row.id;
-          await db.enqueue(
+          await progressDb.enqueue(
             ProgressTarget(bookId: row.id, page: 2, completed: false),
             scope: kLocalSourceKey,
           );
@@ -386,7 +389,10 @@ void main() {
             (b) => b.sourceRelativePath == entry.key,
           );
           expect(updatedRow.id, entry.value);
-          final rec = await db.record(updatedRow.id, scope: kLocalSourceKey);
+          final rec = await progressDb.record(
+            updatedRow.id,
+            scope: kLocalSourceKey,
+          );
           expect(rec?.page, 2);
         }
 

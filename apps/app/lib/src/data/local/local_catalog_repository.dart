@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_edit_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_ids.dart';
@@ -11,19 +12,21 @@ import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
-/// 本地漫画编目写仓储：统一封装元数据编辑、系列整理与带沙盒清理的删除事务。
-///
-/// 与只读的 `LocalLibraryRepository` 职责互补：Provider 与 UI 不再直接操作底层 DAO 或沙盒目录。
+/// 本地漫画编目写仓储：统一封装元数据编辑、系列整理与带沙盒清理的删除事务，
+/// 并在删除/合并系列后协调清理用户资产库（[ProgressDatabase]）中的进度、书签与置顶。
 final class LocalCatalogRepository {
   LocalCatalogRepository({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
+    ProgressDatabase? progressDb,
     required LocalComicsStorage storage,
     required Future<void> Function(String bookId) onBeforeDeleteBook,
   }) : _db = db,
+       _progressDb = progressDb,
        _storage = storage,
        _onBeforeDeleteBook = onBeforeDeleteBook;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final Future<void> Function(String bookId) _onBeforeDeleteBook;
 
@@ -57,17 +60,20 @@ final class LocalCatalogRepository {
     return _db.updateLocalBookMetadata(bookId, name: name, number: number);
   }
 
-  /// 将多个本地系列合并为一个系列。
+  /// 将多个本地系列合并为一个系列，并清理被移除源系列的置顶记录。
   Future<void> mergeSeries({
     required List<String> sourceSeriesIds,
     required String targetSeriesId,
     String? mergedTitle,
-  }) {
-    return _db.mergeLocalSeriesInto(
+  }) async {
+    final removed = await _db.mergeLocalSeriesInto(
       sourceSeriesIds: sourceSeriesIds,
       targetSeriesId: targetSeriesId,
       mergedTitle: mergedTitle,
     );
+    if (removed.isNotEmpty) {
+      await _progressDb?.unpinLocalSeries(removed);
+    }
   }
 
   /// 将多卷系列中的单册拆分为独立系列；已是单卷或不存在时返回 `null`。
@@ -82,21 +88,32 @@ final class LocalCatalogRepository {
   Future<Set<String>> moveBooksToSeries({
     required List<String> bookIds,
     required String targetSeriesId,
-  }) {
-    return _db.moveLocalBooksToSeries(
+  }) async {
+    final emptied = await _db.moveLocalBooksToSeries(
       bookIds: bookIds,
       targetSeriesId: targetSeriesId,
     );
+    if (emptied.isNotEmpty) {
+      await _progressDb?.unpinLocalSeries(emptied);
+    }
+    return emptied;
   }
 
   /// 新建本地系列并将指定书籍迁入其中。
   Future<({String newSeriesId, Set<String> emptiedSeriesIds})?>
-  moveBooksToNewSeries({required List<String> bookIds, required String title}) {
-    return _db.moveLocalBooksToNewSeries(
+  moveBooksToNewSeries({
+    required List<String> bookIds,
+    required String title,
+  }) async {
+    final res = await _db.moveLocalBooksToNewSeries(
       bookIds: bookIds,
       title: title,
       generateSeriesId: _nextSeriesId,
     );
+    if (res != null && res.emptiedSeriesIds.isNotEmpty) {
+      await _progressDb?.unpinLocalSeries(res.emptiedSeriesIds);
+    }
+    return res;
   }
 
   /// 分析本地书库，产出零散系列「智能整理」建议（只读不改库）。
@@ -106,19 +123,26 @@ final class LocalCatalogRepository {
   /// 应用用户确认后的「智能整理」建议列表，返回成功合并的组数。
   Future<int> applyAutoOrganizeSuggestions(
     List<SeriesMergeSuggestion> suggestions,
-  ) => _db.applyAutoOrganizeSuggestions(suggestions);
+  ) => _db.applyAutoOrganizeSuggestions(
+    suggestions,
+    onSeriesRemoved: (Set<String> removed) async {
+      await _progressDb?.unpinLocalSeries(removed);
+    },
+  );
 
-  /// 删除单本本地书籍、释放阅读句柄并清理沙盒文件；返回所属系列是否因变空而一并移除。
+  /// 删除单本本地书籍、释放阅读句柄并清理沙盒文件与用户资产；返回所属系列是否因变空而一并移除。
   Future<bool> deleteBook(String bookId) async {
     await _onBeforeDeleteBook(bookId);
     final deleted = await _db.deleteLocalBookFromDb(bookId);
     if (deleted == null) return false;
+    await _progressDb?.purgeLocalBookAssets(deleted.deletedBookIds);
+    await _progressDb?.unpinLocalSeries(deleted.deletedSeriesIds);
     await _purgePhysicalFiles(deleted);
     await _db.reclaimSpace();
     return deleted.seriesDeleted;
   }
 
-  /// 批量删除一个或多个本地系列及其全部沙盒文件，返回实际移除的系列数。
+  /// 批量删除一个或多个本地系列及其全部沙盒文件与用户资产，返回实际移除的系列数。
   Future<int> deleteSeries(Iterable<String> seriesIds) async {
     var removedCount = 0;
     for (final sid in seriesIds) {
@@ -129,6 +153,8 @@ final class LocalCatalogRepository {
       final deleted = await _db.deleteLocalSeriesFromDb(sid);
       if (deleted != null) {
         removedCount++;
+        await _progressDb?.purgeLocalBookAssets(deleted.deletedBookIds);
+        await _progressDb?.unpinLocalSeries(deleted.deletedSeriesIds);
         await _purgePhysicalFiles(deleted);
       }
     }

@@ -6,7 +6,7 @@ import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/native_archive_reader.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -227,7 +227,7 @@ Future<ComicArchiveReader> openNativeArchiveComicReader(
 }
 
 Future<ComicArchiveReader> openExternalPdfWithBackfill({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required ExternalRootsBridge externalRoots,
   required RemoteStagingCache stagingCache,
   required NativePdfBridge pdfBridge,
@@ -264,7 +264,7 @@ Future<ComicArchiveReader> openExternalPdfWithBackfill({
 }
 
 Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required ExternalRootsBridge externalRoots,
   required RemoteStagingCache stagingCache,
   required NativeArchiveBridge archiveBridge,

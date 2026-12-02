@@ -7,7 +7,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
 import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
 import 'package:yomu/src/providers/local_cover_actions_provider.dart';
@@ -23,17 +23,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('LMA-10 本地元数据编辑、散装单卷合并与拆分系列', () {
     late Directory tempDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late ProviderContainer container;
 
     setUp(() {
       tempDir = Directory.systemTemp.createTempSync('yomu_edit_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       container = ProviderContainer(
         overrides: [
           serverStoreProvider.overrideWithValue(InMemoryServerStore()),
           settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
           localComicsStorageProvider.overrideWithValue(
             LocalComicsStorage(rootResolver: () async => tempDir),
           ),

@@ -1,10 +1,23 @@
 import 'package:drift/drift.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
+/// 卸载外部挂载根后的数据库清理摘要（含待删除缩略图路径与待清理用户资产 ID）。
+final class UnmountedRootCleanup {
+  const UnmountedRootCleanup({
+    this.coverPaths = const <String>[],
+    this.deletedBookIds = const <String>[],
+    this.deletedSeriesIds = const <String>[],
+  });
+
+  final List<String> coverPaths;
+  final List<String> deletedBookIds;
+  final List<String> deletedSeriesIds;
+}
+
 /// 外部挂载目录数据访问与安全卸载扩展（LMB-08）。
-extension ExternalRootsDao on ProgressDatabase {
+extension ExternalRootsDao on LocalCatalogDatabase {
   Future<List<LocalMountedRootsRow>> allMountedRoots() =>
       (select(localMountedRootsRows)
             ..orderBy(<OrderClauseGenerator<LocalMountedRootsRows>>[
@@ -17,9 +30,6 @@ extension ExternalRootsDao on ProgressDatabase {
   )..where((t) => t.id.equals(rootId))).getSingleOrNull();
 
   /// 查询指向同一外部目录（协议 + URI/路径）的全部挂载根，按创建时间升序。
-  ///
-  /// 挂载根的身份是「协议 + 外部引用」而不是每次选择目录时新生成的 id：
-  /// 旧版本重复挂载同一目录会留下多行，读取、挂载与卸载都要按该身份收敛。
   Future<List<LocalMountedRootsRow>> mountedRootsForReference({
     required String uriOrBookmark,
     required ExternalRootKind kind,
@@ -80,20 +90,28 @@ extension ExternalRootsDao on ProgressDatabase {
   )..where((t) => t.mountRootId.equals(rootId))).get();
 
   /// 安全卸载外部挂载目录：仅删除本库索引行与缩略图缓存路径，**绝不删除用户的外部源文件**。
-  Future<List<String>> unmountExternalRootFromDb(String rootId) {
+  Future<UnmountedRootCleanup> unmountExternalRootFromDb(String rootId) {
     return transaction(() async {
       final books = await booksForMountedRoot(rootId);
       final coverPathsToClean = <String>[];
+      final deletedBookIds = <String>[];
+      final deletedSeriesIds = <String>[];
       for (final book in books) {
         final deleted = await deleteLocalBookFromDb(book.id);
         if (deleted != null) {
           coverPathsToClean.addAll(deleted.coverRelativePaths);
+          deletedBookIds.addAll(deleted.deletedBookIds);
+          deletedSeriesIds.addAll(deleted.deletedSeriesIds);
         }
       }
       await (delete(
         localMountedRootsRows,
       )..where((t) => t.id.equals(rootId))).go();
-      return coverPathsToClean;
+      return UnmountedRootCleanup(
+        coverPaths: coverPathsToClean,
+        deletedBookIds: deletedBookIds,
+        deletedSeriesIds: deletedSeriesIds,
+      );
     });
   }
 }

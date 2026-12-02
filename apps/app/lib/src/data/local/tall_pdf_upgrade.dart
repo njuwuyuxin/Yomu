@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -53,7 +54,7 @@ bool needsTallPdfSliceUpgrade(
 
 /// 若系列阅读方向仍为 `unknown` 且未人工锁定，则自动升级为 `webtoon`。
 Future<void> upgradeSeriesDirectionToWebtoonIfUnknown(
-  ProgressDatabase db,
+  LocalCatalogDatabase db,
   String seriesId,
 ) async {
   final series = await db.localSeriesRowById(seriesId);
@@ -78,7 +79,8 @@ Future<void> upgradeSeriesDirectionToWebtoonIfUnknown(
 /// - 若所属系列方向仍为 `unknown` 且未锁定，自动升级为 `webtoon`；
 /// - 若已有旧压扁封面缩略图，用第 1 片正常比例图覆盖刷新。
 Future<void> persistUpgradedTallPdfBook({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
+  ProgressDatabase? progressDb,
   required LocalComicsStorage storage,
   required LocalBooksRow bookRow,
   required NativePdfComicReader reader,
@@ -91,22 +93,11 @@ Future<void> persistUpgradedTallPdfBook({
   );
 
   // 同步重映射未读完的旧物理页进度（例如旧第 2/2 页 → 物理第 2 页的首片虚拟页）。
-  final existingProgress = await db.record(bookRow.id, scope: kLocalSourceKey);
-  if (existingProgress != null &&
-      !existingProgress.completed &&
-      existingProgress.page > 1 &&
-      reader.slices.isNotEmpty) {
-    final remapped = remapPhysicalPageToVirtual(
-      existingProgress.page,
-      reader.slices,
+  if (progressDb != null && reader.slices.isNotEmpty) {
+    await progressDb.remapLocalUnfinishedProgressPage(
+      bookRow.id,
+      (int oldPage) => remapPhysicalPageToVirtual(oldPage, reader.slices),
     );
-    if (remapped != existingProgress.page) {
-      await (db.update(db.localProgress)..where(
-            (t) =>
-                t.scope.equals(kLocalSourceKey) & t.bookId.equals(bookRow.id),
-          ))
-          .write(LocalProgressCompanion(page: Value<int>(remapped)));
-    }
   }
 
   if (reader.hasTallSlices) {

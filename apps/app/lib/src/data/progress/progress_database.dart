@@ -1,33 +1,26 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:yomu/src/data/local/local_tables.dart';
+import 'package:yomu/src/data/progress/progress_database_migrations.dart';
 import 'package:yomu/src/data/progress/user_tables.dart';
 import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_sync/yomu_sync.dart';
 
-export 'package:yomu/src/data/local/local_tables.dart';
+export 'package:yomu/src/data/progress/progress_user_dao.dart';
 export 'package:yomu/src/data/progress/user_tables.dart';
 
 part 'progress_database.g.dart';
-part 'progress_user_dao.dart';
 
-/// 用户本地资产数据库（`komga_native.sqlite`）：阅读进度、置顶、阅读会话与本机漫画目录。
+/// 跨源用户阅读资产数据库（`komga_native.sqlite`，ADR 0013）。
+///
+/// 仅包含 4 张跨源通用用户资产表：阅读进度 Outbox、置顶系列、阅读会话历史与页级书签；
+/// 本地/挂载漫画编目已物理分离至 `LocalCatalogDatabase`（`local_catalog.sqlite`）。
 @DriftDatabase(
   tables: <Type>[
     LocalProgress,
     PinnedSeriesRows,
     ReadingSessions,
-    LocalSeriesRows,
-    LocalBooksRows,
-    LocalPagesRows,
-    LocalBookChaptersRows,
-    LocalMountedRootsRows,
-    LocalCollectionsRows,
-    LocalReadListsRows,
     PageBookmarksRows,
   ],
 )
@@ -42,7 +35,7 @@ class ProgressDatabase extends _$ProgressDatabase {
   final FutureOr<String> Function()? defaultLegacyScope;
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -50,63 +43,11 @@ class ProgressDatabase extends _$ProgressDatabase {
       await m.createAll();
     },
     onUpgrade: (Migrator m, int from, int to) async {
-      if (from < 2) {
-        await m.createTable(pinnedSeriesRows);
-        await m.createTable(readingSessions);
-      }
-      if (from < 3) {
-        final rawScope = normalizeLegacySourceKey(
-          await defaultLegacyScope?.call(),
-        );
-        final escaped = rawScope.replaceAll("'", "''");
-        await _upgradeLocalProgressToV3(escaped);
-        if (from >= 2) {
-          await m.addColumn(readingSessions, readingSessions.scope);
-          // v2 的 reading_sessions 没有 scope 列；新加列默认值在 v7 为 kLocalSourceKey，
-          // 因此升级时应无条件把旧行全部归属到迁移目标分区 rawScope。
-          await customStatement(
-            "UPDATE reading_sessions SET scope = '$escaped'",
-          );
-        }
-      }
-      if (from < 4) {
-        await m.createTable(localSeriesRows);
-        await m.createTable(localBooksRows);
-        await m.createTable(localPagesRows);
-        await m.createTable(localCollectionsRows);
-        await m.createTable(localReadListsRows);
-      }
-      if (from < 5) {
-        await m.createTable(localBookChaptersRows);
-        await m.createTable(pageBookmarksRows);
-      }
-      if (from < 6) {
-        await m.createTable(localMountedRootsRows);
-        if (from >= 4) {
-          await m.addColumn(localBooksRows, localBooksRows.mountRootId);
-          await m.addColumn(localBooksRows, localBooksRows.sourceRelativePath);
-          await m.addColumn(localBooksRows, localBooksRows.sourceModifiedMs);
-          await m.addColumn(localBooksRows, localBooksRows.isCloudPlaceholder);
-        }
-      }
-      if (from < 7) {
-        await _backfillEmptyScopesToV7();
-      }
-      if (from < 8) {
-        if (from >= 4 && await _tableExists('local_books_rows')) {
-          await m.addColumn(localBooksRows, localBooksRows.sourceEtag);
-        }
-        if (from >= 6 && await _tableExists('local_mounted_roots_rows')) {
-          await m.addColumn(
-            localMountedRootsRows,
-            localMountedRootsRows.configJson,
-          );
-        }
-      }
+      await runProgressDatabaseUpgrade(this, m, from: from);
     },
     beforeOpen: (OpeningDetails details) async {
       await configureIncrementalAutoVacuum(this);
-      await _migrateFromLegacyCacheIfNeeded();
+      await migrateProgressFromLegacyCacheIfNeeded(this);
     },
   );
 
@@ -204,6 +145,23 @@ class ProgressDatabase extends _$ProgressDatabase {
         .get();
   }
 
+  /// 批量查询本机源书籍的领域阅读进度映射（供跨库编目视图拼装使用）。
+  Future<Map<String, ReadProgress>> localReadProgressMap(
+    Iterable<String> bookIds,
+  ) async {
+    final ids = bookIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return const <String, ReadProgress>{};
+    final rows = await records(ids, scope: kLocalSourceKey);
+    return <String, ReadProgress>{
+      for (final row in rows)
+        row.bookId: ReadProgress(
+          page: row.page,
+          completed: row.completed,
+          lastModified: row.updatedAt.toUtc(),
+        ),
+    };
+  }
+
   Future<List<PendingProgress>> pending({
     String scope = kLocalSourceKey,
   }) async {
@@ -278,18 +236,54 @@ class ProgressDatabase extends _$ProgressDatabase {
     )..where((t) => t.scope.equals(normalizedScope))).go();
   }
 
+  /// 清理已删除本机书籍对应的进度与书签记录（由编目仓储在删书事务后触发）。
+  Future<void> purgeLocalBookAssets(Iterable<String> bookIds) async {
+    final ids = bookIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return;
+    await transaction(() async {
+      await (delete(
+            localProgress,
+          )..where((t) => t.scope.equals(kLocalSourceKey) & t.bookId.isIn(ids)))
+          .go();
+      await (delete(
+            pageBookmarksRows,
+          )..where((t) => t.scope.equals(kLocalSourceKey) & t.bookId.isIn(ids)))
+          .go();
+    });
+  }
+
+  /// 取消已删除/已合并空本机系列的置顶记录（由编目仓储在删/合系列后触发）。
+  Future<void> unpinLocalSeries(Iterable<String> seriesIds) async {
+    final ids = seriesIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return;
+    await (delete(pinnedSeriesRows)..where(
+          (t) => t.serverId.equals(kLocalSourceKey) & t.seriesId.isIn(ids),
+        ))
+        .go();
+  }
+
+  /// 在超长 PDF 切分升级时按页码映射函数更新未读完的旧物理页进度。
+  Future<void> remapLocalUnfinishedProgressPage(
+    String bookId,
+    int Function(int oldPage) remap,
+  ) async {
+    final existing = await record(bookId, scope: kLocalSourceKey);
+    if (existing == null || existing.completed || existing.page <= 1) return;
+    final nextPage = remap(existing.page);
+    if (nextPage == existing.page) return;
+    await (update(localProgress)..where(
+          (t) => t.scope.equals(kLocalSourceKey) & t.bookId.equals(bookId),
+        ))
+        .write(LocalProgressCompanion(page: Value<int>(nextPage)));
+  }
+
+  Stream<Set<TableUpdate>> localProgressUpdates() =>
+      tableUpdates(TableUpdateQuery.onTable(localProgress));
+
   /// 回收已释放的数据库空闲页（必须在事务外调用）。
   Future<int> reclaimSpace({int? maxPages}) =>
       reclaimSqliteSpace(this, maxPages: maxPages);
 
   /// 整理用户库并释放磁盘空闲空间，返回估计释放的字节数。
   Future<int> compactStorage() => compactSqliteDatabase(this);
-
-  Future<bool> _tableExists(String tableName) async {
-    final rows = await customSelect(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-      variables: <Variable<Object>>[Variable.withString(tableName)],
-    ).get();
-    return rows.isNotEmpty;
-  }
 }

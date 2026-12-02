@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -122,7 +122,11 @@ void main() {
           raw.close();
         }
 
-        final db = ProgressDatabase(NativeDatabase(dbFile));
+        final catalogFile = File('${temp.path}/local_catalog.sqlite');
+        final db = LocalCatalogDatabase(
+          NativeDatabase(catalogFile),
+          legacyProgressDbPath: () => dbFile.path,
+        );
         addTearDown(db.close);
 
         await db.upsertMountedRoot(
@@ -156,7 +160,7 @@ void main() {
           _buildCbz(<String, List<int>>{'01.png': p1, '02.png': p2}),
         );
 
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final bridge = _FakeCloudBridge();
       final root = MountedExternalRoot(

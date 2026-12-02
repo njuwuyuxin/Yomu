@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_external_directory_import.dart';
 import 'package:yomu/src/data/local/local_image_folder_import.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -18,7 +18,7 @@ export 'package:yomu/src/data/local/local_comic_importer_models.dart';
 /// 受管沙盒本地漫画导入管线（支持 CBZ/ZIP/EPUB/CBT/PDF 多选、图片页多选与文件夹导入，ADR 0009）。
 final class LocalComicImporter {
   LocalComicImporter({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
     required LocalComicsStorage storage,
     CoverThumbnailEncoder coverEncoder = encodeDefaultCoverThumbnail,
     NativePdfBridge? pdfBridge,
@@ -31,7 +31,7 @@ final class LocalComicImporter {
        _archiveBridge = archiveBridge,
        _passwordStore = passwordStore;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
   final LocalComicsStorage _storage;
   final CoverThumbnailEncoder _coverEncoder;
   final NativePdfBridge? _pdfBridge;

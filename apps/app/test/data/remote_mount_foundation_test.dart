@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/remote_mount/composite_external_roots_bridge.dart';
@@ -312,8 +313,10 @@ void main() {
     test('断网抛 ExternalRootException 时绝不删除已有书库索引与阅读进度', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_rm02_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
       addTearDown(db.close);
+      addTearDown(progressDb.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
 
       final cbz = _buildSimpleCbz('001.png');
@@ -343,6 +346,7 @@ void main() {
 
       final scanner = ExternalDirectoryScanner(
         db: db,
+        progressDb: progressDb,
         storage: storage,
         bridge: bridge,
         coverEncoder: (bytes, {required direction}) async => bytes,
@@ -357,7 +361,7 @@ void main() {
       expect(booksAfterFirst.single.sourceEtag, '"v1"');
 
       // 模拟用户已读进度
-      await db.enqueue(
+      await progressDb.enqueue(
         ProgressTarget(bookId: bookId, page: 1, completed: false),
         scope: kLocalSourceKey,
       );
@@ -383,7 +387,10 @@ void main() {
       final third = await scanner.scanRoot(root);
       expect(third.updated, 1);
       expect((await db.booksForMountedRoot(root.id)).single.id, bookId);
-      expect((await db.record(bookId, scope: kLocalSourceKey))?.page, 1);
+      expect(
+        (await progressDb.record(bookId, scope: kLocalSourceKey))?.page,
+        1,
+      );
 
       // 断网抛出 ExternalRootException：必须保留全部索引与阅读进度，绝不误删！
       bridge.listError = const ExternalRootException(
@@ -395,13 +402,16 @@ void main() {
         throwsA(isA<ExternalRootException>()),
       );
       expect(await db.booksForMountedRoot(root.id), hasLength(1));
-      expect((await db.record(bookId, scope: kLocalSourceKey))?.page, 1);
+      expect(
+        (await progressDb.record(bookId, scope: kLocalSourceKey))?.page,
+        1,
+      );
     });
 
     test('扫描中途取消保留已入库断点，且绝不删除未扫描到的旧书；远程根启用有界并发', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_rm02_cancel_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
 

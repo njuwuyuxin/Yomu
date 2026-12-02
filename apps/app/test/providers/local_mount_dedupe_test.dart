@@ -9,6 +9,7 @@ import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/mounted_root_summary.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
@@ -60,14 +61,14 @@ MountedExternalRoot _root({
 void main() {
   late Directory sandboxDir;
   late Directory externalDir;
-  late ProgressDatabase db;
+  late LocalCatalogDatabase db;
   late ProviderContainer container;
   late _SequencedPickBridge bridge;
 
   setUp(() {
     sandboxDir = Directory.systemTemp.createTempSync('yomu_mount_dedupe_');
     externalDir = Directory.systemTemp.createTempSync('yomu_mount_dedupe_ext_');
-    db = ProgressDatabase(NativeDatabase.memory());
+    db = LocalCatalogDatabase(NativeDatabase.memory());
     final storage = LocalComicsStorage(rootResolver: () async => sandboxDir);
     bridge = _SequencedPickBridge(<MountedExternalRoot>[
       _root(id: 'root_pick_1', uri: externalDir.path),
@@ -76,7 +77,12 @@ void main() {
     ]);
     container = ProviderContainer(
       overrides: <Override>[
-        progressDatabaseProvider.overrideWithValue(db),
+        localCatalogDatabaseProvider.overrideWithValue(db),
+        progressDatabaseProvider.overrideWith((Ref ref) {
+          final pDb = ProgressDatabase(NativeDatabase.memory());
+          ref.onDispose(pDb.close);
+          return pDb;
+        }),
         localComicsStorageProvider.overrideWithValue(storage),
         localLibraryRepositoryProvider.overrideWithValue(
           LocalLibraryRepository(db, storage),

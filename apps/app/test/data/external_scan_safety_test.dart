@@ -7,20 +7,20 @@ import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 /// 目录枚举不完整 / 挂载失效时，扫描**绝不能**把已有书当成"被删除"清掉。
 void main() {
   late Directory tempDir;
-  late ProgressDatabase db;
+  late LocalCatalogDatabase db;
   late LocalComicsStorage storage;
   late MountedExternalRoot root;
 
   setUp(() async {
     tempDir = Directory.systemTemp.createTempSync('yomu_scan_safe_');
-    db = ProgressDatabase(NativeDatabase.memory());
+    db = LocalCatalogDatabase(NativeDatabase.memory());
     storage = LocalComicsStorage(rootResolver: () async => tempDir);
     root = const MountedExternalRoot(
       id: 'root_safe',

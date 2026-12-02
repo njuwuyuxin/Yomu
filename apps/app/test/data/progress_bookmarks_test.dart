@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -120,15 +122,16 @@ void main() {
 
         final db = ProgressDatabase(NativeDatabase(dbFile));
         addTearDown(db.close);
+        final bookmarksDao = BookmarksDao(db);
 
-        final added = await db.togglePageBookmark(
+        final added = await bookmarksDao.togglePageBookmark(
           scope: 'https://komga.example',
           bookId: 'b1',
           page: 12,
           nowOverride: DateTime.utc(2026, 11, 26),
         );
         expect(added, isTrue);
-        final bms = await db.pageBookmarks(
+        final bms = await bookmarksDao.pageBookmarks(
           scope: 'https://komga.example',
           bookId: 'b1',
         );
@@ -138,10 +141,12 @@ void main() {
     );
 
     test('本地书籍入库持久化章节目录，书签按 scope 物理隔离，删书时同步级联清理', () async {
+      final catalogDb = LocalCatalogDatabase(NativeDatabase.memory());
       final db = ProgressDatabase(NativeDatabase.memory());
+      addTearDown(catalogDb.close);
       addTearDown(db.close);
 
-      final inserted = await db.insertImportedLocalBook(
+      final inserted = await catalogDb.insertImportedLocalBook(
         const LocalBookImportDraft(
           bookId: 'local:b1',
           seriesTitle: 'Test Series',
@@ -174,32 +179,33 @@ void main() {
         generateSeriesId: () => 'local:s1',
       );
 
-      final chapters = await db.bookChapters(inserted.bookId);
+      final chapters = await catalogDb.bookChapters(inserted.bookId);
       expect(chapters, const <BookChapter>[
         BookChapter(title: '序章', startPage: 1),
         BookChapter(title: '第 1 话', startPage: 2),
       ]);
 
       // 同 bookId 不同 scope 的书签严格隔离
-      await db.togglePageBookmark(
+      final bookmarksDao = BookmarksDao(db);
+      await bookmarksDao.togglePageBookmark(
         scope: kLocalSourceKey,
         bookId: inserted.bookId,
         page: 3,
       );
-      await db.togglePageBookmark(
+      await bookmarksDao.togglePageBookmark(
         scope: 'https://server-a.example',
         bookId: inserted.bookId,
         page: 1,
       );
       expect(
-        (await db.pageBookmarks(
+        (await bookmarksDao.pageBookmarks(
           scope: kLocalSourceKey,
           bookId: inserted.bookId,
         )).map((b) => b.page),
         <int>[3],
       );
       expect(
-        (await db.pageBookmarks(
+        (await bookmarksDao.pageBookmarks(
           scope: 'https://server-a.example',
           bookId: inserted.bookId,
         )).map((b) => b.page),
@@ -207,18 +213,23 @@ void main() {
       );
 
       // 再次 toggle 移除已有书签
-      final stillBookmarked = await db.togglePageBookmark(
+      final stillBookmarked = await bookmarksDao.togglePageBookmark(
         scope: 'https://server-a.example',
         bookId: inserted.bookId,
         page: 1,
       );
       expect(stillBookmarked, isFalse);
 
-      // 删除本地书同步清理章节与本地书签
-      await db.deleteLocalBookFromDb(inserted.bookId);
-      expect(await db.bookChapters(inserted.bookId), isEmpty);
+      // 删除本地书并触发用户资产级联清理
+      final deleted = await catalogDb.deleteLocalBookFromDb(inserted.bookId);
+      expect(deleted, isNotNull);
+      await db.purgeLocalBookAssets(deleted!.deletedBookIds);
+      expect(await catalogDb.bookChapters(inserted.bookId), isEmpty);
       expect(
-        await db.pageBookmarks(scope: kLocalSourceKey, bookId: inserted.bookId),
+        await bookmarksDao.pageBookmarks(
+          scope: kLocalSourceKey,
+          bookId: inserted.bookId,
+        ),
         isEmpty,
       );
     });

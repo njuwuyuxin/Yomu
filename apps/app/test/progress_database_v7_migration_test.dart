@@ -128,10 +128,8 @@ void main() {
     expect(await db.pinnedSeries(''), isEmpty);
     expect(await db.pinnedSeries(kLocalSourceKey), <String>['s1']);
 
-    final bookmarks = await db.pageBookmarks(
-      scope: kLocalSourceKey,
-      bookId: 'b1',
-    );
+    final bookmarks = await BookmarksDao(db)
+        .pageBookmarks(scope: kLocalSourceKey, bookId: 'b1');
     expect(bookmarks, hasLength(1));
     expect(bookmarks.single.scope, kLocalSourceKey);
   });

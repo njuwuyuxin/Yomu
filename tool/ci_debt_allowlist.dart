@@ -12,7 +12,6 @@ const Set<String> kSealedPartAllowed = <String>{
 /// 存量非生成 `part` 宿主文件（将在后续批次逐步重构清零）。
 const Set<String> kLegacyNonGeneratedPartAllowlist = <String>{
   'apps/app/lib/src/data/cache/http_cache_database.dart',
-  'apps/app/lib/src/data/progress/progress_database.dart',
   'apps/app/lib/src/screens/series_detail_screen.dart',
   'apps/app/lib/src/widgets/reader_thumbnail_strip.dart',
   'apps/app/lib/src/widgets/shelf_header_bar.dart',
@@ -28,9 +27,12 @@ const Set<String> kLegacyStateMixinAllowlist = <String>{
 
 /// 存量逻辑单元聚合体量（主文件 + 非生成 part + 同包自我 extension）超限棘轮表：
 /// 键为宿主规范化路径，值为当前允许的最大聚合行数（只减不增）。
+///
+/// 注：`progress_database.dart` 物理拆库后已跌破 450 行并从本表清零；
+/// `local_catalog_database.dart` 承接原 9 个编目 extension DAO（1929 行），后续可按需转为具名 DAO 类。
 const Map<String, int> kLegacyLogicalUnitLineCaps = <String, int>{
   'apps/app/lib/src/data/cache/http_cache_database.dart': 620,
-  'apps/app/lib/src/data/progress/progress_database.dart': 3100,
+  'apps/app/lib/src/data/local/local_catalog_database.dart': 1950,
   'apps/app/lib/src/screens/series_detail_screen.dart': 520,
   'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 515,
   'apps/app/lib/src/widgets/shelf_header_bar.dart': 575,
@@ -44,18 +46,8 @@ const Set<String> kProviderCompositionRootAllowlist = <String>{
   'apps/app/lib/src/providers/source_registry_provider.dart',
 };
 
-/// 存量 `providers/` 中直接 import `*_database.dart` / `*_dao.dart` / `package:drift/` 的文件
-/// （阶段 4 物理拆库与仓储收口时清零，只减不增）。
-const Set<String> kLegacyProviderDbAccessAllowlist = <String>{
-  'apps/app/lib/src/providers/download_providers.dart',
-  'apps/app/lib/src/providers/downloads_controller.dart',
-  'apps/app/lib/src/providers/external_roots_providers.dart',
-  'apps/app/lib/src/providers/local_folder_tree_provider.dart',
-  'apps/app/lib/src/providers/local_import_provider.dart',
-  'apps/app/lib/src/providers/local_storage_provider.dart',
-  'apps/app/lib/src/providers/reader_toc_providers.dart',
-  'apps/app/lib/src/providers/reading_history_provider.dart',
-};
+/// 存量 `providers/` 中直接 import `*_database.dart` / `*_dao.dart` / `package:drift/` 的文件（已全部清零）。
+const Set<String> kLegacyProviderDbAccessAllowlist = <String>{};
 
 /// 永久放行 `providers/` 中因导航/主题需要引用 `material_ui` 的文件。
 const Set<String> kProviderMaterialAllowlist = <String>{

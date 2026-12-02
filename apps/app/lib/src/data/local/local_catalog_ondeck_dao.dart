@@ -1,14 +1,15 @@
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
-/// [ProgressDatabase] 的本地全局书籍搜索与「继续阅读 / 下一卷推导」查询扩展。
-extension LocalCatalogOndeckDao on ProgressDatabase {
+/// [LocalCatalogDatabase] 的本地全局书籍搜索与「继续阅读 / 下一卷推导」查询扩展。
+extension LocalCatalogOndeckDao on LocalCatalogDatabase {
   /// 全局本地书籍关键词搜索。
   Future<PageResult<Book>> searchLocalBooks(
     String query, {
     int page = 0,
     int size = 20,
+    LocalProgressLoader? loadProgress,
   }) async {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) {
@@ -23,7 +24,9 @@ extension LocalCatalogOndeckDao on ProgressDatabase {
       for (final s in await select(localSeriesRows).get()) s.id: s,
     };
     final allBooks = await select(localBooksRows).get();
-    final progressMap = await localProgressByBookIds(allBooks.map((b) => b.id));
+    final progressMap = loadProgress == null
+        ? const <String, ReadProgress>{}
+        : await loadProgress(allBooks.map((b) => b.id));
 
     final matched = <Book>[];
     for (final row in allBooks) {
@@ -46,7 +49,10 @@ extension LocalCatalogOndeckDao on ProgressDatabase {
   }
 
   /// 本机「继续阅读」：在读书按最近阅读时间倒序排前，刚读完某卷的系列自动推导下一卷未读兜底。
-  Future<PageResult<Book>> localOndeck({int size = 20}) async {
+  Future<PageResult<Book>> localOndeck({
+    int size = 20,
+    LocalProgressLoader? loadProgress,
+  }) async {
     final allBooks = await select(localBooksRows).get();
     if (allBooks.isEmpty) {
       return PageResult<Book>(
@@ -59,7 +65,9 @@ extension LocalCatalogOndeckDao on ProgressDatabase {
     final seriesById = <String, LocalSeriesRow>{
       for (final s in await select(localSeriesRows).get()) s.id: s,
     };
-    final progressMap = await localProgressByBookIds(allBooks.map((b) => b.id));
+    final progressMap = loadProgress == null
+        ? const <String, ReadProgress>{}
+        : await loadProgress(allBooks.map((b) => b.id));
 
     final inProgress = <({Book book, DateTime updatedAt})>[];
     final activeSeriesIds = <String>{};
@@ -70,6 +78,7 @@ extension LocalCatalogOndeckDao on ProgressDatabase {
       booksBySeries.putIfAbsent(row.seriesId, () => <LocalBooksRow>[]).add(row);
       final prog = progressMap[row.id];
       if (prog == null) continue;
+      final updatedAt = prog.lastModified;
       if (!prog.completed) {
         activeSeriesIds.add(row.seriesId);
         inProgress.add((
@@ -78,12 +87,12 @@ extension LocalCatalogOndeckDao on ProgressDatabase {
             seriesTitle: seriesById[row.seriesId]?.title,
             progress: prog,
           ),
-          updatedAt: prog.updatedAt,
+          updatedAt: updatedAt,
         ));
       } else {
         final prev = seriesLatestCompletedAt[row.seriesId];
-        if (prev == null || prog.updatedAt.isAfter(prev)) {
-          seriesLatestCompletedAt[row.seriesId] = prog.updatedAt;
+        if (prev == null || updatedAt.isAfter(prev)) {
+          seriesLatestCompletedAt[row.seriesId] = updatedAt;
         }
       }
     }

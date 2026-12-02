@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/local_archive_import_stream.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -17,12 +17,12 @@ import 'package:yomu_platform/yomu_platform.dart';
 void main() {
   group('P0-4 导入写库后失败必须回滚数据库与磁盘，不留幽灵书', () {
     late Directory tempRoot;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicsStorage storage;
 
     setUp(() {
       tempRoot = Directory.systemTemp.createTempSync('yomu_p04_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       storage = LocalComicsStorage(
         rootResolver: () async => Directory('${tempRoot.path}/local_comics'),
       );

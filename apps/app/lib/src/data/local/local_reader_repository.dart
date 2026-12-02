@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:yomu/src/data/byte_cache.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_failure_mapper.dart';
@@ -29,6 +30,7 @@ final class LocalReaderRepository implements ReaderRepository {
   LocalReaderRepository(
     this._db,
     this._storage, {
+    ProgressDatabase? progressDb,
     int pageCacheCapacity = defaultPageCacheCapacity,
     ExternalRootsBridge? externalRoots,
     NativePdfBridge? pdfBridge,
@@ -36,7 +38,8 @@ final class LocalReaderRepository implements ReaderRepository {
     ArchivePasswordStore? passwordStore,
     RemotePageDiskCache? remotePageCache,
     RemoteStagingCache? stagingCache,
-  }) : _pages = ByteLruCache(capacity: pageCacheCapacity),
+  }) : _progressDb = progressDb,
+       _pages = ByteLruCache(capacity: pageCacheCapacity),
        _passwordStore = passwordStore,
        _remotePageCache = remotePageCache,
        _readerFactory = ComicReaderFactory(
@@ -49,7 +52,8 @@ final class LocalReaderRepository implements ReaderRepository {
          stagingCache: stagingCache,
        );
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
+  final ProgressDatabase? _progressDb;
   final LocalComicsStorage _storage;
   final ArchivePasswordStore? _passwordStore;
   final ComicReaderFactory _readerFactory;
@@ -123,7 +127,10 @@ final class LocalReaderRepository implements ReaderRepository {
   }
 
   @override
-  Future<Book?> book(String bookId) => _db.localBookById(bookId);
+  Future<Book?> book(String bookId) => _db.localBookById(
+    bookId,
+    loadProgress: _progressDb?.localReadProgressMap,
+  );
 
   @override
   Future<List<PageInfo>> pages(String bookId) async {
@@ -286,6 +293,7 @@ final class LocalReaderRepository implements ReaderRepository {
     if (upgrading && reader is NativePdfComicReader) {
       await persistUpgradedTallPdfBook(
         db: _db,
+        progressDb: _progressDb,
         storage: _storage,
         bookRow: row,
         reader: reader,

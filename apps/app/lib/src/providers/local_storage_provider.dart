@@ -1,30 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_storage_breakdown.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
-import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 
 export 'package:yomu/src/data/local/local_storage_breakdown.dart';
+export 'package:yomu/src/providers/source_registry_provider.dart'
+    show localStorageInspectorProvider;
 
-/// 本地书库空间巡检与维护服务 Provider。
-final Provider<LocalStorageInspector> localStorageInspectorProvider =
-    Provider<LocalStorageInspector>((Ref ref) {
-      return LocalStorageInspector(
-        db: ref.watch(progressDatabaseProvider),
-        storage: ref.watch(localComicsStorageProvider),
-        stagingCache: ref.watch(remoteStagingCacheProvider),
-      );
-    });
-
-/// 本地书库拆分后的机内真实占用与外部原位挂载统计（Drift 变更自动刷新）。
+/// 本地书库拆分后的机内真实占用与外部原位挂载统计（编目变更自动刷新）。
 final FutureProvider<LocalStorageBreakdown> localStorageBreakdownProvider =
     FutureProvider<LocalStorageBreakdown>((Ref ref) async {
-      final db = ref.watch(progressDatabaseProvider);
-      final sub = db.localCatalogUpdates().listen((_) => ref.invalidateSelf());
+      final inspector = ref.watch(localStorageInspectorProvider);
+      final sub = inspector.watchCatalogUpdates().listen(
+        (_) => ref.invalidateSelf(),
+      );
       ref.onDispose(sub.cancel);
-      return ref.watch(localStorageInspectorProvider).inspect();
+      return inspector.inspect();
     });
 
 /// 一键清理自动生成的封面缩略图，并刷新本地存储统计与书架封面。

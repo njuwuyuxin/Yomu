@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/external_directory_scanner.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
@@ -86,15 +87,18 @@ void main() {
   group('LMB-09 ExternalDirectoryScanner 后台增量目录扫描与 iOS Files 自发现', () {
     late Directory extDir;
     late Directory sandboxDir;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
+    late ProgressDatabase progressDb;
     late ExternalDirectoryScanner scanner;
 
     setUp(() {
       extDir = Directory.systemTemp.createTempSync('yomu_scan_ext_');
       sandboxDir = Directory.systemTemp.createTempSync('yomu_scan_sb_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
+      progressDb = ProgressDatabase(NativeDatabase.memory());
       scanner = ExternalDirectoryScanner(
         db: db,
+        progressDb: progressDb,
         storage: LocalComicsStorage(rootResolver: () async => sandboxDir),
         bridge: ChannelExternalRootsBridge(),
         coverEncoder: (
@@ -106,6 +110,7 @@ void main() {
 
     tearDown(() async {
       await db.close();
+      await progressDb.close();
       if (extDir.existsSync()) extDir.deleteSync(recursive: true);
       if (sandboxDir.existsSync()) sandboxDir.deleteSync(recursive: true);
     });
@@ -141,7 +146,7 @@ void main() {
         (b) => b.sourceRelativePath == 'Frieren/Vol.1.cbz',
       );
       // 写入阅读进度，验证后续增量更新保留原 bookId 不丢进度
-      await db.enqueue(
+      await progressDb.enqueue(
         ProgressTarget(bookId: vol1Row.id, page: 1, completed: true),
         scope: kLocalSourceKey,
       );
@@ -177,7 +182,10 @@ void main() {
       );
       expect(updatedVol1.id, vol1Row.id);
       expect(updatedVol1.pagesCount, 2);
-      final progress = await db.record(updatedVol1.id, scope: kLocalSourceKey);
+      final progress = await progressDb.record(
+        updatedVol1.id,
+        scope: kLocalSourceKey,
+      );
       expect(progress?.completed, isTrue);
     });
 

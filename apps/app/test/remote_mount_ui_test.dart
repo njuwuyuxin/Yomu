@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
@@ -193,7 +193,7 @@ void main() {
 
     final tempDir = Directory.systemTemp.createTempSync('yomu_rm05_ui_');
     addTearDown(() => tempDir.deleteSync(recursive: true));
-    final db = ProgressDatabase(NativeDatabase.memory());
+    final db = LocalCatalogDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final storage = LocalComicsStorage(rootResolver: () async => tempDir);
     final creds = MountCredentialStore.inMemory();
@@ -201,7 +201,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
           localComicsStorageProvider.overrideWithValue(storage),
           mountCredentialStoreProvider.overrideWithValue(creds),
           externalDirectoryScannerProvider.overrideWith(
@@ -285,7 +285,7 @@ void main() {
     final fakeSmb = _UiFakeSmbBridge(cbz);
     final tempDir = Directory.systemTemp.createTempSync('yomu_rm07_ui_');
     addTearDown(() => tempDir.deleteSync(recursive: true));
-    final db = ProgressDatabase(NativeDatabase.memory());
+    final db = LocalCatalogDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final storage = LocalComicsStorage(rootResolver: () async => tempDir);
     final creds = MountCredentialStore.inMemory();
@@ -293,7 +293,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          progressDatabaseProvider.overrideWithValue(db),
+          localCatalogDatabaseProvider.overrideWithValue(db),
           localComicsStorageProvider.overrideWithValue(storage),
           mountCredentialStoreProvider.overrideWithValue(creds),
           smbBridgeProvider.overrideWithValue(fakeSmb),

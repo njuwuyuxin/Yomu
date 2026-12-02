@@ -1,5 +1,5 @@
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/progress/progress_sync_service.dart';
 import 'package:yomu/src/data/read_status_repository.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -8,7 +8,7 @@ import 'package:yomu_domain/yomu_domain.dart';
 final class LocalReadStatusRepository implements ReadStatusRepository {
   const LocalReadStatusRepository(this._db, this._sync);
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
   final ProgressSyncService _sync;
 
   @override

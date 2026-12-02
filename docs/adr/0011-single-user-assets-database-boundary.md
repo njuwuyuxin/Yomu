@@ -1,6 +1,6 @@
 # ADR 0011: 保持单一用户资产库 `komga_native.sqlite` 边界（暂不物理拆分本地编目库）
 
-- **状态**：已采纳（2026-11-26）
+- **状态**：已被 ADR 0013 取代（Superseded by `docs/adr/0013-physical-split-local-catalog-database.md`，2026-12-02）
 - **关联评审 / ADR**：`ADR 0002`、`ADR 0003`、`ADR 0008`、`P2-3`
 
 ## 背景

@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
 Uint8List _pngWithSeed(int seed) => Uint8List.fromList(<int>[
@@ -103,7 +103,7 @@ void main() {
     test('远程散图目录自动识别为 remote_folder，忽略纯侧车封面目录，支持增量更新保 bookId', () async {
       final tempDir = Directory.systemTemp.createTempSync('yomu_rm09_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => tempDir);
 
@@ -226,7 +226,7 @@ void main() {
       File('${extDir.path}/001.png').writeAsBytesSync(_pngWithSeed(10));
       File('${extDir.path}/002.png').writeAsBytesSync(_pngWithSeed(20));
 
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       final storage = LocalComicsStorage(rootResolver: () async => storageDir);
       final bridge = ChannelExternalRootsBridge();

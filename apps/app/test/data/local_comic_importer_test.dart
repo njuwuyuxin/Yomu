@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
 Uint8List _buildCbz({
@@ -88,13 +88,13 @@ void main() {
   group('LocalComicImporter 导入管线测试', () {
     late Directory srcTemp;
     late Directory sandboxTemp;
-    late ProgressDatabase db;
+    late LocalCatalogDatabase db;
     late LocalComicImporter importer;
 
     setUp(() {
       srcTemp = Directory.systemTemp.createTempSync('yomu_import_src_');
       sandboxTemp = Directory.systemTemp.createTempSync('yomu_import_sandbox_');
-      db = ProgressDatabase(NativeDatabase.memory());
+      db = LocalCatalogDatabase(NativeDatabase.memory());
       importer = LocalComicImporter(
         db: db,
         storage: LocalComicsStorage(rootResolver: () async => sandboxTemp),

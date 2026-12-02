@@ -6,7 +6,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
 import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -16,7 +16,7 @@ import 'package:yomu_platform/yomu_platform.dart';
 /// 并将该书切换为本机受管存储（断网外出可完整离线阅读，且绝不改动网盘源文件）。
 final class RemoteBookOfflineSaver {
   RemoteBookOfflineSaver({
-    required ProgressDatabase db,
+    required LocalCatalogDatabase db,
     required LocalComicsStorage storage,
     required ExternalRootsBridge bridge,
     this.chunkBytes = 256 * 1024,
@@ -24,7 +24,7 @@ final class RemoteBookOfflineSaver {
        _storage = storage,
        _bridge = bridge;
 
-  final ProgressDatabase _db;
+  final LocalCatalogDatabase _db;
   final LocalComicsStorage _storage;
   final ExternalRootsBridge _bridge;
   final int chunkBytes;

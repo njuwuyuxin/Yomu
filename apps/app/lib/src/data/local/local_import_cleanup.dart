@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
 /// 批量导入的可协作取消令牌（P2-8）。
@@ -48,7 +48,7 @@ Future<void> tryCloseArchiveReader(ComicArchiveReader? reader) async {
 /// 导入写库后若后续步骤（保存密码 / 关闭句柄等）抛错，事务性回滚数据库记录、封面缩略图与钥匙串密码，
 /// 彻底避免书架留下指向已删除目录的"幽灵书"。
 Future<void> rollbackCommittedLocalBook({
-  required ProgressDatabase db,
+  required LocalCatalogDatabase db,
   required LocalComicsStorage storage,
   required String bookId,
   ArchivePasswordStore? passwordStore,

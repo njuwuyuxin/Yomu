@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_domain/yomu_domain.dart';
-import 'package:yomu/src/data/cache/http_cache_database.dart';
 import 'package:yomu/src/data/download/download_service.dart';
 import 'package:yomu/src/data/download/downloaded_book_record.dart';
+import 'package:yomu/src/data/download/downloads_store.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
@@ -71,36 +71,28 @@ final downloadServiceForSourceProvider =
           const NoopDownloadService();
     });
 
-/// 当前服务器已下载书籍的合计占用（设置页，ARC-07 / ARC-10 Drift 表更新流驱动）。
+/// 当前服务器已下载书籍的合计占用（设置页，ARC-07 / ARC-10 表更新流驱动）。
 final downloadsUsageProvider = FutureProvider<CacheUsage>((Ref ref) {
   final scope = ref.watch(downloadScopeProvider);
-  final db = ref.watch(httpCacheDatabaseProvider);
-  final sub = db.downloadedBooksUpdates().listen((_) => ref.invalidateSelf());
+  final store = ref.watch(downloadsStoreProvider);
+  final sub = store.watchDownloadedBooksUpdates().listen(
+    (_) => ref.invalidateSelf(),
+  );
   ref.onDispose(sub.cancel);
-  return db.downloadsUsage(scope: scope);
+  return store.downloadsUsage(scope: scope);
 });
 
-/// 当前服务器已下载书籍列表（下载管理页，UI-P3-13 / ARC-07 / ARC-10 Drift 表更新流驱动）。
+/// 当前服务器已下载书籍列表（下载管理页，UI-P3-13 / ARC-07 / ARC-10 表更新流驱动）。
 final downloadedBooksProvider = FutureProvider<List<DownloadedBookRecord>>((
   Ref ref,
-) async {
+) {
   final scope = ref.watch(downloadScopeProvider);
-  final db = ref.watch(httpCacheDatabaseProvider);
-  final sub = db.downloadedBooksUpdates().listen((_) => ref.invalidateSelf());
+  final store = ref.watch(downloadsStoreProvider);
+  final sub = store.watchDownloadedBooksUpdates().listen(
+    (_) => ref.invalidateSelf(),
+  );
   ref.onDispose(sub.cancel);
-  final rows = await db.downloads(scope: scope);
-  return <DownloadedBookRecord>[
-    for (final row in rows)
-      DownloadedBookRecord(
-        scope: row.scope,
-        bookId: row.bookId,
-        seriesId: row.seriesId,
-        bookName: row.bookName,
-        pageCount: row.pageCount,
-        bytes: row.bytes,
-        savedAt: row.savedAt,
-      ),
-  ];
+  return store.downloadedBooks(scope: scope);
 });
 
 /// 当前服务器待恢复的下载队列（ARC-07）。
@@ -108,7 +100,7 @@ final downloadQueueProvider = FutureProvider<List<DownloadQueueEntry>>((
   Ref ref,
 ) {
   final scope = ref.watch(downloadScopeProvider);
-  return ref.watch(httpCacheDatabaseProvider).downloadQueue(scope: scope);
+  return ref.watch(downloadsStoreProvider).downloadQueue(scope: scope);
 });
 
 /// 下载管理页要显示书名：按显式 `(sourceKey, bookId)` 路由查书（失败返回 null，不打断列表）。

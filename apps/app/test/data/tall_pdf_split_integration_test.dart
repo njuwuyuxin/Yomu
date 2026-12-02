@@ -5,12 +5,12 @@ import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/comic_file_picker.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/features/reader/reader_navigation_state.dart';
@@ -89,7 +89,7 @@ void main() {
     test('新导入超长 PDF 自动按留白虚拟分页、重映射大纲、按区域高清渲染并将系列设为 webtoon', () async {
       final srcTemp = Directory.systemTemp.createTempSync('yomu_tall_pdf_src_');
       final sbTemp = Directory.systemTemp.createTempSync('yomu_tall_pdf_sb_');
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
         if (srcTemp.existsSync()) srcTemp.deleteSync(recursive: true);
@@ -161,9 +161,11 @@ void main() {
 
     test('已入库的旧 2 页超长 PDF 打开时静默升级页表、重映射旧进度、更新封面并设为 webtoon', () async {
       final sbTemp = Directory.systemTemp.createTempSync('yomu_tall_up_sb_');
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      final progressDb = ProgressDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
+        await progressDb.close();
         if (sbTemp.existsSync()) sbTemp.deleteSync(recursive: true);
       });
 
@@ -208,8 +210,8 @@ void main() {
         generateSeriesId: () => 'local:series:legacy-tall',
       );
       // 模拟用户此前读到旧物理第 2 页（未读完）
-      await db
-          .into(db.localProgress)
+      await progressDb
+          .into(progressDb.localProgress)
           .insert(
             LocalProgressCompanion.insert(
               scope: const Value<String>(kLocalSourceKey),
@@ -221,7 +223,12 @@ void main() {
           );
 
       final bridge = _TallFakePdfBridge();
-      final repo = LocalReaderRepository(db, storage, pdfBridge: bridge);
+      final repo = LocalReaderRepository(
+        db,
+        storage,
+        progressDb: progressDb,
+        pdfBridge: bridge,
+      );
       addTearDown(repo.dispose);
 
       final pages = await repo.pages(bookId);
@@ -240,7 +247,10 @@ void main() {
       final firstP2Idx = rows.indexWhere(
         (r) => r.entryName.startsWith('page_0002.png#slice='),
       );
-      final updatedProgress = await db.record(bookId, scope: kLocalSourceKey);
+      final updatedProgress = await progressDb.record(
+        bookId,
+        scope: kLocalSourceKey,
+      );
       expect(updatedProgress!.page, firstP2Idx + 1);
 
       // 再次打开不再触发 inspect

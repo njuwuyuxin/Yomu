@@ -9,7 +9,7 @@ import 'package:yomu/src/data/local/comic_file_picker.dart';
 import 'package:yomu/src/data/local/local_comic_importer.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
-import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 
@@ -98,7 +98,7 @@ void main() {
     test('交互弹窗输错 1 次后输对中文 GBK 密码成功解锁，写入词典后第二本同密码零弹窗静默解锁', () async {
       final srcTemp = Directory.systemTemp.createTempSync('yomu_pwd_src_');
       final sbTemp = Directory.systemTemp.createTempSync('yomu_pwd_sb_');
-      final db = ProgressDatabase(NativeDatabase.memory());
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
       addTearDown(() async {
         await db.close();
         if (srcTemp.existsSync()) srcTemp.deleteSync(recursive: true);
