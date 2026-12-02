@@ -149,7 +149,7 @@ Future<void> showSeriesMenu(
             );
       } on ShelfFailure catch (failure) {
         messenger?.showSnackBar(
-          SnackBar(content: Text(l10n.failureTitle(failure.kind))),
+          SnackBar(content: Text(l10n.failureTitle(failure))),
         );
       }
     case SeriesMenuAction.pin:

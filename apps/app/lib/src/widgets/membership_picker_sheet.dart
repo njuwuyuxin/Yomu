@@ -144,7 +144,7 @@ class _MembershipPickerSheetState<T> extends State<MembershipPickerSheet<T>> {
       if (!mounted) return;
       setState(() => _saving = false);
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
+        SnackBar(content: Text(l10n.failureTitle(failure))),
       );
     }
   }
@@ -181,7 +181,7 @@ class _MembershipPickerSheetState<T> extends State<MembershipPickerSheet<T>> {
       if (!mounted) return;
       setState(() => _saving = false);
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
+        SnackBar(content: Text(l10n.failureTitle(failure))),
       );
     }
   }
@@ -231,7 +231,7 @@ class _MembershipPickerSheetState<T> extends State<MembershipPickerSheet<T>> {
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: StatusView(
           icon: Icons.cloud_off_outlined,
-          title: l10n.failureTitle(failureKindOf(async.error)),
+          title: l10n.failureTitle(failureOf(async.error)),
           actionLabel: l10n.retry,
           onAction: widget.onRetry,
         ),

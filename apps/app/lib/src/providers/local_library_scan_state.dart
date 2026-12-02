@@ -4,7 +4,7 @@ import 'package:yomu_platform/yomu_platform.dart';
 
 /// 本地书库扫描控制器状态（扫描进度、最后一次统计与可操作的失败语义）。
 ///
-/// 失败态只暴露结构化错误枚举（[lastErrorKind] / [lastFailureKind]），
+/// 失败态只暴露结构化失败类型（[lastErrorKind] / [lastFailure]），
 /// 严禁把原始 `error.toString()`、绝对路径、远程 URL/主机名或 SQL 片段带进 UI 状态。
 final class LocalLibraryScanState {
   const LocalLibraryScanState({
@@ -16,7 +16,7 @@ final class LocalLibraryScanState {
     this.lastSummary,
     this.hasError = false,
     this.lastErrorKind,
-    this.lastFailureKind,
+    this.lastFailure,
   });
 
   final bool scanning;
@@ -27,7 +27,7 @@ final class LocalLibraryScanState {
   final ExternalScanSummary? lastSummary;
   final bool hasError;
   final ExternalRootErrorKind? lastErrorKind;
-  final ShelfFailureKind? lastFailureKind;
+  final ShelfFailure? lastFailure;
 
   LocalLibraryScanState copyWith({
     bool? scanning,
@@ -38,7 +38,7 @@ final class LocalLibraryScanState {
     ExternalScanSummary? lastSummary,
     bool? hasError,
     ExternalRootErrorKind? lastErrorKind,
-    ShelfFailureKind? lastFailureKind,
+    ShelfFailure? lastFailure,
     bool clearLastError = false,
   }) => LocalLibraryScanState(
     scanning: scanning ?? this.scanning,
@@ -51,8 +51,6 @@ final class LocalLibraryScanState {
     lastErrorKind: clearLastError
         ? null
         : (lastErrorKind ?? this.lastErrorKind),
-    lastFailureKind: clearLastError
-        ? null
-        : (lastFailureKind ?? this.lastFailureKind),
+    lastFailure: clearLastError ? null : (lastFailure ?? this.lastFailure),
   );
 }

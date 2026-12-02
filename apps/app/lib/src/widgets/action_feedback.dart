@@ -17,5 +17,5 @@ void showFailureSnackBar(
   AppLocalizations l10n,
   ShelfFailure failure,
 ) {
-  showActionSnackBar(messenger, l10n.failureTitle(failure.kind));
+  showActionSnackBar(messenger, l10n.failureTitle(failure));
 }

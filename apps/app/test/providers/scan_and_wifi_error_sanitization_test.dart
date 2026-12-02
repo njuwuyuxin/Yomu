@@ -63,7 +63,7 @@ void main() {
       expect(remoteErrState.scanning, isFalse);
       expect(remoteErrState.hasError, isTrue);
       expect(remoteErrState.lastErrorKind, ExternalRootErrorKind.authFailed);
-      expect(remoteErrState.lastFailureKind, isNull);
+      expect(remoteErrState.lastFailure, isNull);
 
       // Generic exception containing absolute path & SQL fragment.
       bridge.errorToThrow = const FileSystemException(
@@ -76,7 +76,7 @@ void main() {
       expect(fsErrState.scanning, isFalse);
       expect(fsErrState.hasError, isTrue);
       expect(fsErrState.lastErrorKind, isNull);
-      expect(fsErrState.lastFailureKind, ShelfFailureKind.permissionDenied);
+      expect(fsErrState.lastFailure, isA<PermissionDeniedFailure>());
     });
 
     testWidgets(
@@ -101,12 +101,12 @@ void main() {
                       ),
                       LocalScanErrorBanner(
                         l10n: l10n,
-                        failureKind: ShelfFailureKind.diskFull,
+                        failure: const DiskFullFailure(),
                         onDetails: () {},
                       ),
                       LocalScanErrorBanner(
                         l10n: l10n,
-                        failureKind: ShelfFailureKind.unexpected,
+                        failure: const UnexpectedFailure(''),
                         onDetails: () {},
                       ),
                     ],
@@ -129,7 +129,7 @@ void main() {
     );
 
     test(
-      'WifiTransferController maps start SocketException to ShelfFailureKind',
+      'WifiTransferController maps start SocketException to ShelfFailure',
       () async {
         final tempDir = Directory.systemTemp.createTempSync('yomu_wifi_err_');
         final db = LocalCatalogDatabase(NativeDatabase.memory());
@@ -163,7 +163,7 @@ void main() {
         final state = container.read(wifiTransferProvider);
         expect(state.running, isFalse);
         expect(state.starting, isFalse);
-        expect(state.errorKind, ShelfFailureKind.unexpected);
+        expect(state.error, isA<UnexpectedFailure>());
       },
     );
 

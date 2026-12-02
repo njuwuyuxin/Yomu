@@ -286,7 +286,7 @@ class _ReaderTocSheetState extends ConsumerState<ReaderTocSheet> {
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Text(
           async.error is ShelfFailure
-              ? l10n.failureTitle((async.error! as ShelfFailure).kind)
+              ? l10n.failureTitle(async.error! as ShelfFailure)
               : l10n.errorGeneric,
           style: textStyle.body.copyWith(color: palette.muted),
         ),

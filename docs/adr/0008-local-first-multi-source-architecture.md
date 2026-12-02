@@ -65,6 +65,12 @@
   - 未来 `sourceKey == 'kavita|...'` → 路由至独立的 Kavita 进度同步器。
 - 不做跨源同名书籍进度猜测互写，从根源上保证多服务器并存时 **0 同步冲突**。
 
+### 5. Workspace 包命名边界（为何保留 `packages/komga_api` 而其余包统一为 `yomu_*`）
+
+历史上仓库从纯 Komga 客户端演进为本地优先多源客户端时，协议无关的核心能力包已全部更名为 `yomu_*`：
+- **协议无关的核心包（`yomu_*`）**：`yomu_domain`、`yomu_reader`、`yomu_sync`、`yomu_local_archive`、`yomu_design_system`、`yomu_platform`——它们属于 Yomu 自身领域、阅读器与平台底座，对任何服务端协议零耦合；
+- **第三方服务端协议传输包（按协议命名）**：`packages/komga_api` 专门承载 Komga REST 端点、DTO 解析、错误模型与 OpenAPI 契约测试，刻意保留 `komga_api` 而非改名为 `yomu_komga_api`，明确将其定位于可插拔的外部协议适配包（未来接入其他服务端时同理按协议命名，如 `kavita_api`、`opds_client`），避免与 Yomu 核心基础设施包混为一谈。
+
 ## 备选方案与否决理由
 
 | 备选方案 | 否决理由 |

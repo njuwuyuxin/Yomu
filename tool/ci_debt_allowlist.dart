@@ -5,9 +5,7 @@
 library;
 
 /// 永久合法的非生成 `part`：受 Dart 语法约束必须同库的 `sealed class` 子类家族。
-const Set<String> kSealedPartAllowed = <String>{
-  'apps/app/lib/src/data/shelf_failure.dart',
-};
+const Set<String> kSealedPartAllowed = <String>{};
 
 /// 存量非生成 `part` 宿主文件（将在后续批次逐步重构清零）。
 const Set<String> kLegacyNonGeneratedPartAllowlist = <String>{

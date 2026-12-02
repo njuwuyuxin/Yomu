@@ -61,7 +61,7 @@ void main() {
       expect(
         mapToShelfFailure(
           const ArchiveException(ArchiveErrorKind.ioError, 'lost'),
-          archiveIoKind: ShelfFailureKind.mountUnavailable,
+          archiveIoFailure: const MountUnavailableFailure(),
         ),
         isA<MountUnavailableFailure>(),
       );

@@ -4,7 +4,7 @@
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| 几何（纯 Dart） | `packages/komga_reader_engine` | 单页适配缩放、双页分组与视觉顺序、纵向偏移与页码映射 |
+| 几何（纯 Dart） | `packages/yomu_reader` | 单页适配缩放、双页分组与视觉顺序、纵向偏移与页码映射 |
 | 编排（Flutter） | `apps/app/lib/src/screens/reader_screen.dart` | 当前页、模式解析、翻页/跳页、生命周期 |
 | 编排拆件（Flutter） | `widgets/reader_layout.dart`（这一屏的派生状态：分屏、能否翻页、是否读完、页码文案）、`reader_preloader.dart`（预取调度）、`reader_progress_writer.dart`（进度防抖回写）、`reader_pages_gate.dart`（加载/失败/空书）、`reader_top_bar.dart`（顶栏接线）、`reader_frame.dart`（骨架 + chrome 显隐 + 亮度遮罩）、`volume_key_scope.dart`、`wake_lock_scope.dart` | 从 `reader_screen.dart` 拆出（UI-P0-1，行为零变化）；chrome 动画以后只改 `reader_frame.dart` |
 | 绘制（Flutter） | `apps/app/lib/src/widgets/reader_{paged,vertical}_view.dart`、`reader_chrome.dart`、`reader_settings_sheet.dart` | 一屏画哪几页、顶栏底栏、设置面板 |
@@ -43,7 +43,7 @@
 
 背景选"跟随画面"时，底色取**当前页边缘**的主色，翻页时交叉渐变过去：
 
-- 提色算法在引擎里（`packages/komga_reader_engine/lib/src/edges.dart`，纯 Dart、零依赖）：
+- 提色算法在引擎里（`packages/yomu_reader/lib/src/edges.dart`，纯 Dart、零依赖）：
   `edgeColor(rgba, width, height, band: 2)` 只统计四边的边框带，跳过全透明像素，
   返回 `RgbColor`；双页跨页用 `averageColors` 取两页的平均。返回 null 时调用方回退黑色。
 - 为什么只看页边：整页平均会被大面积的黑白框线和对话框拉偏，页边才代表"这一页的底色"。
@@ -130,7 +130,7 @@
 - 顶栏常驻"保存图片"按钮（`reader-save-image-button`，位于 `AA` 左侧），点击后**一步**直接写入系统默认图片存储位置，不经过分享面板：
   - **单页 / 纵向连续 / 双页下的单独页（封面或跨页宽图）**：直接保存该页原始字节，按文件头魔数识别真实扩展名与 MIME（PNG / JPEG / WebP / GIF / AVIF），零二次编码损耗；
   - **双页并排跨页**：按屏幕实际的左右视觉顺序（`resolveSavePages` 复用 `visualOrder`，因此日漫 RTL 自动左放后一页、右放前一页）并发取两页字节，在原生像素尺寸下横向无缝拼接成完整 PNG 大图（两页高度不同时等比对齐到较高侧，超大图按 8192px 纹理安全上限收敛）；
-- 平台落地（`packages/komga_platform` 的 `ImageSaver` / `komganative/device` 通道）：
+- 平台落地（`packages/yomu_platform` 的 `ImageSaver` / `komganative/device` 通道）：
   - **Android**：API 29+ 走分区存储 `MediaStore.Images` 写入 `Pictures/Yomu`（免存储运行时权限，`IS_PENDING` 原子揭晓，已在模拟器 release 包上实测单页原图 `.jpg` 与双页拼接 `.png` 落盘）；API 24–28 动态校验 `WRITE_EXTERNAL_STORAGE`（`maxSdkVersion="28"`）后写入公开 `Pictures/Yomu` 并触发 `MediaScannerConnection`；
   - **iOS**：通过 `PHPhotoLibrary.requestAuthorization(for: .addOnly)`（只写不读，配 `NSPhotoLibraryAddUsageDescription`）写入系统相册（CI 编译覆盖，待 iOS 真机走查）；
 - 保存成功给轻触感与 SnackBar 提示，权限拒绝或取图/写入失败弹对应提示，不打断阅读。
@@ -148,7 +148,7 @@
 ### 自动去白边（UI-P3-10）
 
 - 设置面板开关"自动去白边"；开启后每页解码到 48px，检测四周连续纯色（白/黑）边框，
-  再按比例裁掉。检测是纯函数 `detectBorderCrop`（`komga_reader_engine`），有单测覆盖
+  再按比例裁掉。检测是纯函数 `detectBorderCrop`（`yomu_reader`），有单测覆盖
   白边/黑边/不对称/无边框/整页纯色/四角不同。
 - 绘制用 `MemoryImage` 的 ImageStream 拿已解码位图，`drawImageRect` 只画中间区域；
   不自己做第二套图片解码，也不改服务端请求。检测失败一律按"不裁"处理。
@@ -194,7 +194,7 @@
 页码变了、图没变，用户第一反应是"卡住了/是 bug"。所以宁可露出明确的"还没加载好"。
 预取做深就是为了让这条路径尽量不出现（见下）。
 
-预取（`apps/app/lib/src/widgets/reader_preloader.dart` + `komga_reader_engine/src/preload.dart`）：
+预取（`apps/app/lib/src/widgets/reader_preloader.dart` + `yomu_reader/src/preload.dart`）：
 
 - 计划按**屏**算（`preloadPlan`），不是 `page ± 1`。双页模式一屏两页，按页码加减会
   一直漏掉每屏的第二页，表现是"翻一屏闪一次、翻一页不闪"——很难查，所以钉了单测；
@@ -212,7 +212,7 @@
 - 纵向模式不在这里预取：`ListView.cacheExtent` 自己会建下面两屏，再叠一层是重复请求；
 - 预取失败静默——真翻到那页时会重新请求并显示正常的错误/重试。
 
-验证方式：`packages/komga_reader_engine/test/preload_test.dart` 钉计划；
+验证方式：`packages/yomu_reader/test/preload_test.dart` 钉计划；
 `apps/app/test/reader_screen_test.dart` 的「页图预加载」组断言"翻过去之前请求过哪几页/几屏"
 （`FakeReaderRepository.pageRequests`），并用 `runAsync` 放真实时间断言下一屏已进 `ImageCache`；
 「翻页首帧」组只 `pump()` 一帧，断言第一帧里没有 `CircularProgressIndicator`、
@@ -224,7 +224,7 @@
 跟手卷页：手指横滑时纸跟着卷起来，松手补完；点击/底栏箭头/音量键走同一套动画。
 往前翻卷走当前页，**往回翻把上一页从书脊外卷回来**（同一条路径倒放，严格对称）。
 
-### 模型：圆柱卷页（`packages/komga_reader_engine/lib/src/page_turn.dart`）
+### 模型：圆柱卷页（`packages/yomu_reader/lib/src/page_turn.dart`）
 
 纸被"捏住的角" `C`（RTL 左下角；LTR 镜像为右下角）拖到手指 `F`，沿一根半径 `R` 的圆柱卷过去：
 
@@ -440,7 +440,7 @@ chrome 打开时，底栏上方还有一条横向缩略图滑条（`widgets/read
 
 ## 硬件键：音量键翻页
 
-`HardwareKeys`（`packages/komga_platform/lib/src/hardware_keys.dart`）把原生音量键变成
+`HardwareKeys`（`packages/yomu_platform/lib/src/hardware_keys.dart`）把原生音量键变成
 `Stream<PageTurnKey>`；阅读器 `initState` 订阅、`dispose` 取消：
 
 - 音量上 = 上一页，音量下 = 下一页（阅读顺序，不跟 RTL 反转）；双页模式按"一屏"翻；
@@ -452,7 +452,7 @@ chrome 打开时，底栏上方还有一条横向缩略图滑条（`widgets/read
 
 ## 屏幕常亮
 
-`packages/komga_platform/lib/src/wakelock.dart` 走 `komganative/device` 通道，Android 侧在
+`packages/yomu_platform/lib/src/wakelock.dart` 走 `komganative/device` 通道，Android 侧在
 `MainActivity.kt` 只加一个 `FLAG_KEEP_SCREEN_ON`。故意没引 `wakelock_plus`：
 需求就是一个 flag，加插件等于多一层原生构建面。
 

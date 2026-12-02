@@ -146,7 +146,7 @@ abstract final class AppSizes {
   static const double modalHeightFraction = 2 / 3;
 }
 
-/// 布局断点，与 `komga_platform` 的形态判断保持同一套数值。
+/// 布局断点，与 `yomu_platform` 的形态判断保持同一套数值。
 abstract final class AppBreakpoints {
   static const double medium = 600;
   static const double expanded = 1024;

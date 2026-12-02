@@ -57,7 +57,7 @@ class ReaderPageExporter {
           strings.savePageImageFailed,
       };
     } on ShelfFailure catch (failure) {
-      return l10n().failureTitle(failure.kind);
+      return l10n().failureTitle(failure);
     } on FormatException {
       return l10n().savePageImageFailed;
     } finally {
@@ -87,7 +87,7 @@ class ReaderPageExporter {
       await sharePageImage(bytes, fileName: 'yomu-$bookId-page-$page.png');
       return null;
     } on ShelfFailure catch (failure) {
-      return l10n().failureTitle(failure.kind);
+      return l10n().failureTitle(failure);
     } on PlatformException {
       return l10n().sharePageFailed;
     }

@@ -136,7 +136,13 @@ class _WifiTransferSheetState extends ConsumerState<WifiTransferSheet> {
                 key: const Key('wifi-transfer-pin-toggle'),
                 contentPadding: EdgeInsets.zero,
                 value: state.pinEnabled,
-                onChanged: controller.setPinEnabled,
+                onChanged: (bool enabled) {
+                  if (enabled) {
+                    controller.setPinEnabled(true);
+                  } else {
+                    unawaited(_confirmDisablePin(controller));
+                  }
+                },
                 title: Text(l10n.wifiTransferPinToggle),
                 subtitle: Text(
                   state.pinEnabled
@@ -150,8 +156,12 @@ class _WifiTransferSheetState extends ConsumerState<WifiTransferSheet> {
                         icon: const Icon(Icons.refresh),
                         onPressed: controller.regeneratePin,
                       )
-                    : const Icon(Icons.lock_outline),
+                    : const Icon(Icons.lock_open_outlined),
               ),
+              if (!state.pinEnabled) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                _NoPinWarningBanner(l10n: l10n),
+              ],
               const SizedBox(height: AppSpacing.sm),
               Row(
                 children: <Widget>[
@@ -237,6 +247,84 @@ class _WifiTransferSheetState extends ConsumerState<WifiTransferSheet> {
       ),
     );
   }
+
+  Future<void> _confirmDisablePin(WifiTransferController controller) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return AlertDialog(
+          key: const Key('wifi-transfer-disable-pin-dialog'),
+          icon: Icon(
+            Icons.warning_amber_rounded,
+            color: theme.colorScheme.error,
+          ),
+          title: Text(l10n.wifiTransferDisablePinTitle),
+          content: Text(l10n.wifiTransferDisablePinBody),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('wifi-transfer-disable-pin-cancel'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              key: const Key('wifi-transfer-disable-pin-confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: theme.colorScheme.error,
+                foregroundColor: theme.colorScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.wifiTransferDisablePinConfirm),
+            ),
+          ],
+        );
+      },
+    );
+    if ((confirmed ?? false) && mounted) {
+      controller.setPinEnabled(false);
+    }
+  }
+}
+
+class _NoPinWarningBanner extends StatelessWidget {
+  const _NoPinWarningBanner({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final eink = AppTheme.isEink(theme);
+    final fg = eink ? AppTheme.einkInk : theme.colorScheme.onErrorContainer;
+    return DecoratedBox(
+      key: const Key('wifi-transfer-no-pin-warning'),
+      decoration: BoxDecoration(
+        color: eink ? AppTheme.einkPaper : theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(eink ? 0 : AppRadii.sm),
+        border: Border.all(
+          color: eink ? AppTheme.einkInk : theme.colorScheme.error,
+          width: AppSizes.hairline,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.warning_amber_rounded, size: AppSizes.iconSm, color: fg),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Text(
+                l10n.wifiTransferNoPinWarning,
+                style: theme.textTheme.bodySmall?.copyWith(color: fg),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _AddressCard extends StatelessWidget {
@@ -262,11 +350,11 @@ class _AddressCard extends StatelessWidget {
             ? const Center(child: CircularProgressIndicator())
             : primaryUrl == null
             ? Text(
-                state.errorKind != null
-                    ? l10n.failureTitle(state.errorKind!)
+                state.error != null
+                    ? l10n.failureTitle(state.error!)
                     : l10n.wifiTransferStopped,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: state.errorKind != null
+                  color: state.error != null
                       ? theme.colorScheme.error
                       : theme.colorScheme.onSurfaceVariant,
                 ),

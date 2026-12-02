@@ -79,7 +79,7 @@ class LocalLibraryCenterScreen extends ConsumerWidget {
                     LocalScanErrorBanner(
                       l10n: l10n,
                       errorKind: scanState.lastErrorKind,
-                      failureKind: scanState.lastFailureKind,
+                      failure: scanState.lastFailure,
                       onDetails: () => _openScanDetails(context),
                     ),
                   if (!scanState.scanning && scanState.lastSummary != null)

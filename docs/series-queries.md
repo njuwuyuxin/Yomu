@@ -94,7 +94,7 @@ OpenAPI 里 `/api/v1/series/{seriesId}/read-progress` 声明了两个操作：
 
 ## 客户端落地
 
-- `packages/komga_domain/lib/src/queries.dart`：`SeriesSort` / `SeriesReadStatus`（语言无关的枚举）
+- `packages/yomu_domain/lib/src/queries.dart`：`SeriesSort` / `SeriesReadStatus`（语言无关的枚举）
 - `packages/komga_api/lib/src/urls.dart`：`sortWireValue` / `readStatusWireValue`
   ——**wire 值只在这里出现一次**
 - `test/contract_test.dart`：把带 `sort` / `read_status` 的 URL 拿去和 OpenAPI 比对参数名

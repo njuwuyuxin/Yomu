@@ -107,7 +107,7 @@ class _SeriesPickerSheetState extends ConsumerState<_SeriesPickerSheet> {
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: StatusView(
           icon: Icons.cloud_off_outlined,
-          title: l10n.failureTitle(failureKindOf(async.error)),
+          title: l10n.failureTitle(failureOf(async.error)),
           actionLabel: l10n.retry,
           onAction: onRetry,
         ),

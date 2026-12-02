@@ -24,7 +24,7 @@ class HeatmapMonthAxis extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final labels = <({int col, String text})>[];
     var lastLabeledCol = -4;
 
@@ -53,7 +53,8 @@ class HeatmapMonthAxis extends StatelessWidget {
       if (col - lastLabeledCol < 2) continue;
       final left = col * (cellSize + gap);
       if (maxWidth - left < AppSpacing.xl) continue;
-      labels.add((col: col, text: _shortMonth(anchor.date.month, isZh: isZh)));
+      final month = anchor.date.month.clamp(1, 12);
+      labels.add((col: col, text: l10n.insightsShortMonth('m$month')));
       lastLabeledCol = col;
     }
 
@@ -78,25 +79,6 @@ class HeatmapMonthAxis extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _shortMonth(int month, {required bool isZh}) {
-    if (isZh) return '$month月';
-    const names = <String>[
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return names[(month - 1).clamp(0, 11)];
   }
 }
 

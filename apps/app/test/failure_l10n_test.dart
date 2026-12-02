@@ -20,47 +20,97 @@ void main() {
     final en = await load(const Locale('en'));
     final zh = await load(const Locale('zh'));
 
-    for (final kind in ShelfFailureKind.values) {
-      final enTitle = en.failureTitle(kind);
-      final zhTitle = zh.failureTitle(kind);
+    const allFailures = <ShelfFailure>[
+      AuthFailure(),
+      NetworkFailure(),
+      ServerFailure(),
+      ProtocolFailure(),
+      BadRequestFailure(),
+      NotFoundFailure(),
+      CertificateFailure(),
+      EncryptedArchiveFailure(),
+      EncryptedPdfUnsupportedFailure(),
+      UnexpectedFailure('detail'),
+      FileMissingFailure(),
+      MountUnavailableFailure(),
+      MountUnsupportedFailure(),
+      PermissionDeniedFailure(),
+      MountAuthFailure(),
+      CorruptFileFailure(),
+      UnsupportedFormatFailure(),
+      NoImagesFailure(),
+      EmptyFileFailure(),
+      TextOnlyBookFailure(),
+      PageOutOfRangeFailure(),
+      PageImageDecodeFailure(),
+      CloudPlaceholderFailure(),
+      DiskFullFailure(),
+      StorageWriteFailure(),
+      ClipboardFailure(),
+      ShareFailure(),
+      CancelledFailure(),
+    ];
+
+    for (final failure in allFailures) {
+      final enTitle = en.failureTitle(failure);
+      final zhTitle = zh.failureTitle(failure);
       expect(enTitle.trim(), isNotEmpty);
       expect(zhTitle.trim(), isNotEmpty);
-      expect(zhTitle, isNot(enTitle), reason: '$kind 的中文标题没有翻译');
+      expect(zhTitle, isNot(enTitle), reason: '$failure 的中文标题没有翻译');
       // 中文里至少有一个汉字（防止直接 copy 英文）。
       expect(
         RegExp('[\u4e00-\u9fa5]').hasMatch(zhTitle),
         isTrue,
-        reason: '$kind 的中文标题不含汉字',
+        reason: '$failure 的中文标题不含汉字',
       );
-      expect(zh.failureHint(kind).trim(), isNotEmpty);
+      expect(zh.failureHint(failure).trim(), isNotEmpty);
     }
   });
 
-  test('KomgaError → ShelfFailure 的种类映射完整', () {
+  test('热力图月份缩写走 ARB（1..12 月均完整本地化）', () async {
+    final en = await load(const Locale('en'));
+    final zh = await load(const Locale('zh'));
+    const expectedEn = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    for (var m = 1; m <= 12; m++) {
+      expect(en.insightsShortMonth('m$m'), expectedEn[m - 1]);
+      expect(zh.insightsShortMonth('m$m'), '$m月');
+    }
+  });
+
+  test('KomgaError → ShelfFailure 的类型映射完整', () {
+    expect(shelfFailureOf(const KomgaAuthError('401')), isA<AuthFailure>());
     expect(
-      shelfFailureOf(const KomgaAuthError('401')).kind,
-      ShelfFailureKind.auth,
+      shelfFailureOf(const KomgaNetworkError('offline')),
+      isA<NetworkFailure>(),
     );
     expect(
-      shelfFailureOf(const KomgaNetworkError('offline')).kind,
-      ShelfFailureKind.network,
+      shelfFailureOf(const KomgaServerError('500', statusCode: 500)),
+      isA<ServerFailure>(),
     );
     expect(
-      shelfFailureOf(const KomgaServerError('500', statusCode: 500)).kind,
-      ShelfFailureKind.server,
+      shelfFailureOf(const KomgaProtocolError('bad')),
+      isA<ProtocolFailure>(),
     );
     expect(
-      shelfFailureOf(const KomgaProtocolError('bad')).kind,
-      ShelfFailureKind.protocol,
+      shelfFailureOf(const KomgaNotFoundError('404')),
+      isA<NotFoundFailure>(),
     );
     expect(
-      shelfFailureOf(const KomgaNotFoundError('404')).kind,
-      ShelfFailureKind.notFound,
-    );
-    expect(const NotFoundFailure().kind, ShelfFailureKind.notFound);
-    expect(
-      shelfFailureOf(const KomgaTlsError('changed')).kind,
-      ShelfFailureKind.certificate,
+      shelfFailureOf(const KomgaTlsError('changed')),
+      isA<CertificateFailure>(),
     );
   });
 
@@ -68,24 +118,24 @@ void main() {
     final en = await load(const Locale('en'));
     final zh = await load(const Locale('zh'));
 
-    expect(zh.failureHint(ShelfFailureKind.notFound), isNot(contains('Komga')));
-    expect(zh.failureHint(ShelfFailureKind.notFound), isNot(contains('反向代理')));
-    expect(en.failureHint(ShelfFailureKind.notFound), isNot(contains('Komga')));
-    expect(en.failureHint(ShelfFailureKind.notFound), isNot(contains('proxy')));
+    expect(zh.failureHint(const NotFoundFailure()), isNot(contains('Komga')));
+    expect(zh.failureHint(const NotFoundFailure()), isNot(contains('反向代理')));
+    expect(en.failureHint(const NotFoundFailure()), isNot(contains('Komga')));
+    expect(en.failureHint(const NotFoundFailure()), isNot(contains('proxy')));
   });
 
-  test('未知错误一律归类为 unexpected，不把原对象拼进界面', () async {
+  test('未知错误一律归类为 UnexpectedFailure，不把原对象拼进界面', () async {
     final zh = await load(const Locale('zh'));
 
-    expect(failureKindOf(StateError('boom')), ShelfFailureKind.unexpected);
-    expect(failureKindOf(null), ShelfFailureKind.unexpected);
+    expect(failureOf(StateError('boom')), isA<UnexpectedFailure>());
+    expect(failureOf(null), isA<UnexpectedFailure>());
     expect(
-      failureKindOf(const UnexpectedFailure('detail')),
-      ShelfFailureKind.unexpected,
+      failureOf(const UnexpectedFailure('detail')),
+      const UnexpectedFailure('detail'),
     );
 
     // 文案里不会出现原始异常文本。
-    final title = zh.failureTitle(failureKindOf(StateError('boom')));
+    final title = zh.failureTitle(failureOf(StateError('boom')));
     expect(title, isNot(contains('boom')));
   });
 

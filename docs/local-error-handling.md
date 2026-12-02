@@ -19,18 +19,18 @@
 
 ```
 ArchiveException(kind) ─┐
-ExternalRootException(kind) ─┼→ ShelfFailure(kind) ─→ failureTitle/Hint(kind) → UI
-FileSystemException(errno) ─┘         （数据层一次翻译，UI 只 switch）
+ExternalRootException(kind) ─┼→ ShelfFailure ─→ failureTitle/Hint(failure) → UI
+FileSystemException(errno) ─┘     （数据层一次翻译，密封类即唯一真相源，UI 只 switch）
 ```
 
 - `ArchiveErrorKind`（`yomu_local_archive`）只描述容器/文件本身：`fileMissing`、
   `permissionDenied`、`mountUnavailable`、`cloudPlaceholderDownloading`、`corruptedArchive`、
   `unsupportedContainer`/`unsupportedCompression`、`noImages`、`emptyFile`、`textOnlyEpub`、
   `encryptedArchive`、`encryptedPdfUnsupported`、`pageOutOfRange`、`ioError`。
-- `ShelfFailureKind` 是 UI 词表，本地失败与 Komga 失败共用；新增枚举值时
-  `failure_text.dart` 的穷尽 switch 会强制补文案。
+- `ShelfFailure`（`sealed class`）是唯一 UI 失败词表，本地失败与 Komga 失败共用；新增子类时
+  `failure_text.dart` 中的单一穷尽 switch 会强制补齐标题与提示文案，不再维护平行枚举。
 - `ioError` 的语义**取决于上下文**：网盘/远端挂载 → 「挂载目录连不上」，
-  受管沙盒 → 「文件不在了」。`LocalReaderRepository` 按 `storage_kind` 传入 `ioKind`。
+  受管沙盒 → 「文件不在了」。`LocalReaderRepository` 按 `storage_kind` 传入 `ioFailure`。
 - `ImportFailureReason` 是导入/扫描词表，逐项映射到 `importFailed*` 文案。
 
 ## 关键规则
@@ -45,7 +45,7 @@ FileSystemException(errno) ─┘         （数据层一次翻译，UI 只 swit
    `Image.memory` 必须带 `errorBuilder`，不能留白页或红屏。
 5. **本地路径必须是绝对路径**：`ChannelExternalRootsBridge` 拒绝相对路径，防止把
    `Books/Vol1` 这类相对目录误解析到进程 CWD。
-6. **禁止原始异常字符串进入 UI 状态**：`LocalLibraryScanState` 与 `WifiTransferState` 等控制器状态不得存储 `error.toString()` / `error.message`，统一映射为 `ExternalRootErrorKind` / `ShelfFailureKind` 枚举并在 UI 层按 Locale 渲染；调试日志与 `UnexpectedFailure` 须经 `LogSanitizer.sanitize` 脱敏，防止本地绝对路径、SMB/WebDAV 主机与 SQL 片段外泄。
+6. **禁止原始异常字符串进入 UI 状态**：`LocalLibraryScanState` 与 `WifiTransferState` 等控制器状态不得存储 `error.toString()` / `error.message`，统一映射为 `ExternalRootErrorKind` / `ShelfFailure` 并在 UI 层按 Locale 渲染；调试日志与 `UnexpectedFailure` 须经 `LogSanitizer.sanitize` 脱敏，防止本地绝对路径、SMB/WebDAV 主机与 SQL 片段外泄。
 
 ## 扫描完整性（与错误文案一起生效）
 

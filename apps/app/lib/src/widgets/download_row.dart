@@ -69,18 +69,18 @@ class DownloadRow extends ConsumerWidget {
         ((record?.bookName.isNotEmpty ?? false) ? record!.bookName : bookId);
     final isRunning = status?.isRunning ?? false;
     final isQueued = status?.queued ?? false;
-    final errorKind = status?.errorKind;
+    final error = status?.error;
     final subtitle = isRunning
         ? '${status!.progress!.done} / ${status.progress!.total}'
         : isQueued
         ? l10n.downloadQueued
-        : errorKind != null
-        ? l10n.failureTitle(errorKind)
+        : error != null
+        ? l10n.failureTitle(error)
         : record == null
         ? l10n.downloadsEmpty
         : l10n.downloadPagesBytes(record.pageCount, _humanBytes(record.bytes));
 
-    final openRecord = (!isRunning && !isQueued && errorKind == null)
+    final openRecord = (!isRunning && !isQueued && error == null)
         ? record
         : null;
     final openSourceKey = (openRecord != null && openRecord.scope.isNotEmpty)
@@ -131,7 +131,7 @@ class DownloadRow extends ConsumerWidget {
             subtitle,
             style: isRunning
                 ? AppTypography.of(context).progressNumber
-                : errorKind != null
+                : error != null
                 ? theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.error,
                   )
@@ -152,7 +152,7 @@ class DownloadRow extends ConsumerWidget {
               onPressed: () => controller.cancel(bookId),
               icon: const Icon(Icons.close),
             )
-          : errorKind != null
+          : error != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[

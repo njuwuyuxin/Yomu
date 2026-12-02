@@ -64,7 +64,7 @@ class SearchResultsSliver extends ConsumerWidget {
             booksNotifier.loadMoreFailure;
         return SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(child: Text(l10n.failureTitle(failureKindOf(error)))),
+          child: Center(child: Text(l10n.failureTitle(failureOf(error)))),
         );
       }
       if (series.value == null || books.value == null) {

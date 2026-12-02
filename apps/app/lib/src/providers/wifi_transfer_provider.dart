@@ -22,7 +22,7 @@ final class WifiTransferState {
     this.receivedCount = 0,
     this.activeFileName,
     this.logs = const <WifiTransferEvent>[],
-    this.errorKind,
+    this.error,
   });
 
   final bool running;
@@ -33,7 +33,7 @@ final class WifiTransferState {
   final int receivedCount;
   final String? activeFileName;
   final List<WifiTransferEvent> logs;
-  final ShelfFailureKind? errorKind;
+  final ShelfFailure? error;
 
   WifiTransferState copyWith({
     bool? running,
@@ -45,7 +45,7 @@ final class WifiTransferState {
     String? activeFileName,
     bool clearActiveFile = false,
     List<WifiTransferEvent>? logs,
-    ShelfFailureKind? errorKind,
+    ShelfFailure? error,
     bool clearError = false,
   }) => WifiTransferState(
     running: running ?? this.running,
@@ -58,7 +58,7 @@ final class WifiTransferState {
         ? null
         : (activeFileName ?? this.activeFileName),
     logs: logs ?? this.logs,
-    errorKind: clearError ? null : (errorKind ?? this.errorKind),
+    error: clearError ? null : (error ?? this.error),
   );
 }
 
@@ -107,7 +107,7 @@ class WifiTransferController extends Notifier<WifiTransferState> {
       state = state.copyWith(
         running: false,
         starting: false,
-        errorKind: mapToShelfFailure(e).kind,
+        error: mapToShelfFailure(e),
       );
     }
   }

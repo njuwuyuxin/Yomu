@@ -55,11 +55,11 @@ class BookDownloadButton extends ConsumerWidget {
       );
     }
 
-    final errorKind = status?.errorKind;
-    if (errorKind != null) {
+    final error = status?.error;
+    if (error != null) {
       return IconButton(
         key: Key('book-download-${book.id}'),
-        tooltip: l10n.downloadRetryTooltip(l10n.failureTitle(errorKind)),
+        tooltip: l10n.downloadRetryTooltip(l10n.failureTitle(error)),
         onPressed: () {
           controller.dismiss(book.id);
           unawaited(controller.start(scopedBook));

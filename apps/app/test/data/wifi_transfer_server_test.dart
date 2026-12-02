@@ -128,6 +128,17 @@ void main() {
       expect(homeRes.statusCode, HttpStatus.ok);
       expect(html, contains('Yomu · Wi-Fi'));
 
+      // 1b) GET /api/status 不暴露 receivedCount（无论是否开启 PIN）
+      final statusReq = await client.getUrl(base.resolve('/api/status'));
+      final statusRes = await statusReq.close();
+      final statusJson = jsonDecode(
+        await utf8.decodeStream(statusRes),
+      ) as Map<String, Object?>;
+      expect(statusRes.statusCode, HttpStatus.ok);
+      expect(statusJson['ok'], isTrue);
+      expect(statusJson['pinRequired'], isTrue);
+      expect(statusJson.containsKey('receivedCount'), isFalse);
+
       final cbz = _buildCbz(<String, List<int>>{
         '01.png': _fakePng(800, 1200),
         '02.png': _fakePng(800, 1200),
@@ -197,6 +208,16 @@ void main() {
 
       final series = (await db.queryLocalSeries()).items.single;
       expect(series.title, 'Bocchi');
+
+      // 无 PIN 模式下 GET /api/status 同样不暴露 receivedCount
+      final statusReq = await client.getUrl(base.resolve('/api/status'));
+      final statusRes = await statusReq.close();
+      final statusJson = jsonDecode(
+        await utf8.decodeStream(statusRes),
+      ) as Map<String, Object?>;
+      expect(statusRes.statusCode, HttpStatus.ok);
+      expect(statusJson['pinRequired'], isFalse);
+      expect(statusJson.containsKey('receivedCount'), isFalse);
     });
 
     test('POST /api/upload 返回 seriesIds 且 /api/upload-series-cover 绑定系列封面不产生假书', () async {

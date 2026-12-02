@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * 屏幕常亮 + 音量键翻页 + 申请高刷新率 + 保存页图到系统相册。
  *
  * 用 Window flag / 系统 MediaStore 而不是第三方插件：需求收敛明确，不额外引入原生插件依赖。
- * 通道名与 `packages/komga_platform` 下的抽象一一对应。
+ * 通道名与 `packages/yomu_platform` 下的抽象一一对应。
  */
 class MainActivity : FlutterActivity() {
     private var deviceChannel: MethodChannel? = null

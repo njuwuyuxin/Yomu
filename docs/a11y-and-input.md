@@ -10,7 +10,7 @@
 | 层 | 位置 | 行为 |
 |---|---|---|
 | 原生 | `android/.../MainActivity.kt` | `dispatchKeyEvent` 捕获 `KEYCODE_VOLUME_UP/DOWN` 的 `ACTION_DOWN`，在 `komganative/device` 通道上 `invokeMethod("volumeKey", "up"/"down")`，并 **返回 true 消费事件** |
-| 抽象 | `packages/komga_platform/lib/src/hardware_keys.dart` | `HardwareKeys.volumeKeys` → `Stream<PageTurnKey>`；`ChannelHardwareKeys` 用 `MethodCallHandler → StreamController` 接收 |
+| 抽象 | `packages/yomu_platform/lib/src/hardware_keys.dart` | `HardwareKeys.volumeKeys` → `Stream<PageTurnKey>`；`ChannelHardwareKeys` 用 `MethodCallHandler → StreamController` 接收 |
 | 编排 | `apps/app/lib/src/screens/reader_screen.dart` | `initState` 订阅，`dispose` 取消；单页/双页映射成 `_turn(-1/+1)`，纵向连续忽略 |
 
 映射固定为 **音量上 = 上一页，音量下 = 下一页**（阅读顺序，不跟随 RTL 反转）。
@@ -164,7 +164,7 @@ Android 的返回手势（边缘内滑、三键导航的返回键、预测性返
 
 已由门禁覆盖：
 
-- `packages/komga_platform/test/hardware_keys_test.dart`：`up/down` 映射、未知参数忽略、
+- `packages/yomu_platform/test/hardware_keys_test.dart`：`up/down` 映射、未知参数忽略、
   无原生实现时静默空流，以及**通道参数形状**（`setActive` 必须发 `{"active": bool}`）；
 - `apps/app/test/reader_screen_test.dart`：单页按键翻页、双页按屏翻页、纵向模式忽略；
 - `apps/app/test/series_detail_screen_test.dart`：宽屏两栏 / 手机单栏的几何断言；

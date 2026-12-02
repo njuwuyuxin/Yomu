@@ -168,6 +168,12 @@
   },
   "insightsHeatmapLess": "Less",
   "insightsHeatmapMore": "More",
+  "insightsShortMonth": "{month, select, m1{Jan} m2{Feb} m3{Mar} m4{Apr} m5{May} m6{Jun} m7{Jul} m8{Aug} m9{Sep} m10{Oct} m11{Nov} m12{Dec} other{}}",
+  "@insightsShortMonth": {
+    "placeholders": {
+      "month": { "type": "String" }
+    }
+  },
   "insightsDayEmpty": "No books read on this day",
   "readerPageLabelWithSession": "{label} · {minutes} min",
   "@readerPageLabelWithSession": { "placeholders": { "label": {}, "minutes": {} } },
@@ -761,6 +767,10 @@
     }
   },
   "wifiTransferPinRefresh": "Generate new PIN",
+  "wifiTransferDisablePinTitle": "Disable PIN protection?",
+  "wifiTransferDisablePinBody": "Without a PIN, anyone on the same Wi-Fi network can upload files to this device without verification. Only turn this off on a private network you trust.",
+  "wifiTransferDisablePinConfirm": "Disable PIN",
+  "wifiTransferNoPinWarning": "PIN protection is off — anyone on this Wi-Fi network can upload files.",
   "wifiTransferStart": "Start server",
   "wifiTransferStop": "Stop server",
   "wifiTransferStopped": "Server stopped",

@@ -214,12 +214,12 @@ class _SeriesBooksError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final kind = failureKindOf(failure);
+    final resolved = failureOf(failure);
     return StatusView(
       key: const Key('series-error'),
       icon: Icons.cloud_off_outlined,
-      title: l10n.failureTitle(kind),
-      message: l10n.failureHint(kind),
+      title: l10n.failureTitle(resolved),
+      message: l10n.failureHint(resolved),
       actionLabel: l10n.retry,
       onAction: onRetry,
     );

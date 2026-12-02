@@ -174,27 +174,27 @@ class LocalScanSummaryBanner extends StatelessWidget {
   }
 }
 
-/// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 或 [ShelfFailureKind] 给出本地化可操作故障说明）。
+/// 扫描错误提示横幅（支持按 [ExternalRootErrorKind] 或 [ShelfFailure] 给出本地化可操作故障说明）。
 class LocalScanErrorBanner extends StatelessWidget {
   const LocalScanErrorBanner({
     required this.l10n,
     required this.onDetails,
     this.errorKind,
-    this.failureKind,
+    this.failure,
     super.key,
   });
 
   final AppLocalizations l10n;
   final ExternalRootErrorKind? errorKind;
-  final ShelfFailureKind? failureKind;
+  final ShelfFailure? failure;
   final VoidCallback onDetails;
 
   @override
   Widget build(BuildContext context) {
     final message = errorKind != null
         ? remoteMountErrorText(l10n, errorKind!)
-        : (failureKind != null && failureKind != ShelfFailureKind.unexpected)
-        ? l10n.failureTitle(failureKind!)
+        : (failure != null && failure is! UnexpectedFailure)
+        ? l10n.failureTitle(failure!)
         : l10n.localCenterScanFailed;
     return Padding(
       padding: const EdgeInsets.fromLTRB(

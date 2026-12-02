@@ -38,7 +38,7 @@ class _ReadListsTabState extends ConsumerState<ReadListsTab> {
     if (async.hasError && !async.hasValue) {
       return CollectionsTabError(
         topPadding: widget.topPadding,
-        message: l10n.failureTitle(failureKindOf(async.error)),
+        message: l10n.failureTitle(failureOf(async.error)),
         onRetry: () => ref.invalidate(readListsProvider),
       );
     }
@@ -191,7 +191,7 @@ class _ReadListsTabState extends ConsumerState<ReadListsTab> {
       messenger.showSnackBar(SnackBar(content: Text(l10n.readListSaved)));
     } on ShelfFailure catch (failure) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
+        SnackBar(content: Text(l10n.failureTitle(failure))),
       );
     }
   }

@@ -72,10 +72,3 @@ final Provider<KomgaSession?> komgaSessionProvider = Provider<KomgaSession?>((
   if (activeId.isEmpty) return null;
   return ref.watch(komgaSessionForServerProvider(activeId));
 });
-
-/// 获取当前必选的共享 [KomgaSession]；未连接时抛 [StateError] 暴露错误接线。
-KomgaSession requireKomgaSession(Ref ref, {String reason = '未连接服务器'}) {
-  final komga = ref.watch(komgaSessionProvider);
-  if (komga == null) throw StateError(reason);
-  return komga;
-}

@@ -10,16 +10,16 @@ import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/download_policy_gate.dart';
 import 'package:yomu/src/providers/download_providers.dart';
 
-/// 单本书的下载状态：进行中（带进度）、排队中或失败种类（按 Locale 渲染）。
+/// 单本书的下载状态：进行中（带进度）、排队中或失败类型（按 Locale 渲染）。
 class DownloadStatus {
-  const DownloadStatus({this.progress, this.errorKind, this.queued = false});
+  const DownloadStatus({this.progress, this.error, this.queued = false});
 
   final DownloadProgress? progress;
-  final ShelfFailureKind? errorKind;
+  final ShelfFailure? error;
   final bool queued;
 
   bool get isRunning => progress != null;
-  bool get hasError => errorKind != null;
+  bool get hasError => error != null;
 }
 
 /// 下载队列状态机（FIX-07 / DLD-01 / DLD-02 / ARC-07 / ARC-12）。
@@ -260,7 +260,7 @@ class DownloadsController extends Notifier<Map<String, DownloadStatus>> {
         },
       );
     } on ShelfFailure catch (failure) {
-      _set(book.id, DownloadStatus(errorKind: failure.kind));
+      _set(book.id, DownloadStatus(error: failure));
     } finally {
       _running.remove(book.id);
       if (!_disposed) {

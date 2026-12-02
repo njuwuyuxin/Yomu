@@ -190,7 +190,6 @@ final class WifiTransferServer {
         await writeWifiJson(request.response, HttpStatus.ok, <String, Object?>{
           'ok': true,
           'pinRequired': _pin != null,
-          'receivedCount': _receivedCount,
         });
         return;
       }

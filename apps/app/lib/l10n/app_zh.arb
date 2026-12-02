@@ -131,6 +131,7 @@
   "insightsHeatmapWeeks": "最近 {weeks} 周",
   "insightsHeatmapLess": "少",
   "insightsHeatmapMore": "多",
+  "insightsShortMonth": "{month, select, m1{1月} m2{2月} m3{3月} m4{4月} m5{5月} m6{6月} m7{7月} m8{8月} m9{9月} m10{10月} m11{11月} m12{12月} other{}}",
   "insightsDayEmpty": "当天没有阅读记录",
   "readerPageLabelWithSession": "{label} · {minutes} 分",
   "settingsShowSessionTime": "在阅读器里显示本次时长",
@@ -600,6 +601,10 @@
     }
   },
   "wifiTransferPinRefresh": "刷新 PIN",
+  "wifiTransferDisablePinTitle": "关闭传书 PIN 校验？",
+  "wifiTransferDisablePinBody": "关闭后，同一 Wi-Fi 下的任何设备都可以在无需校验的情况下向本机上传文件。请仅在私密可信的局域网中关闭。",
+  "wifiTransferDisablePinConfirm": "确认关闭",
+  "wifiTransferNoPinWarning": "PIN 校验已关闭：同一局域网下的任意设备均可直接上传文件。",
   "wifiTransferStart": "启动传书服务",
   "wifiTransferStop": "停止传书服务",
   "wifiTransferStopped": "传书服务已停止",

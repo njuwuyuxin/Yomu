@@ -61,21 +61,16 @@ final class LocalComicsStorage {
 /// 将底层本地归档异常映射为 UI 可识别的 [ShelfFailure]。
 ///
 /// `ioError` 的语义取决于这本书在哪里：受管沙盒里多半是"文件被删了"，
-/// 外部网盘挂载则是"挂载掉线"，所以由调用方用 [ioKind] 指明上下文；
+/// 外部网盘挂载则是"挂载掉线"，所以由调用方用 [ioFailure] 指明上下文；
 /// 其余种类一律给出**准确**原因，绝不再把损坏 / 格式不支持 / 无图片页
 /// 统一说成"已加密"或"加载失败"。
 ShelfFailure shelfFailureFromArchive(
   ArchiveException error, {
-  ShelfFailureKind ioKind = ShelfFailureKind.fileMissing,
+  ShelfFailure ioFailure = const FileMissingFailure(),
 }) {
   return switch (error.kind) {
     ArchiveErrorKind.fileMissing => const FileMissingFailure(),
-    ArchiveErrorKind.ioError => switch (ioKind) {
-      ShelfFailureKind.mountUnavailable => const MountUnavailableFailure(),
-      ShelfFailureKind.permissionDenied => const PermissionDeniedFailure(),
-      ShelfFailureKind.mountUnsupported => const MountUnsupportedFailure(),
-      _ => const FileMissingFailure(),
-    },
+    ArchiveErrorKind.ioError => ioFailure,
     ArchiveErrorKind.permissionDenied => const PermissionDeniedFailure(),
     ArchiveErrorKind.mountUnavailable => const MountUnavailableFailure(),
     ArchiveErrorKind.cloudPlaceholderDownloading =>

@@ -133,13 +133,13 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
         stackTrace: stack,
       );
       if (ref.mounted) {
-        final failureKind = error is Exception
-            ? mapToShelfFailure(error).kind
-            : ShelfFailureKind.unexpected;
+        final failure = error is Exception
+            ? mapToShelfFailure(error)
+            : const UnexpectedFailure('');
         state = LocalLibraryScanState(
           scanning: false,
           hasError: true,
-          lastFailureKind: failureKind,
+          lastFailure: failure,
         );
         log.recordRootFailure(
           rootId: root.id,
@@ -240,13 +240,13 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
         stackTrace: stack,
       );
       if (ref.mounted) {
-        final failureKind = error is Exception
-            ? mapToShelfFailure(error).kind
-            : ShelfFailureKind.unexpected;
+        final failure = error is Exception
+            ? mapToShelfFailure(error)
+            : const UnexpectedFailure('');
         state = LocalLibraryScanState(
           scanning: false,
           hasError: true,
-          lastFailureKind: failureKind,
+          lastFailure: failure,
         );
         log.fail();
         _refreshShelf();

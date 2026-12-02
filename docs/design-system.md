@@ -1,6 +1,6 @@
 # 设计系统：token 与基础组件
 
-> 对应 `docs/ui-polish-plan.md` 第 1 批（P0）。代码在 `packages/komga_design_system/lib/src/`。
+> 对应 `docs/ui-polish-plan.md` 第 1 批（P0）。代码在 `packages/yomu_design_system/lib/src/`。
 
 ## 规则
 
@@ -196,7 +196,7 @@ chrome 永远压在漫画画面上：浅色模式下用浅色毛玻璃，白底�
 
 两条路径，由 `FrostedSurface` 自动选：
 
-- **着色器版（真机 Impeller）**：`packages/komga_design_system/shaders/liquid_glass.frag`，
+- **着色器版（真机 Impeller）**：`packages/yomu_design_system/shaders/liquid_glass.frag`，
   `main()` 启动时 `LiquidGlassProgram.ensureLoaded()`。单层 `BackdropFilterLayer(ImageFilter.shader)`：
   圆角矩形 SDF 求外法线 → 外缘斜面（`bezel` 18）向内采样折射（外缘最大位移 `refraction` 22）
   → RGB 分通道不同位移做色散（`chromaticAberration` 0.12）→ 着色器内 12 点圆盘轻模糊（半径 4）
@@ -234,7 +234,7 @@ chrome 永远压在漫画画面上：浅色模式下用浅色毛玻璃，白底�
 
 ## 验证
 
-- `packages/komga_design_system/test/tokens_test.dart`：各 token 的普通 / 墨水屏 / 减少动态效果三种取值，
+- `packages/yomu_design_system/test/tokens_test.dart`：各 token 的普通 / 墨水屏 / 减少动态效果三种取值，
   `PressableScale` 的按下回弹、不抢点击、墨水屏透传，`FrostedSurface` / `GlassSurface` 的墨水屏退化
   （不模糊、不反光、无阴影），`AppHaptics` 的映射与开关。
 - `apps/app/test/widgets/sliding_branch_container_test.dart`：主页面切换容器——
@@ -247,7 +247,7 @@ chrome 永远压在漫画画面上：浅色模式下用浅色毛玻璃，白底�
   四边等宽内缩 / 内外半径差 = 内缩（端头半圆同心）、四个槽位等宽，以及
   "点另一个 tab 后 60ms 胶囊还在半路、最终落位到新槽位"的弹簧补间；
   墨水屏下同一次点击直接到新槽位。
-- `packages/komga_design_system/test/glass_controls_test.dart`：玻璃圆球 / 胶囊按钮 /
+- `packages/yomu_design_system/test/glass_controls_test.dart`：玻璃圆球 / 胶囊按钮 /
   分段控件 / 搜索框 / 标题栏 / 分组卡 / 二级菜单的行为：点击派发、读屏标签、`busy` 防重复提交、
   搜索框清除键、`GlassHeaderSliver` 滚动后仍钉在顶部、`GlassTopBar.preferredSize`、
   墨水屏不建 `BackdropFilter` 与墨框退化；菜单是玻璃面，且菜单项文本按菜单中线居中、

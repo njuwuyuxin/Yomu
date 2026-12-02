@@ -71,16 +71,39 @@ void main() {
     expect(server.pin, isNotNull);
     expect(server.pin!.length, 6);
     expect(find.byKey(const Key('wifi-transfer-pin-refresh')), findsOneWidget);
+    expect(find.byKey(const Key('wifi-transfer-no-pin-warning')), findsNothing);
 
-    // 关闭 PIN 开关 -> 服务端 PIN 清除；再次打开 -> 恢复生效
+    // 尝试关闭 PIN 开关 -> 弹出强警告确认弹窗；点击取消时 PIN 保持启用
     await tester.tap(find.byKey(const Key('wifi-transfer-pin-toggle')));
     await tester.pumpAndSettle();
-    expect(server.pin, isNull);
+    expect(
+      find.byKey(const Key('wifi-transfer-disable-pin-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('wifi-transfer-disable-pin-cancel')));
+    await tester.pumpAndSettle();
+    expect(server.pin, isNotNull);
+    expect(find.byKey(const Key('wifi-transfer-no-pin-warning')), findsNothing);
 
+    // 再次尝试关闭 PIN 并确认 -> 服务端 PIN 清除且展示高可见度风险警告横幅
+    await tester.tap(find.byKey(const Key('wifi-transfer-pin-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('wifi-transfer-disable-pin-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(server.pin, isNull);
+    expect(
+      find.byKey(const Key('wifi-transfer-no-pin-warning')),
+      findsOneWidget,
+    );
+
+    // 再次打开 PIN -> 立即恢复生效并收起警告横幅
     await tester.tap(find.byKey(const Key('wifi-transfer-pin-toggle')));
     await tester.pumpAndSettle();
     expect(server.pin, isNotNull);
     expect(server.pin!.length, 6);
+    expect(find.byKey(const Key('wifi-transfer-no-pin-warning')), findsNothing);
 
     // 点击停止按钮 -> 释放端口
     await tester.tap(find.byKey(const Key('wifi-transfer-toggle-btn')));

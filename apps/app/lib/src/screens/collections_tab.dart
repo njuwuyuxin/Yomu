@@ -39,7 +39,7 @@ class _CollectionsTabState extends ConsumerState<CollectionsTab> {
     if (async.hasError && !async.hasValue) {
       return CollectionsTabError(
         topPadding: widget.topPadding,
-        message: l10n.failureTitle(failureKindOf(async.error)),
+        message: l10n.failureTitle(failureOf(async.error)),
         onRetry: () => ref.invalidate(collectionsProvider),
       );
     }
@@ -200,7 +200,7 @@ class _CollectionsTabState extends ConsumerState<CollectionsTab> {
       messenger.showSnackBar(SnackBar(content: Text(l10n.collectionSaved)));
     } on ShelfFailure catch (failure) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
+        SnackBar(content: Text(l10n.failureTitle(failure))),
       );
     }
   }

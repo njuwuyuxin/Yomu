@@ -322,10 +322,8 @@ ShelfFailure _shelfFailureForArchive(
   final storageKind = row == null
       ? null
       : LocalStorageKind.parse(row.storageKind);
-  final ioKind = storageKind == null
-      ? ShelfFailureKind.fileMissing
-      : storageKind.isRemote
-      ? ShelfFailureKind.mountUnavailable
-      : ShelfFailureKind.fileMissing;
-  return shelfFailureFromArchive(error, ioKind: ioKind);
+  final ioFailure = storageKind != null && storageKind.isRemote
+      ? const MountUnavailableFailure()
+      : const FileMissingFailure();
+  return shelfFailureFromArchive(error, ioFailure: ioFailure);
 }

@@ -50,7 +50,7 @@ class CollectionSeriesSliver extends StatelessWidget {
         hasScrollBody: false,
         child: StatusView(
           icon: Icons.cloud_off_outlined,
-          title: l10n.failureTitle(failureKindOf(async.error)),
+          title: l10n.failureTitle(failureOf(async.error)),
           actionLabel: l10n.retry,
           onAction: onRetry,
         ),
@@ -160,7 +160,7 @@ class ReadListBooksSliver extends StatelessWidget {
         hasScrollBody: false,
         child: StatusView(
           icon: Icons.cloud_off_outlined,
-          title: l10n.failureTitle(failureKindOf(async.error)),
+          title: l10n.failureTitle(failureOf(async.error)),
           actionLabel: l10n.retry,
           onAction: onRetry,
         ),

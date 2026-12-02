@@ -55,13 +55,13 @@ final class ActionFailure<T> extends ActionResult<T> {
 /// 将任意已知异常一次性翻译为 [ShelfFailure]，用于数据层与 Action 控制器边界。
 ShelfFailure mapToShelfFailure(
   Exception error, {
-  ShelfFailureKind archiveIoKind = ShelfFailureKind.fileMissing,
+  ShelfFailure archiveIoFailure = const FileMissingFailure(),
 }) {
   if (error is ShelfFailure) return error;
   if (error is DriftWrappedException) {
     final cause = error.cause;
     if (cause is Exception) {
-      return mapToShelfFailure(cause, archiveIoKind: archiveIoKind);
+      return mapToShelfFailure(cause, archiveIoFailure: archiveIoFailure);
     }
     return const StorageWriteFailure();
   }
@@ -70,7 +70,7 @@ ShelfFailure mapToShelfFailure(
   }
   if (error is KomgaError) return shelfFailureOf(error);
   if (error is ArchiveException) {
-    return shelfFailureFromArchive(error, ioKind: archiveIoKind);
+    return shelfFailureFromArchive(error, ioFailure: archiveIoFailure);
   }
   if (error is ExternalRootException) {
     return shelfFailureFromExternalRoot(error);
@@ -104,7 +104,7 @@ ShelfFailure _shelfFailureFromSqlite(SqliteException error) {
 Future<ActionResult<T>> guardAction<T>(
   Future<T> Function() action, {
   required String tag,
-  ShelfFailureKind archiveIoKind = ShelfFailureKind.fileMissing,
+  ShelfFailure archiveIoFailure = const FileMissingFailure(),
 }) async {
   try {
     return ActionSuccess<T>(await action());
@@ -118,7 +118,7 @@ Future<ActionResult<T>> guardAction<T>(
       stackTrace: stack,
     );
     return ActionFailure<T>(
-      mapToShelfFailure(error, archiveIoKind: archiveIoKind),
+      mapToShelfFailure(error, archiveIoFailure: archiveIoFailure),
     );
   }
 }

@@ -52,9 +52,7 @@ class ReaderFailure extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               Text(
                 title ??
-                    (message == null
-                        ? null
-                        : l10n.failureTitle(message.kind)) ??
+                    (message == null ? null : l10n.failureTitle(message)) ??
                     l10n.readerOpenFailed,
                 style: TextStyle(color: palette.onBackground),
                 textAlign: TextAlign.center,
@@ -62,7 +60,7 @@ class ReaderFailure extends StatelessWidget {
               if (message != null) ...<Widget>[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  l10n.failureHint(message.kind),
+                  l10n.failureHint(message),
                   style: TextStyle(color: palette.onBackgroundMuted),
                   textAlign: TextAlign.center,
                 ),
@@ -106,14 +104,12 @@ class PageError extends StatelessWidget {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
     final message = error is ShelfFailure ? error as ShelfFailure : null;
     final title = l10n != null
-        ? (message == null
-              ? l10n.readerPageFailed
-              : l10n.failureTitle(message.kind))
+        ? (message == null ? l10n.readerPageFailed : l10n.failureTitle(message))
         : (message?.message ?? 'Failed to load this page');
     final hint = l10n != null
         ? (message == null
               ? l10n.readerPageFailedHint
-              : l10n.failureHint(message.kind))
+              : l10n.failureHint(message))
         : (message?.hint ?? 'Retry, or skip to the next page to keep reading.');
     return Column(
       mainAxisSize: MainAxisSize.min,

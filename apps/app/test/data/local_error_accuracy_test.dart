@@ -72,7 +72,7 @@ void main() {
       expect(
         shelfFailureFromArchive(
           const ArchiveException(ArchiveErrorKind.ioError),
-          ioKind: ShelfFailureKind.mountUnavailable,
+          ioFailure: const MountUnavailableFailure(),
         ),
         isA<MountUnavailableFailure>(),
       );

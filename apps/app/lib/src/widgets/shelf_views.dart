@@ -61,7 +61,7 @@ class ShelfPagingFooter extends StatelessWidget {
           children: <Widget>[
             Flexible(
               child: Text(
-                l10n.failureTitle(failure.kind),
+                l10n.failureTitle(failure),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

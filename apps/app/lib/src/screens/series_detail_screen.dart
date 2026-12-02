@@ -140,9 +140,7 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            AppLocalizations.of(context).failureTitle(failure.kind),
-          ),
+          content: Text(AppLocalizations.of(context).failureTitle(failure)),
         ),
       );
     }
