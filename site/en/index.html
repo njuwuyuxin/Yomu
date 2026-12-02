@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Yomu — a native comic reader for Komga</title>
+    <title>Yomu | Local-first native comic reader</title>
     <meta
       name="description"
-      content="Yomu is a cross-platform native comic client for self-hosted Komga servers: single page, spread and webtoon layouts, real page curls, e-ink tuning, offline caching and multi-device progress sync. Free and open source."
+      content="Yomu is a local-first cross-platform native comic reader for Android, iOS, and E-Ink: read local libraries with no account, mount WebDAV, SMB, and multiple Komga servers in place."
     />
     <link rel="canonical" href="__SITE_ORIGIN__/en/" />
     <link rel="alternate" hreflang="zh-CN" href="__SITE_ORIGIN__/" />
@@ -15,10 +15,10 @@
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Yomu" />
-    <meta property="og:title" content="Yomu — a native comic reader for Komga" />
+    <meta property="og:title" content="Yomu | Local-first native comic reader" />
     <meta
       property="og:description"
-      content="Three reading modes, real page curls, e-ink tuning, offline reading and multi-device progress sync — built for self-hosted Komga."
+      content="Read local comics with no account, or mount WebDAV, SMB, and Komga servers in place. Single page, spread, webtoon, shader curl, and E-Ink tuning."
     />
     <meta property="og:url" content="__SITE_ORIGIN__/en/" />
     <meta property="og:image" content="__SITE_ORIGIN__/assets/img/og.png" />
@@ -27,7 +27,7 @@
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="zh_CN" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0B0C0F" />
+    <meta name="theme-color" content="#F7F5F2" />
 
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png" />
     <link rel="apple-touch-icon" href="/assets/icon/apple-touch-180.png" />
@@ -39,6 +39,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Yomu",
+        "softwareVersion": "__VERSION__",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Android, iOS",
         "url": "__SITE_ORIGIN__/en/",
@@ -54,16 +55,16 @@
     <header class="nav">
       <div class="wrap">
         <a class="brand" href="/en/">
-          <img src="/assets/icon/apple-touch-180.png" alt="" width="30" height="30" />
+          <img src="/assets/icon/apple-touch-180.png" alt="" width="28" height="28" />
           <span>Yomu</span>
         </a>
         <nav class="nav-links" aria-label="Main">
-          <a href="#features">Features</a>
-          <a href="#shots">Screens</a>
-          <a href="#install">Install</a>
-          <a href="https://github.com/njuwuyuxin/Yomu">GitHub</a>
-          <a class="lang" href="/" hreflang="zh-CN" lang="zh-CN">中文</a>
-          <a class="nav-cta" href="https://github.com/njuwuyuxin/Yomu/releases/latest">Download</a>
+          <a class="nav-anchor" href="#reading">Reader</a>
+          <a class="nav-anchor" href="#sources">Sources</a>
+          <a class="nav-anchor" href="#install">Install</a>
+          <a class="nav-anchor" href="https://github.com/njuwuyuxin/Yomu">GitHub</a>
+          <a class="nav-lang" href="/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+          <a class="nav-cta" href="#install">Download</a>
         </nav>
       </div>
     </header>
@@ -72,201 +73,261 @@
       <section class="hero">
         <div class="wrap">
           <div class="hero-copy">
-            <p class="eyebrow">
-              <span class="ver">v__VERSION__</span>
-              <span>·</span>
-              <span>Android · iOS · E-Ink</span>
-            </p>
-            <h1>A native reader<br /><span class="grad">built for Komga</span></h1>
-            <p class="lede">
-              Your self-hosted comic server deserves a client that takes reading seriously.
-              Three layouts, a real page curl, e-ink tuning, and progress that survives a
-              dead network — no friction between you and the next chapter.
+            <h1>A local-first native comic reader</h1>
+            <p class="hero-lede">
+              Read local archives with no account, or mount WebDAV, SMB, and multiple Komga
+              servers in place. Single page, spread, and webtoon layouts tuned for phones,
+              tablets, and E-Ink.
             </p>
             <div class="cta-row">
-              <a class="btn btn-primary" href="https://github.com/njuwuyuxin/Yomu/releases/latest">
-                Download for Android
+              <a class="btn btn--ink" href="#install">Download for Android</a>
+              <a class="btn btn--card" href="https://github.com/njuwuyuxin/Yomu">
+                View source on GitHub
               </a>
-              <a class="btn btn-ghost" href="https://github.com/njuwuyuxin/Yomu">View source</a>
             </div>
-            <p class="hero-meta">Open source · MIT · No account needed for local comics</p>
+            <dl class="hero-facts" aria-label="Release summary">
+              <div>
+                <dt>Release</dt>
+                <dd class="fact-ver">v__VERSION__</dd>
+              </div>
+              <div>
+                <dt>Platforms</dt>
+                <dd>Android, E-Ink (iOS via Xcode)</dd>
+              </div>
+              <div>
+                <dt>License</dt>
+                <dd>MIT open source</dd>
+              </div>
+            </dl>
           </div>
           <div class="hero-visual">
-            <div class="phone">
+            <figure class="shot-mount">
               <img
                 src="/assets/img/library.webp"
                 width="720"
                 height="1600"
-                alt="Yomu shelf with a two-column cover grid and reading progress badges"
+                alt="Yomu library shelf showing a two-column manga cover grid, floating search bar, and translucent bottom navigation"
                 fetchpriority="high"
               />
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="reading">
+        <div class="wrap">
+          <div class="reading-grid">
+            <figure class="reading-figure">
+              <div class="shot-mount">
+                <img
+                  src="/assets/img/reader-curl.webp"
+                  width="720"
+                  height="1600"
+                  alt="Yomu single-page reader displaying a shader-rendered page curl over black-and-white manga artwork"
+                  loading="lazy"
+                />
+              </div>
+              <figcaption class="shot-caption">Shader page curl in single-page mode</figcaption>
+            </figure>
+
+            <div>
+              <div class="section-head">
+                <h2>Reading mechanics that stay out of your way</h2>
+                <p>Direction, spread pairing, and screen form factor default to what the book expects so you spend time reading instead of tuning settings.</p>
+              </div>
+              <ul class="ledger">
+                <li>
+                  <h3>Three layouts</h3>
+                  <p>Single page, two-page spread with automatic cover and wide-page detection plus manual offset control, and vertical webtoon with tiled texture caching and auto-scroll.</p>
+                </li>
+                <li>
+                  <h3>Page turns and inputs</h3>
+                  <p>Cylindrical shader page curl alongside slide, fade, and instant cuts. Five tap-zone presets, Android volume keys, keyboard shortcuts, and Bluetooth page turners.</p>
+                </li>
+                <li>
+                  <h3>Per-series memory</h3>
+                  <p>Margin cropping, zoom lock, edge-sampled backgrounds, reusable presets, page bookmarks, incognito mode, and stitched image export for spreads.</p>
+                </li>
+                <li>
+                  <h3>Dedicated E-Ink mode</h3>
+                  <p>Auto-detects Boox, Meebook, Hisense, and similar Android E-Ink devices to switch to zero animation, zero shadows, and pure black-on-white contrast.</p>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="stats" aria-label="At a glance">
-        <div class="wrap">
-          <div class="stat"><b>3 modes</b><span>Single page, spread, webtoon</span></div>
-          <div class="stat"><b>3 themes</b><span>Light, dark and e-ink</span></div>
-          <div class="stat"><b>Offline</b><span>Progress saved locally first</span></div>
-          <div class="stat"><b>2 languages</b><span>English and Simplified Chinese</span></div>
-        </div>
-      </section>
-
-      <section class="section" id="features">
+      <section class="section section--tonal" id="sources">
         <div class="wrap">
           <div class="section-head">
-            <h2>More than “it opens”</h2>
-            <p>Every detail from the page turn to progress reconciliation exists so you keep reading. None of it is a setting you have to discover.</p>
+            <h2>Local files, network mounts, and servers in one shelf</h2>
+            <p>Launch straight into your library without signing in. Reading Now gathers active books across every source while keeping catalogs cleanly partitioned.</p>
           </div>
 
-          <div class="cards">
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 6.5C10.5 5.2 8.6 4.5 6.5 4.5H4v14h2.5c2.1 0 4 .7 5.5 2 1.5-1.3 3.4-2 5.5-2H20v-14h-2.5c-2.1 0-4 .7-5.5 2Z" /><path d="M12 6.5v14" /></svg>
-              </span>
-              <h3>Three reading modes</h3>
-              <p>Single page, two-page spread, or vertical webtoon. Follows the series reading direction, and handles covers and wide pages automatically.</p>
+          <div class="sheets">
+            <article class="sheet">
+              <div class="sheet-head">
+                <svg class="sheet-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H11l2 2h4.5A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z" />
+                </svg>
+                <h3>Login-free local library</h3>
+              </div>
+              <p>
+                Import CBZ, ZIP, CBR, CB7, PDF, EPUB, CBT, and image folders. Mount external directories in place, parse <code>ComicInfo.xml</code>, split tall PDFs, merge scattered series, and pick custom covers.
+              </p>
             </article>
 
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z" /><path d="M14 3v5h5" /><path d="M5 21c4-1 7-4 9-9" /></svg>
-              </span>
-              <h3>A real page curl</h3>
-              <p>A shader-drawn corner curl with pan, fade and instant-cut options. Do not want motion? One tap turns it off.</p>
+            <article class="sheet">
+              <div class="sheet-head">
+                <svg class="sheet-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="6" rx="1.5" />
+                  <rect x="3" y="14" width="18" height="6" rx="1.5" />
+                  <path d="M7 7h.01M7 17h.01" />
+                </svg>
+                <h3>WebDAV and SMB mounts</h3>
+              </div>
+              <p>
+                Mount NAS, Alist, OpenList, Nextcloud, and Samba shares read-only in place. Stream archives and folders on demand with primary/fallback URL failover, HTTPS TOFU pinning, and one-tap local offline copies.
+              </p>
             </article>
 
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M7 21h10" /><path d="M7 9h10M7 13h6" /></svg>
-              </span>
-              <h3>E-ink first-class</h3>
-              <p>Zero animation, zero shadows, pure black-and-white contrast. Detects Boox, Meebook, Hisense and friends automatically.</p>
+            <article class="sheet">
+              <div class="sheet-head">
+                <svg class="sheet-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 9.5a14 14 0 0 1 19 0" />
+                  <path d="M6 13a9 9 0 0 1 12 0" />
+                  <path d="M9.5 16.5a4.5 4.5 0 0 1 5 0" />
+                  <path d="M12 19.5h.01" />
+                </svg>
+                <h3>Wi-Fi LAN transfer</h3>
+              </div>
+              <p>
+                Start a PIN-protected local HTTP upload page inside the app, drop archives from any desktop or tablet browser, and stream them directly into your library.
+              </p>
             </article>
 
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 4v10" /><path d="M8 10l4 4 4-4" /><path d="M4 19h16" /></svg>
-              </span>
-              <h3>Offline, still reading</h3>
-              <p>Progress lands in the local database first and syncs later. Browsed pages are cached quietly, whole books can be queued.</p>
-            </article>
-
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
-              </span>
-              <h3>Serious about connections</h3>
-              <p>Your password is only used to mint a revocable API key. Self-signed certificates are pinned by TOFU fingerprint.</p>
-            </article>
-
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 12h8" /><path d="M12 8v8" /></svg>
-              </span>
-              <h3>Servers stay separate</h3>
-              <p>Progress, downloads, pins and history are physically partitioned per server. Switching never mixes libraries.</p>
-            </article>
-
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5z" /><path d="M12 12v8" /><path d="M4 7.5 12 12l8-4.5" /></svg>
-              </span>
-              <h3>Local comics too</h3>
-              <p>CBZ / ZIP archives and image folders read directly — build a library, keep progress, manage collections without a server.</p>
-            </article>
-
-            <article class="card">
-              <span class="card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M5 20V12M11 20V6M17 20v-5" /><path d="M3 20h18" /></svg>
-              </span>
-              <h3>Reading stats</h3>
-              <p>Reading sessions are recorded locally: streaks and a twelve-week heatmap. The data never leaves your device.</p>
+            <article class="sheet">
+              <div class="sheet-head">
+                <svg class="sheet-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3l7 3v6c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6z" />
+                  <path d="M9.5 12l1.8 1.8 3.5-3.6" />
+                </svg>
+                <h3>Multiple Komga servers</h3>
+              </div>
+              <p>
+                Account login mints a revocable client API key without storing your password. Credentials live in OS Keychain or Keystore, progress writes locally first, and reverse-proxy subpaths work out of the box.
+              </p>
             </article>
           </div>
         </div>
       </section>
 
-      <section class="section" id="shots">
+      <section class="section section--board" id="craft">
         <div class="wrap">
-          <div class="section-head">
-            <h2>Screens</h2>
-            <p>App screenshots, no visual touch-ups.</p>
-          </div>
-          <div class="shots">
-            <figure class="shot">
-              <div class="phone">
-                <img
-                  src="/assets/img/library.webp"
-                  width="720"
-                  height="1600"
-                  alt="Shelf with a two-column cover grid, unread badges and progress"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption>Shelf: grid or list, filters, pins, unread badges</figcaption>
-            </figure>
-            <figure class="shot">
-              <div class="phone">
-                <img
-                  src="/assets/img/reader-curl.webp"
-                  width="720"
-                  height="1600"
-                  alt="Single-page reader with a curled page corner revealing the next page"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption>Reader: a real page curl in single-page mode</figcaption>
-            </figure>
+          <div class="board-grid">
+            <div class="section-head">
+              <h2>Built for long sessions and verifiable storage</h2>
+              <p>Database boundaries, cache budgets, and diagnostic logs stay explicit and local to your device.</p>
+            </div>
+
+            <ul class="board-list">
+              <li>
+                <h3>Tablet two-pane and high refresh</h3>
+                <p>Wide screens switch to two-pane shelves and series detail views with independent default layout rules, while Android requests the display's highest refresh rate.</p>
+              </li>
+              <li>
+                <h3>Three isolated databases</h3>
+                <p>Reading progress, local catalogs, and regenerable caches live in separate SQLite databases with native WebP/JPEG cover thumbnails, a 256 MB LRU image budget, and incremental vacuuming.</p>
+              </li>
+              <li>
+                <h3>Private stats and redacted logs</h3>
+                <p>Streaks and a 12-week reading heatmap stay strictly on device. Exportable diagnostic reports strip server hosts, credentials, and local paths before sharing.</p>
+              </li>
+              <li>
+                <h3>Clean distribution builds</h3>
+                <p>GitHub releases include SHA-256 verified in-app updates, while store builds strip install permissions and update UI at compile time.</p>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
 
       <section class="section" id="install">
         <div class="wrap">
-          <div class="install">
+          <div class="install-grid">
             <div>
               <div class="section-head">
-                <h2>Install</h2>
-                <p>Signed APKs live on GitHub Releases, split per ABI, with a SHA-256 checksum file alongside.</p>
+                <h2>Install Yomu</h2>
+                <p>Signed Android APKs are published on GitHub Releases, split per CPU architecture alongside a SHA-256 checksum file.</p>
               </div>
               <ol class="steps">
                 <li>
-                  <b>Download.</b> Grab the
-                  <a href="https://github.com/njuwuyuxin/Yomu/releases/latest">latest release</a>
-                  and pick an ABI below; universal works if you are unsure.
+                  <strong>Download an APK.</strong> Open
+                  <a href="https://github.com/njuwuyuxin/Yomu/releases/latest">GitHub Releases</a>
+                  and pick the matching ABI on the right, or choose <code>universal</code> if unsure.
                 </li>
                 <li>
-                  <b>Allow the install.</b> On first install, allow your browser to install apps from unknown sources.
+                  <strong>Start reading immediately.</strong> Allow unknown sources on first install, then import local files, mount external folders, or run Wi-Fi transfer with no account.
                 </li>
                 <li>
-                  <b>Point it at Komga.</b> Enter your server address, e.g.
-                  <code>http://192.168.1.10:25600</code>, then exchange your account for an API key or paste one you already have.
+                  <strong>Connect remote sources as needed.</strong> Add WebDAV or SMB mounts, or enter a Komga URL such as <code>http://192.168.1.10:25600</code> to mint an API key.
                 </li>
               </ol>
-              <p class="note">
-                <b>iOS:</b> not on the App Store yet. The repo ships an unsigned build; installing on a device requires signing it with Xcode yourself.
+              <p class="footnote">
+                <strong>iOS note:</strong> Not yet on the App Store. GitHub Actions produces an unsigned build that can be signed locally with Xcode for physical devices.
               </p>
             </div>
 
-            <div class="panel">
-              <h3>Pick a build</h3>
-              <table class="table">
-                <thead>
-                  <tr><th scope="col">ABI</th><th scope="col">Devices</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>arm64-v8a</td><td>Most modern phones, tablets and e-readers (recommended)</td></tr>
-                  <tr><td>armeabi-v7a</td><td>Older 32-bit devices and readers</td></tr>
-                  <tr><td>x86_64</td><td>x86 tablets and emulators</td></tr>
-                  <tr><td>universal</td><td>Use when unsure; largest download</td></tr>
-                </tbody>
-              </table>
-              <p class="note">
-                <b>Requires:</b> your own <a href="https://komga.org">Komga</a> server (or local comic files).
-                Yomu is a third-party client and is not affiliated with the Komga project.
+            <div class="spec-panel">
+              <div class="spec-panel-head">
+                <h3>Choose an Android package</h3>
+                <span class="spec-ver">v__VERSION__</span>
+              </div>
+              <div class="table-scroll">
+                <table class="spec-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">ABI</th>
+                      <th scope="col">Target devices</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>arm64-v8a</td>
+                      <td>Most modern Android phones, tablets, and E-Ink readers (recommended)</td>
+                    </tr>
+                    <tr>
+                      <td>armeabi-v7a</td>
+                      <td>Older 32-bit Android phones and legacy E-Ink readers</td>
+                    </tr>
+                    <tr>
+                      <td>x86_64</td>
+                      <td>x86 tablets and desktop emulators</td>
+                    </tr>
+                    <tr>
+                      <td>universal</td>
+                      <td>Combined multi-architecture APK when the device ABI is unknown</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="spec-actions">
+                <a
+                  class="btn btn--ink"
+                  href="https://github.com/njuwuyuxin/Yomu/releases/latest"
+                >
+                  Open GitHub Releases
+                </a>
+                <a
+                  class="btn btn--card"
+                  href="https://github.com/njuwuyuxin/Yomu/blob/main/CHANGELOG.md"
+                >
+                  Read changelog
+                </a>
+              </div>
+              <p class="footnote">
+                Yomu is an independent open-source client and is not affiliated with the <a href="https://komga.org">Komga</a> project.
               </p>
             </div>
           </div>
@@ -276,13 +337,13 @@
 
     <footer class="footer">
       <div class="wrap">
-        <p>© 2026 Yomu · Open source under MIT</p>
+        <p>Yomu v__VERSION__, open source under the MIT License</p>
         <div class="footer-links">
           <a href="https://github.com/njuwuyuxin/Yomu">GitHub</a>
           <a href="https://github.com/njuwuyuxin/Yomu/releases">Releases</a>
           <a href="https://github.com/njuwuyuxin/Yomu/blob/main/CHANGELOG.md">Changelog</a>
           <a href="https://komga.org">Komga</a>
-          <a class="lang" href="/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+          <a href="/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
         </div>
       </div>
     </footer>

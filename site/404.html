@@ -3,36 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>页面不存在 — Yomu</title>
+    <title>页面不存在 | Yomu</title>
+    <meta name="description" content="请求的页面不存在，请返回 Yomu 官网首页。" />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#0B0C0F" />
+    <meta name="theme-color" content="#F7F5F2" />
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/assets/icon/apple-touch-180.png" />
     <link rel="stylesheet" href="/assets/css/tokens.css" />
     <link rel="stylesheet" href="/assets/css/site.css" />
   </head>
   <body>
+    <a class="skip" href="#main">跳到正文</a>
+
     <header class="nav">
       <div class="wrap">
         <a class="brand" href="/">
-          <img src="/assets/icon/apple-touch-180.png" alt="" width="30" height="30" />
+          <img src="/assets/icon/apple-touch-180.png" alt="" width="28" height="28" />
           <span>Yomu</span>
         </a>
         <nav class="nav-links" aria-label="主导航">
-          <a class="lang" href="/en/" hreflang="en" lang="en">EN</a>
-          <a class="nav-cta" href="https://github.com/njuwuyuxin/Yomu/releases/latest">下载</a>
+          <a class="nav-lang" href="/en/" hreflang="en" lang="en">English</a>
+          <a class="nav-cta" href="/#install">下载</a>
         </nav>
       </div>
     </header>
 
-    <main class="notfound">
-      <p><code>404</code></p>
-      <h1>这一页不存在</h1>
-      <p style="color: var(--fg-muted)">
-        链接可能已经失效，或者地址打错了。
-      </p>
-      <div class="cta-row" style="justify-content: center">
-        <a class="btn btn-primary" href="/">回到首页</a>
-        <a class="btn btn-ghost" href="/en/">English</a>
+    <main id="main" class="notfound">
+      <h1>404：这一页不存在</h1>
+      <p>链接可能已经失效，或者地址输入有误。</p>
+      <p lang="en">Page not found. The link may be outdated or the address may have a typo.</p>
+      <div class="cta-row">
+        <a class="btn btn--ink" href="/">返回中文首页</a>
+        <a class="btn btn--card" href="/en/" hreflang="en" lang="en">English home</a>
       </div>
     </main>
   </body>

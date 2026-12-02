@@ -1,10 +1,12 @@
 name: Site
 
-# 官网（site/）的发布流水线：构建 = 替换两个占位符，发布 = 把 site/ 打成 artifact 交给 Pages。
-# 不建 gh-pages 分支，仓库里也不存任何构建产物。
+# 官网（site/）的构建校验与 GitHub Pages 发布流水线。
+# - Pull Request：执行构建与全量静态校验（占位符、CNAME、站内断链、零 JS/第三方请求、XML/JSON-LD），不部署。
+# - Push to main / 手动触发：构建并校验通过后，把干净的输出目录 build/site 打成 artifact 交给 Pages 发布。
+# - 不建 gh-pages 分支，仓库里也不存构建产物；site/README.md 与 site/DESIGN.md 不会泄露到线上域名。
 #
-# 域名真值只有两处：下面 env 的 SITE_ORIGIN，和 site/CNAME。
-# 版本号真值只有一处：apps/app/pubspec.yaml（打 tag 前该改的地方）。
+# 域名真值两处（脚本会自动强校验二者一致）：env.SITE_ORIGIN 与 site/CNAME。
+# 版本号真值一处：apps/app/pubspec.yaml。
 
 on:
   push:
@@ -12,6 +14,13 @@ on:
     paths:
       - 'site/**'
       - 'apps/app/pubspec.yaml'
+      - 'tool/site_build.py'
+      - '.github/workflows/site.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'apps/app/pubspec.yaml'
+      - 'tool/site_build.py'
       - '.github/workflows/site.yml'
   workflow_dispatch:
 
@@ -20,56 +29,48 @@ permissions:
   pages: write
   id-token: write
 
-# 同一时间只允许一次 Pages 发布，且不打断正在进行的部署。
+# 同一时间只允许一次 Pages 发布，且不打断正在进行的部署；PR 校验按分支独立并发。
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('site-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   SITE_ORIGIN: https://yomu.yasai.site
-  # 需要做占位符替换的文件清单。sed 与校验共用这一份，避免两边漂移。
-  SITE_FILES: site/index.html site/en/index.html site/404.html site/sitemap.xml site/robots.txt
 
 jobs:
   build:
-    name: Build artifact
+    name: Build & verify site
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # 让 sitemap.xml 的 lastmod 读取最近一次 site/ 或 pubspec.yaml 提交日期
+          fetch-depth: 0
 
-      - name: Inject version and origin
+      - name: Build and verify static output
         run: |
           set -euo pipefail
-          VERSION="$(grep -E '^version:' apps/app/pubspec.yaml | head -n1 | awk '{print $2}' | tr -d '\r')"
-          VERSION="${VERSION%%+*}"
-          echo "version=${VERSION}"
-          echo "origin=${SITE_ORIGIN}"
-          sed -i \
-            "s|__SITE_ORIGIN__|${SITE_ORIGIN}|g; s|__VERSION__|${VERSION}|g" \
-            ${SITE_FILES}
-
-      # 注意只查 SITE_FILES：site/README.md 里为了说明机制本身就写着这两个占位符。
-      - name: Verify placeholders are gone
-        run: |
-          set -euo pipefail
-          if grep -n -e '__SITE_ORIGIN__' -e '__VERSION__' ${SITE_FILES}; then
-            echo "::error::上面这些文件里还有未替换的占位符"
-            exit 1
-          fi
+          python3 tool/site_build.py \
+            --out build/site \
+            --origin "${SITE_ORIGIN}" \
+            --check
 
       - name: Configure Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
-      # artifact 的目录结构就是 URL 结构：site/en/index.html -> /en/。
-      - name: Upload artifact
+      # artifact 的目录结构就是 URL 结构：build/site/en/index.html -> /en/。
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: build/site
 
   deploy:
     name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10

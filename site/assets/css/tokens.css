@@ -1,50 +1,141 @@
-/* 设计 token：色值来自 packages/yomu_design_system/lib/src/themes.dart 的 AppTheme.seed
-   与同包 components/series_tile.dart 的封面调色盘。改品牌色时两边一起改。
-   间距 / 圆角沿用 AppSpacing、AppRadii 的刻度，只是搬到 CSS 变量里。 */
+/* 设计 token：基于 site/DESIGN.md（theme:coral 定制版）。
+   暖棉纸 + 墨色 + 朱红印章点缀，呼应 Yomu 应用图标（米纸、墨书、朱印）
+   与浅色阅读画布；组件样式层（site.css）不写任何裸色值或字体名。 */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --brand: #4f6bff;
-  --brand-light: #8fa2ff;
-  --brand-soft: rgba(79, 107, 255, 0.14);
-  --teal: #2fa37c;
-  --violet: #8a4fbf;
-  --amber: #b4622f;
-  --rose: #b03a4a;
-  --steel: #3c7a9e;
+  /* 纸面色阶（OKLCH 暖棉纸） */
+  --color-paper: oklch(97% 0.006 55);
+  --color-paper-2: oklch(94.5% 0.007 55);
+  --color-paper-3: oklch(91.5% 0.009 55);
+  --color-cotton: oklch(98.8% 0.0045 80);
+  --color-desk: oklch(94.3% 0.008 64);
+  --color-paper-bar: oklch(97% 0.006 55 / 0.86);
 
-  --bg: #0b0c0f;
-  --bg-elev: #121419;
-  --bg-elev-2: #171a21;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --fg: #f3f5f9;
-  --fg-muted: #9ba3b4;
-  --fg-dim: #6e7686;
+  /* 墨色文字（WCAG AA 对比度：ink > 14:1, ink-2 > 11:1, muted > 5.5:1） */
+  --color-ink: oklch(21% 0.012 38);
+  --color-ink-2: oklch(29% 0.013 40);
+  --color-print: oklch(23% 0.012 38);
+  --color-muted: oklch(47% 0.013 45);
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 20px;
-  --r-xl: 28px;
-  --r-pill: 999px;
+  /* 细线 */
+  --color-rule: oklch(87% 0.009 55);
+  --color-rule-2: oklch(81% 0.011 55);
+  --color-code-bg: oklch(92.5% 0.008 55);
 
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
-  --s-7: 48px;
-  --s-8: 64px;
-  --s-9: 96px;
+  /* 朱红印章点缀（克制用于焦点环、链接悬停与版本标记；5.2:1 on paper） */
+  --color-accent: oklch(74% 0.125 30);
+  --color-accent-ink: oklch(21% 0.012 38);
+  --color-accent-2: oklch(52% 0.165 29);
+  --color-paid: oklch(52% 0.165 29);
+  --color-focus: oklch(52% 0.165 29);
 
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC",
+  /* 墨色对比带（整页唯一一块深墨底区） */
+  --color-board: oklch(21.5% 0.011 40);
+  --color-board-surface: oklch(26% 0.011 40);
+  --color-board-type: oklch(96.5% 0.006 70);
+  --color-board-muted: oklch(76% 0.01 60);
+  --color-board-rule: oklch(34% 0.011 42);
+  --color-board-focus: oklch(78% 0.115 30);
+
+  /* 单一光源阴影与纸边（左上日光、向右投射） */
+  --shade: 32% 0.03 50;
+  --lit: 100% 0.005 80;
+  --deep: 7% 0.01 40;
+  --edge-stock:
+    inset 0 1px 0 oklch(var(--lit) / 0.9),
+    inset 0 -1px 0 oklch(var(--shade) / 0.07),
+    0 0 0 0.5px oklch(var(--shade) / 0.22),
+    0 1px 0 oklch(var(--shade) / 0.12);
+  --edge-stock-hover:
+    inset 0 1px 0 oklch(var(--lit) / 0.95),
+    inset 0 -1px 0 oklch(var(--shade) / 0.09),
+    0 0 0 0.5px oklch(var(--shade) / 0.32),
+    0 1px 0 oklch(var(--shade) / 0.16);
+  --cast-stock: 6px 5px 10px -6px oklch(var(--shade) / 0.3);
+  --cast-stock-lift: 12px 10px 18px -8px oklch(var(--shade) / 0.3);
+  --cast-mount: 14px 16px 34px -16px oklch(var(--shade) / 0.36);
+  --edge-shot: 0 0 0 0.5px oklch(var(--shade) / 0.16);
+  --text-press-light: 0.5px 0.75px 0 var(--color-cotton);
+  --text-press-ink: 0 -0.75px 0 var(--color-ink);
+
+  /* 桌面细微纸纤纹理（内联 data-URI，零外部请求，遵循 <= 0.08 预算） */
+  --texture-opacity: 0.06;
+  --tex-desk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.18 0 0 0 0 0.14 0 0 0 0 0.1 0 0 0 9 -4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+
+  /* 字体栈：先西后中，兼顾主流系统，零外部字体请求 */
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica,
+    Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans CN",
     sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas,
-    "Liberation Mono", monospace;
+  --font-body: var(--font-display);
+  --font-outlier:
+    "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
 
+  /* 四档字号（全部 >= 14px，层级优先靠字重、墨色与留白） */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: clamp(1.375rem, 2.2vw, 1.75rem);
+  --text-display: clamp(1.875rem, 3.6vw, 2.875rem);
+
+  --display-weight: 600;
+  --tracking-display: -0.025em;
+  --tracking-heading: -0.02em;
+
+  /* 同心圆角刻度（4px 网格，内圆角 = 外圆角 - 间距） */
+  --radius-xs: 4px;
+  --radius-stock: 8px;
+  --radius-panel: 16px;
+  --radius-frame: 24px;
+  --radius-pill: 999px;
+
+  /* 细线宽度（高分屏 0.5px，低分屏回退 1px） */
+  --rule-hair: 1px;
+
+  /* 4px 间距网格 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --space-9: 64px;
+  --space-10: 96px;
+
+  /* 动效（克制、仅用于真实状态反馈） */
+  --dur-short: 180ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 布局尺寸 */
   --shell: 1120px;
   --nav-h: 64px;
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    --rule-hair: 0.5px;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

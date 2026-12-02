@@ -68,7 +68,7 @@
 | `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
 | `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
-| `site.yml` | push to main（`site/**`、`apps/app/pubspec.yaml`、自身）、手动 | `ubuntu-latest` | 从 `pubspec.yaml` 取版本号、从 `env.SITE_ORIGIN` 取域名，`sed` 替换 `site/` 的 `__VERSION__` / `__SITE_ORIGIN__`（残留即失败）→ `upload-pages-artifact` 打包 `site/` → `deploy-pages` 发布到 <https://yomu.yasai.site> |
+| `site.yml` | push to main、PR（`site/**`、`apps/app/pubspec.yaml`、`tool/site_build.py`、自身）、手动 | `ubuntu-latest` | 调用 `python3 tool/site_build.py --out build/site --origin "$SITE_ORIGIN" --check`：从 `pubspec.yaml` 注入版本、从 git 注入 `lastmod`、过滤仓库文档（`README.md` / `DESIGN.md`）并强校验占位符清零、`CNAME` 一致、站内无断链、零 JS/第三方请求与 XML/JSON-LD 合法；非 PR 场景打包 `build/site` 并 `deploy-pages` 发布到 <https://yomu.yasai.site> |
 
 **为什么黄金图单独留在 Windows、其余门禁放到 Ubuntu**：黄金图基线以 Windows 为唯一平台（`AGENTS.md` 的约定），在 Linux/macOS 上跑会因字体光栅化差异失配；但 Windows runner 的 Flutter 环境恢复与全量单测显著慢于 Ubuntu，因此把非黄金门禁与全量测试拆到 `ubuntu-latest` 与 `windows-latest` 并行执行，大幅缩短单次 CI 墙钟时间。两端都走同一个 `tool/ci.dart`（`check --no-goldens` 与 `check-golden`），本地仍只需跑 `dart run tool/ci.dart check`。
 
