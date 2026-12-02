@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/picker_sheet_shell.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -54,16 +56,28 @@ class _LocalAutoOrganizeSheetState
   }
 
   Future<void> _load() async {
-    final list = await ref
-        .read(localCatalogMutatorProvider)
+    final result = await ref
+        .read(localCatalogActionsProvider)
         .analyzeAutoOrganizeSuggestions();
     if (!mounted) return;
-    setState(() {
-      _suggestions = list;
-      _selected
-        ..clear()
-        ..addAll(List<int>.generate(list.length, (int i) => i));
-    });
+    switch (result) {
+      case ActionSuccess<List<SeriesMergeSuggestion>>(value: final list):
+        setState(() {
+          _suggestions = list;
+          _selected
+            ..clear()
+            ..addAll(List<int>.generate(list.length, (int i) => i));
+        });
+      case ActionCancelled<List<SeriesMergeSuggestion>>():
+        setState(() => _suggestions = const <SeriesMergeSuggestion>[]);
+      case ActionFailure<List<SeriesMergeSuggestion>>(:final failure):
+        setState(() => _suggestions = const <SeriesMergeSuggestion>[]);
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
+    }
   }
 
   Future<void> _editTitle(int index, String currentTitle) async {
@@ -117,10 +131,23 @@ class _LocalAutoOrganizeSheetState
             reason: list[i].reason,
           ),
     ];
-    final applied = await ref
-        .read(localCatalogMutatorProvider)
+    final result = await ref
+        .read(localCatalogActionsProvider)
         .applyAutoOrganizeSuggestions(chosen);
-    if (mounted) Navigator.of(context).pop(applied);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<int>(value: final applied):
+        Navigator.of(context).pop(applied);
+      case ActionCancelled<int>():
+        setState(() => _applying = false);
+      case ActionFailure<int>(:final failure):
+        setState(() => _applying = false);
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
+    }
   }
 
   @override

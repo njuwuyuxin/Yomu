@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -20,18 +22,25 @@ Future<bool> pickAndMergeLocalSeries(
     excludeSeriesIds: <String>{sourceSeries.id},
   );
   if (pick is! ExistingLocalSeriesPick) return false;
-  await ref
-      .read(localCatalogMutatorProvider)
+  final result = await ref
+      .read(localCatalogActionsProvider)
       .mergeSeries(
         sourceSeriesIds: <String>[sourceSeries.id, pick.series.id],
         targetSeriesId: pick.series.id,
       );
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(l10n.mergeSeriesIntoSuccess(pick.series.title))),
-    );
-  return true;
+  switch (result) {
+    case ActionSuccess<void>():
+      showActionSnackBar(
+        messenger,
+        l10n.mergeSeriesIntoSuccess(pick.series.title),
+      );
+      return true;
+    case ActionCancelled<void>():
+      return false;
+    case ActionFailure<void>(:final failure):
+      showFailureSnackBar(messenger, l10n, failure);
+      return false;
+  }
 }
 
 /// 选择目标系列（或新建系列）并将指定本地书籍移入其中。
@@ -41,9 +50,9 @@ Future<({bool moved, Set<String> emptiedSeriesIds})> pickAndMoveLocalBooks(
   required List<String> bookIds,
   required String currentSeriesId,
 }) async {
-  if (bookIds.isEmpty) {
-    return (moved: false, emptiedSeriesIds: const <String>{});
-  }
+  const notMoved = (moved: false, emptiedSeriesIds: <String>{});
+  if (bookIds.isEmpty) return notMoved;
+
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final pick = await showLocalSeriesPickerSheet(
@@ -53,37 +62,53 @@ Future<({bool moved, Set<String> emptiedSeriesIds})> pickAndMoveLocalBooks(
     excludeSeriesIds: <String>{currentSeriesId},
     allowCreateNew: true,
   );
-  if (pick == null) {
-    return (moved: false, emptiedSeriesIds: const <String>{});
-  }
+  if (pick == null) return notMoved;
 
-  final mutator = ref.read(localCatalogMutatorProvider);
+  final actions = ref.read(localCatalogActionsProvider);
   final String targetTitle;
   final Set<String> emptied;
   switch (pick) {
     case ExistingLocalSeriesPick(:final series):
       targetTitle = series.title;
-      emptied = await mutator.moveBooksToSeries(
+      final result = await actions.moveBooksToSeries(
         bookIds: bookIds,
         targetSeriesId: series.id,
       );
+      switch (result) {
+        case ActionSuccess<Set<String>>(:final value):
+          emptied = value;
+        case ActionCancelled<Set<String>>():
+          return notMoved;
+        case ActionFailure<Set<String>>(:final failure):
+          showFailureSnackBar(messenger, l10n, failure);
+          return notMoved;
+      }
     case NewLocalSeriesPick(:final title):
-      final created = await mutator.moveBooksToNewSeries(
+      final result = await actions.moveBooksToNewSeries(
         bookIds: bookIds,
         title: title,
       );
-      if (created == null) {
-        return (moved: false, emptiedSeriesIds: const <String>{});
+      switch (result) {
+        case ActionSuccess<
+          ({String newSeriesId, Set<String> emptiedSeriesIds})?
+        >(:final value):
+          if (value == null) return notMoved;
+          targetTitle = title;
+          emptied = value.emptiedSeriesIds;
+        case ActionCancelled<
+          ({String newSeriesId, Set<String> emptiedSeriesIds})?
+        >():
+          return notMoved;
+        case ActionFailure<
+          ({String newSeriesId, Set<String> emptiedSeriesIds})?
+        >(:final failure):
+          showFailureSnackBar(messenger, l10n, failure);
+          return notMoved;
       }
-      targetTitle = title;
-      emptied = created.emptiedSeriesIds;
   }
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(l10n.movedBooksToSeries(bookIds.length, targetTitle)),
-      ),
-    );
+  showActionSnackBar(
+    messenger,
+    l10n.movedBooksToSeries(bookIds.length, targetTitle),
+  );
   return (moved: true, emptiedSeriesIds: emptied);
 }

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/shelf_view_options.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_cover_actions_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/local_series_cover_tiles.dart';
 import 'package:yomu/src/widgets/picker_sheet_shell.dart';
 import 'package:yomu/src/widgets/shelf_views.dart';
@@ -55,19 +57,27 @@ class _LocalSeriesCoverSheetState extends ConsumerState<LocalSeriesCoverSheet> {
     if (_busy) return;
     unawaited(AppHaptics.selection());
     setState(() => _busy = true);
-    final ok = await ref
-        .read(localCatalogMutatorProvider)
+    final result = await ref
+        .read(localCoverActionsProvider)
         .setSeriesCoverFromBook(seriesId: widget.series.id, bookId: book.id);
     if (!mounted) return;
-    if (ok) {
-      Navigator.of(context).pop(true);
-      return;
+    switch (result) {
+      case ActionSuccess<bool>(value: true):
+        Navigator.of(context).pop(true);
+      case ActionSuccess<bool>(value: false) || ActionCancelled<bool>():
+        setState(() => _busy = false);
+        showActionSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context).setCoverFailed,
+        );
+      case ActionFailure<bool>(:final failure):
+        setState(() => _busy = false);
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
     }
-    setState(() => _busy = false);
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.setCoverFailed)));
   }
 
   Future<void> _uploadCustomImage() async {
@@ -77,27 +87,27 @@ class _LocalSeriesCoverSheetState extends ConsumerState<LocalSeriesCoverSheet> {
       _busy = true;
       _uploading = true;
     });
-    final outcome = await ref
-        .read(localCatalogMutatorProvider)
+    final result = await ref
+        .read(localCoverActionsProvider)
         .pickAndSetSeriesCustomCover(seriesId: widget.series.id);
     if (!mounted) return;
-    switch (outcome) {
-      case SeriesCoverPickOutcome.updated:
+    switch (result) {
+      case ActionSuccess<void>():
         Navigator.of(context).pop(true);
-      case SeriesCoverPickOutcome.cancelled:
+      case ActionCancelled<void>():
         setState(() {
           _busy = false;
           _uploading = false;
         });
-      case SeriesCoverPickOutcome.failed:
+      case ActionFailure<void>():
         setState(() {
           _busy = false;
           _uploading = false;
         });
-        final l10n = AppLocalizations.of(context);
-        ScaffoldMessenger.maybeOf(context)
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(l10n.setCoverFailed)));
+        showActionSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context).setCoverFailed,
+        );
     }
   }
 

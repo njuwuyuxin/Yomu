@@ -9,7 +9,8 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
+import 'package:yomu/src/providers/local_cover_actions_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
@@ -79,11 +80,18 @@ void main() {
         seriesIds: const <String>['local:s_1', 'local:s_2'],
       );
 
-      final mutator = container.read(localCatalogMutatorProvider);
-      await mutator.mergeSeries(
-        sourceSeriesIds: const <String>['local:s_1', 'local:s_2', 'local:s_3'],
-        targetSeriesId: 'local:s_1',
-        mergedTitle: '迷宫饭',
+      final actions = container.read(localCatalogActionsProvider);
+      expect(
+        (await actions.mergeSeries(
+          sourceSeriesIds: const <String>[
+            'local:s_1',
+            'local:s_2',
+            'local:s_3',
+          ],
+          targetSeriesId: 'local:s_1',
+          mergedTitle: '迷宫饭',
+        )).isSuccess,
+        isTrue,
       );
 
       final allSeries = (await db.queryLocalSeries()).items;
@@ -99,7 +107,7 @@ void main() {
       );
 
       // 修改系列阅读方向与作者，并修正三本书的卷号 1, 2, 3
-      await mutator.editSeries(
+      await actions.editSeries(
         'local:s_1',
         title: '迷宫饭（精校）',
         authors: const <String>['九井谅子'],
@@ -107,19 +115,19 @@ void main() {
         summary: '地下城美食冒险',
         readingDirection: ReadingDirection.rightToLeft,
       );
-      await mutator.editBook(
+      await actions.editBook(
         'local:b_1',
         seriesId: 'local:s_1',
         name: '第 1 卷',
         number: '1',
       );
-      await mutator.editBook(
+      await actions.editBook(
         'local:b_2',
         seriesId: 'local:s_1',
         name: '第 2 卷',
         number: '2',
       );
-      await mutator.editBook(
+      await actions.editBook(
         'local:b_3',
         seriesId: 'local:s_1',
         name: '番外篇',
@@ -139,10 +147,10 @@ void main() {
       ]);
 
       // 将番外篇拆出为独立系列
-      final splitSeriesId = await mutator.splitBookToOwnSeries(
+      final splitSeriesId = (await actions.splitBookToOwnSeries(
         'local:b_3',
         currentSeriesId: 'local:s_1',
-      );
+      )).valueOrNull;
       expect(splitSeriesId, isNotNull);
       expect(splitSeriesId, isNot('local:s_1'));
       expect((await db.localSeriesById('local:s_1'))?.booksCount, 2);
@@ -204,13 +212,15 @@ void main() {
       final libRepo = container.read(localLibraryRepositoryProvider);
       expect((await libRepo.seriesCover('local:s_cov'))?.last, 1);
 
-      final ok = await container
-          .read(localCatalogMutatorProvider)
-          .setCustomCoverFromPageBytes(
-            bookId: 'local:b_cov',
-            seriesId: 'local:s_cov',
-            pageNumber: 2,
-          );
+      final ok =
+          (await container
+                  .read(localCoverActionsProvider)
+                  .setCoverFromBookPage(
+                    bookId: 'local:b_cov',
+                    seriesId: 'local:s_cov',
+                    pageNumber: 2,
+                  ))
+              .valueOrNull;
       expect(ok, isTrue);
 
       final updatedCover = await libRepo.seriesCover('local:s_cov');

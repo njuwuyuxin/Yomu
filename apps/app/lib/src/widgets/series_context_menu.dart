@@ -5,18 +5,21 @@ import 'package:go_router/go_router.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 import 'package:yomu/src/l10n/failure_text.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
 import 'package:yomu/src/providers/pinned_series_provider.dart';
 import 'package:yomu/src/providers/series_read_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/screens/series_detail_args.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/collection_picker_sheet.dart';
 import 'package:yomu/src/widgets/context_menu.dart';
+import 'package:yomu/src/widgets/local_delete_dialog.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
 import 'package:yomu/src/widgets/local_series_cover_sheet.dart';
-import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
+import 'package:yomu/src/widgets/local_series_organize_actions.dart';
 import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -166,8 +169,11 @@ Future<void> showSeriesMenu(
     case SeriesMenuAction.deleteFromDevice:
       final confirmed = await confirmDeleteLocalItems(context, count: 1);
       if (!confirmed) return;
-      await ref.read(localCatalogMutatorProvider).deleteSeries(<String>[
-        series.id,
-      ]);
+      final result = await ref.read(localCatalogActionsProvider).deleteSeries(
+        <String>[series.id],
+      );
+      if (result case ActionFailure<int>(:final failure)) {
+        showFailureSnackBar(messenger, l10n, failure);
+      }
   }
 }

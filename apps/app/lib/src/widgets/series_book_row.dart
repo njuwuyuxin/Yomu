@@ -2,25 +2,24 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/data/shelf_failure.dart';
-import 'package:yomu/src/l10n/failure_text.dart';
-import 'package:yomu/src/providers/book_read_provider.dart';
-import 'package:yomu/src/providers/download_policy_gate.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/book_actions_provider.dart';
 import 'package:yomu/src/providers/external_roots_providers.dart';
 import 'package:yomu/src/providers/library_providers.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/book_download_button.dart';
 import 'package:yomu/src/widgets/context_menu.dart';
 import 'package:yomu/src/widgets/cover_image.dart';
-import 'package:yomu/src/widgets/scoped_source_scope.dart';
+import 'package:yomu/src/widgets/local_delete_dialog.dart';
 import 'package:yomu/src/widgets/local_metadata_sheets.dart';
-import 'package:yomu/src/widgets/local_series_picker_sheet.dart';
+import 'package:yomu/src/widgets/local_series_organize_actions.dart';
 import 'package:yomu/src/widgets/readlist_picker_sheet.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:yomu/src/widgets/scoped_source_scope.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 
 /// 一本书：封图 + 标题 + 页数/已读状态，点进去读。
 ///
@@ -151,7 +150,7 @@ class SeriesBookRow extends ConsumerWidget {
     );
   }
 
-  /// 长按一本书：加入/移出阅读列表、标记已读/未读；在系列页还可以"标记之前所有"。
+  /// 长按一本书：展示上下文菜单并把动作派发给 [BookActionsController]。
   Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final caps = ref.read(
@@ -165,77 +164,92 @@ class SeriesBookRow extends ConsumerWidget {
         : false;
     if (!context.mounted) return;
     unawaited(AppHaptics.light());
-    // 用枚举而不是 bool：单本和"之前所有"是两组不同的动作，
-    // 以前两组共用一个 true/false，点"之前所有"会被当成"标记这一本"（踩过）。
+
     final action = await showContextMenu<BookMenuAction>(
       context: context,
       anchor: context,
-      entries: <ContextMenuEntry<BookMenuAction>>[
-        if (onRemoveFromReadList != null)
-          ContextMenuEntry(
-            value: BookMenuAction.removeFromReadList,
-            label: l10n.removeFromReadList,
-            icon: Icons.playlist_remove,
-          ),
-        ContextMenuEntry(
-          value: BookMenuAction.addToReadList,
-          label: l10n.addToReadList,
-          icon: Icons.playlist_add,
-        ),
-        ContextMenuEntry(
-          value: BookMenuAction.markRead,
-          label: l10n.bookMarkRead,
-          icon: Icons.done,
-        ),
-        ContextMenuEntry(
-          value: BookMenuAction.markUnread,
-          label: l10n.bookMarkUnread,
-          icon: Icons.remove_done,
-        ),
-        if (onMarkPrevious != null) ...<ContextMenuEntry<BookMenuAction>>[
-          ContextMenuEntry(
-            value: BookMenuAction.markPreviousRead,
-            label: l10n.markPreviousRead,
-            icon: Icons.done_all,
-          ),
-          ContextMenuEntry(
-            value: BookMenuAction.markPreviousUnread,
-            label: l10n.markPreviousUnread,
-            icon: Icons.remove_done,
-          ),
-        ],
-        if (caps.canMutateCatalog) ...<ContextMenuEntry<BookMenuAction>>[
-          if (isRemoteMounted)
-            ContextMenuEntry(
-              value: BookMenuAction.saveOfflineToDevice,
-              label: l10n.saveRemoteBookOffline,
-              icon: Icons.download_for_offline_outlined,
-            ),
-          ContextMenuEntry(
-            value: BookMenuAction.moveToSeries,
-            label: l10n.moveBookToSeries,
-            icon: Icons.drive_file_move_outlined,
-          ),
-          ContextMenuEntry(
-            value: BookMenuAction.editMetadata,
-            label: l10n.editMetadata,
-            icon: Icons.edit_outlined,
-          ),
-          ContextMenuEntry(
-            value: BookMenuAction.splitSeries,
-            label: l10n.splitIntoOwnSeries,
-            icon: Icons.call_split,
-          ),
-          ContextMenuEntry(
-            value: BookMenuAction.deleteFromDevice,
-            label: l10n.deleteFromDevice,
-            icon: Icons.delete_outline,
-          ),
-        ],
-      ],
+      entries: _buildMenuEntries(l10n, caps, isRemoteMounted: isRemoteMounted),
     );
     if (action == null || !context.mounted) return;
+    await _dispatchMenuAction(context, ref, l10n, action);
+  }
+
+  List<ContextMenuEntry<BookMenuAction>> _buildMenuEntries(
+    AppLocalizations l10n,
+    SourceCapabilities caps, {
+    required bool isRemoteMounted,
+  }) => <ContextMenuEntry<BookMenuAction>>[
+    if (onRemoveFromReadList != null)
+      ContextMenuEntry(
+        value: BookMenuAction.removeFromReadList,
+        label: l10n.removeFromReadList,
+        icon: Icons.playlist_remove,
+      ),
+    ContextMenuEntry(
+      value: BookMenuAction.addToReadList,
+      label: l10n.addToReadList,
+      icon: Icons.playlist_add,
+    ),
+    ContextMenuEntry(
+      value: BookMenuAction.markRead,
+      label: l10n.bookMarkRead,
+      icon: Icons.done,
+    ),
+    ContextMenuEntry(
+      value: BookMenuAction.markUnread,
+      label: l10n.bookMarkUnread,
+      icon: Icons.remove_done,
+    ),
+    if (onMarkPrevious != null) ...<ContextMenuEntry<BookMenuAction>>[
+      ContextMenuEntry(
+        value: BookMenuAction.markPreviousRead,
+        label: l10n.markPreviousRead,
+        icon: Icons.done_all,
+      ),
+      ContextMenuEntry(
+        value: BookMenuAction.markPreviousUnread,
+        label: l10n.markPreviousUnread,
+        icon: Icons.remove_done,
+      ),
+    ],
+    if (caps.canMutateCatalog) ...<ContextMenuEntry<BookMenuAction>>[
+      if (isRemoteMounted)
+        ContextMenuEntry(
+          value: BookMenuAction.saveOfflineToDevice,
+          label: l10n.saveRemoteBookOffline,
+          icon: Icons.download_for_offline_outlined,
+        ),
+      ContextMenuEntry(
+        value: BookMenuAction.moveToSeries,
+        label: l10n.moveBookToSeries,
+        icon: Icons.drive_file_move_outlined,
+      ),
+      ContextMenuEntry(
+        value: BookMenuAction.editMetadata,
+        label: l10n.editMetadata,
+        icon: Icons.edit_outlined,
+      ),
+      ContextMenuEntry(
+        value: BookMenuAction.splitSeries,
+        label: l10n.splitIntoOwnSeries,
+        icon: Icons.call_split,
+      ),
+      ContextMenuEntry(
+        value: BookMenuAction.deleteFromDevice,
+        label: l10n.deleteFromDevice,
+        icon: Icons.delete_outline,
+      ),
+    ],
+  ];
+
+  Future<void> _dispatchMenuAction(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+    BookMenuAction action,
+  ) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final actions = ref.read(bookActionsControllerProvider);
     switch (action) {
       case BookMenuAction.removeFromReadList:
         await onRemoveFromReadList?.call();
@@ -250,19 +264,14 @@ class SeriesBookRow extends ConsumerWidget {
       case BookMenuAction.markPreviousUnread:
         await onMarkPrevious?.call(read: false);
       case BookMenuAction.saveOfflineToDevice:
-        try {
-          final saved = await ref.read(saveRemoteBookOfflineActionProvider)(
-            book.id,
-          );
-          if (saved) {
-            messenger?.showSnackBar(
-              SnackBar(content: Text(l10n.saveRemoteBookOfflineDone)),
-            );
-          }
-        } on Exception {
-          messenger?.showSnackBar(
-            SnackBar(content: Text(l10n.saveRemoteBookOfflineFailed)),
-          );
+        final result = await actions.saveRemoteBookOffline(book.id);
+        switch (result) {
+          case ActionSuccess<bool>(value: true):
+            showActionSnackBar(messenger, l10n.saveRemoteBookOfflineDone);
+          case ActionSuccess<bool>(value: false) || ActionCancelled<bool>():
+            break;
+          case ActionFailure<bool>():
+            showActionSnackBar(messenger, l10n.saveRemoteBookOfflineFailed);
         }
       case BookMenuAction.moveToSeries:
         final res = await pickAndMoveLocalBooks(
@@ -274,44 +283,35 @@ class SeriesBookRow extends ConsumerWidget {
         if (res.moved &&
             res.emptiedSeriesIds.contains(book.seriesId) &&
             context.mounted) {
-          Navigator.of(context).maybePop();
+          await Navigator.of(context).maybePop();
         }
       case BookMenuAction.editMetadata:
         await showEditLocalBookDialog(context, ref, book);
       case BookMenuAction.splitSeries:
-        await ref
-            .read(localCatalogMutatorProvider)
-            .splitBookToOwnSeries(book.id, currentSeriesId: book.seriesId);
+        final result = await actions.splitLocalBook(book);
+        if (result case ActionFailure<String?>(:final failure)) {
+          showFailureSnackBar(messenger, l10n, failure);
+        }
       case BookMenuAction.deleteFromDevice:
         final confirmed = await confirmDeleteLocalItems(context, count: 1);
         if (!confirmed) return;
-        final seriesRemoved = await ref
-            .read(localCatalogMutatorProvider)
-            .deleteBook(book.id, seriesId: book.seriesId);
-        if (seriesRemoved && context.mounted) {
-          Navigator.of(context).maybePop();
+        final result = await actions.deleteLocalBook(book);
+        switch (result) {
+          case ActionSuccess<bool>(value: true):
+            if (context.mounted) await Navigator.of(context).maybePop();
+          case ActionSuccess<bool>(value: false) || ActionCancelled<bool>():
+            break;
+          case ActionFailure<bool>(:final failure):
+            showFailureSnackBar(messenger, l10n, failure);
         }
       case BookMenuAction.markRead:
       case BookMenuAction.markUnread:
-        try {
-          await ref
-              .read(bookReadProvider.notifier)
-              .setRead(
-                book.id,
-                read: action == BookMenuAction.markRead,
-                pagesCount: book.pagesCount,
-                seriesId: book.seriesId,
-                sourceKey: book.sourceKey,
-              );
-          if (!context.mounted) return;
-          // "读完自动删除"（DLD-01）：标记已读后按策略删掉这一本的下载。
-          if (action == BookMenuAction.markRead) {
-            await maybeDeleteReadDownload(ref, book);
-          }
-        } on ShelfFailure catch (failure) {
-          messenger?.showSnackBar(
-            SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-          );
+        final result = await actions.setRead(
+          book,
+          read: action == BookMenuAction.markRead,
+        );
+        if (result case ActionFailure<void>(:final failure)) {
+          showFailureSnackBar(messenger, l10n, failure);
         }
     }
   }

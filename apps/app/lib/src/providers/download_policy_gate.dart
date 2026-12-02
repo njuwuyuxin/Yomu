@@ -14,7 +14,7 @@ import 'package:yomu_platform/yomu_platform.dart';
 ///
 /// 现在的触发点是**用户标记已读**（单本菜单 / 批量标记），不是"阅读进度自然读完"——
 /// 那条路径在同步层，暂时没有回调点。这点写在 docs 里，不假装是全自动。
-Future<void> maybeDeleteReadDownload(WidgetRef ref, Book book) async {
+Future<void> maybeDeleteReadDownload(Ref ref, Book book) async {
   try {
     final policy = ref.read(downloadPolicyProvider).value;
     if (policy == null || !policy.autoDeleteRead) return;

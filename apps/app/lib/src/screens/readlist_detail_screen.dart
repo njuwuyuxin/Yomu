@@ -2,17 +2,16 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/data/curation_ops.dart';
-import 'package:yomu/src/data/shelf_failure.dart';
-import 'package:yomu/src/l10n/failure_text.dart';
-import 'package:yomu/src/providers/collections_controller.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/curation_detail_actions_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/curation_detail_rows.dart';
 import 'package:yomu/src/widgets/curation_dialogs.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 
 /// 阅读列表里的书（UI-P3-8 / ARC-12 增量分页 + 完整移出/编辑/删除管理）。
 class ReadListDetailScreen extends ConsumerStatefulWidget {
@@ -32,11 +31,6 @@ class _ReadListDetailScreenState extends ConsumerState<ReadListDetailScreen> {
   String _displayTitle(AppLocalizations l10n, ReadList? detail) =>
       detail?.name ?? widget.title ?? l10n.readListFallback;
 
-  List<String> _currentBookIds(ReadList? detail, PageResult<Book>? page) {
-    if (detail != null && detail.bookIds.isNotEmpty) return detail.bookIds;
-    return <String>[for (final b in page?.items ?? const <Book>[]) b.id];
-  }
-
   Future<void> _editReadList(ReadList? detail, String currentName) async {
     final l10n = AppLocalizations.of(context);
     final form = await promptReadListForm(
@@ -46,42 +40,44 @@ class _ReadListDetailScreenState extends ConsumerState<ReadListDetailScreen> {
       initialSummary: detail?.summary ?? '',
     );
     if (form == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .updateReadList(
-            widget.readListId,
-            name: form.name,
-            summary: form.summary,
-          );
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(l10n.readListSaved)));
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .updateReadListInfo(
+          widget.readListId,
+          name: form.name,
+          summary: form.summary,
+        );
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.readListSaved);
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
   Future<void> _deleteReadList(String currentName) async {
     final confirmed = await confirmReadListDelete(context, currentName);
     if (!confirmed || !mounted) return;
+
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .deleteReadList(widget.readListId);
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(l10n.readListSaved)));
-      if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .deleteReadList(widget.readListId);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.readListSaved);
+        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -93,11 +89,11 @@ class _ReadListDetailScreenState extends ConsumerState<ReadListDetailScreen> {
     bool fromSwipe = false,
   }) async {
     final l10n = AppLocalizations.of(context);
-    final currentIds = _currentBookIds(detail, page);
-    final remaining = removeMatchingIds(currentIds, <String>[book.id]);
-    final messenger = ScaffoldMessenger.of(context);
+    final actions = ref.read(curationDetailActionsProvider);
+    final currentIds = actions.currentReadListBookIds(detail, page);
+    final messenger = ScaffoldMessenger.maybeOf(context);
 
-    if (remaining.isEmpty) {
+    if (actions.wouldRemovingBookEmptyReadList(currentIds, book.id)) {
       final confirmed = await confirmDestructiveCuration(
         context,
         title: l10n.readListRemoveLastTitle,
@@ -107,61 +103,60 @@ class _ReadListDetailScreenState extends ConsumerState<ReadListDetailScreen> {
         okKey: const Key('readlist-remove-last-ok'),
       );
       if (!confirmed || !mounted) return false;
-      try {
-        await ref
-            .read(collectionsControllerProvider.notifier)
-            .deleteReadList(widget.readListId);
-        if (!mounted) return true;
-        messenger.showSnackBar(SnackBar(content: Text(l10n.readListSaved)));
-        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
-        return true;
-      } on ShelfFailure catch (failure) {
-        if (!mounted) return false;
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-        );
-        return false;
-      }
     }
 
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .updateReadList(widget.readListId, bookIds: remaining);
-      if (!mounted) return true;
-      if (fromSwipe) setState(() => _hiddenIds.add(book.id));
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.readListRemoved(displayName)),
-          action: SnackBarAction(
-            label: l10n.undo,
-            onPressed: () => unawaited(_restoreBook(currentIds, book.id)),
+    final result = await actions.removeBookFromReadList(
+      readListId: widget.readListId,
+      currentIds: currentIds,
+      bookId: book.id,
+    );
+    if (!mounted) return result.isSuccess;
+    switch (result) {
+      case ActionSuccess<CurationRemovalOutcome>(
+        value: CurationContainerDeleted(),
+      ):
+        showActionSnackBar(messenger, l10n.readListSaved);
+        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
+        return true;
+      case ActionSuccess<CurationRemovalOutcome>(
+        value: CurationMemberRemoved(:final previousIds),
+      ):
+        if (fromSwipe) setState(() => _hiddenIds.add(book.id));
+        messenger?.clearSnackBars();
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(l10n.readListRemoved(displayName)),
+            action: SnackBarAction(
+              label: l10n.undo,
+              onPressed: () => unawaited(_restoreBook(previousIds, book.id)),
+            ),
           ),
-        ),
-      );
-      return true;
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return false;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
-      return false;
+        );
+        return true;
+      case ActionCancelled<CurationRemovalOutcome>():
+        return false;
+      case ActionFailure<CurationRemovalOutcome>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
+        return false;
     }
   }
 
   Future<void> _restoreBook(List<String> previousIds, String restoredId) async {
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .updateReadList(widget.readListId, bookIds: previousIds);
-      if (mounted) setState(() => _hiddenIds.remove(restoredId));
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.failureTitle(failure.kind))));
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .restoreReadListBooks(widget.readListId, previousIds);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        setState(() => _hiddenIds.remove(restoredId));
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
     }
   }
 

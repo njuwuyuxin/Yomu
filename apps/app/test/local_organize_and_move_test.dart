@@ -17,7 +17,7 @@ import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
@@ -212,13 +212,13 @@ void main() {
         seriesIds: const <String>['local:s_src', 'local:s_dst'],
       );
 
-      final mutator = container.read(localCatalogMutatorProvider);
+      final actions = container.read(localCatalogActionsProvider);
 
       // 先移动作为封面的 b_1：源系列未空，coverBookId 应自动切到剩余的 b_2
-      final emptied1 = await mutator.moveBooksToSeries(
+      final emptied1 = (await actions.moveBooksToSeries(
         bookIds: const <String>['local:b_1'],
         targetSeriesId: 'local:s_dst',
-      );
+      )).valueOrNull;
       expect(emptied1, isEmpty);
       expect(
         (await db.localSeriesRowById('local:s_src'))?.coverBookId,
@@ -227,10 +227,10 @@ void main() {
       expect((await db.localSeriesById('local:s_dst'))?.booksCount, 2);
 
       // 再移走最后一本 b_2：源系列被自动删除，收藏集引用去重收敛为 s_dst
-      final emptied2 = await mutator.moveBooksToSeries(
+      final emptied2 = (await actions.moveBooksToSeries(
         bookIds: const <String>['local:b_2'],
         targetSeriesId: 'local:s_dst',
-      );
+      )).valueOrNull;
       expect(emptied2, const <String>{'local:s_src'});
       expect(await db.localSeriesById('local:s_src'), isNull);
       expect((await db.localSeriesById('local:s_dst'))?.booksCount, 3);
@@ -250,12 +250,14 @@ void main() {
         direction: ReadingDirection.rightToLeft,
       );
 
-      final created = await container
-          .read(localCatalogMutatorProvider)
-          .moveBooksToNewSeries(
-            bookIds: const <String>['local:b_only'],
-            title: '新建系列',
-          );
+      final created =
+          (await container
+                  .read(localCatalogActionsProvider)
+                  .moveBooksToNewSeries(
+                    bookIds: const <String>['local:b_only'],
+                    title: '新建系列',
+                  ))
+              .valueOrNull;
       expect(created, isNotNull);
       expect(created!.emptiedSeriesIds, const <String>{'local:s_old'});
       expect(await db.localSeriesById('local:s_old'), isNull);
@@ -289,13 +291,15 @@ void main() {
         bookName: '迷宫饭 第01卷 [Kmoe]',
       );
 
-      final mutator = container.read(localCatalogMutatorProvider);
-      final suggestions = await mutator.analyzeAutoOrganizeSuggestions();
+      final actions = container.read(localCatalogActionsProvider);
+      final suggestions =
+          (await actions.analyzeAutoOrganizeSuggestions()).valueOrNull!;
       expect(suggestions, hasLength(1));
       expect(suggestions.single.suggestedTitle, '迷宫饭');
       expect(suggestions.single.sourceSeriesIds, hasLength(3));
 
-      final applied = await mutator.applyAutoOrganizeSuggestions(suggestions);
+      final applied = (await actions.applyAutoOrganizeSuggestions(suggestions))
+          .valueOrNull;
       expect(applied, 1);
 
       final series = (await db.queryLocalSeries()).items.single;
@@ -348,12 +352,14 @@ void main() {
       // 手动将第 2 卷移至新系列后重新扫描，归属应被保留
       final books = (await db.queryLocalSeriesBooks(initialSeries.single.id))
           .items;
-      final moved = await container
-          .read(localCatalogMutatorProvider)
-          .moveBooksToNewSeries(
-            bookIds: <String>[books.last.id],
-            title: '手工归档',
-          );
+      final moved =
+          (await container
+                  .read(localCatalogActionsProvider)
+                  .moveBooksToNewSeries(
+                    bookIds: <String>[books.last.id],
+                    title: '手工归档',
+                  ))
+              .valueOrNull;
       expect(moved, isNotNull);
 
       await scanner.scanRoot(root);

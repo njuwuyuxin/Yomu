@@ -87,13 +87,22 @@ mixin _ShelfBatch on ConsumerState<LibraryScreen> {
     final confirmed = await confirmDeleteLocalItems(context, count: ids.length);
     if (!confirmed || !mounted) return;
     setState(() => _batchBusy = true);
-    try {
-      await ref.read(localCatalogMutatorProvider).deleteSeries(ids);
-      if (mounted) {
+    final result = await ref
+        .read(localCatalogActionsProvider)
+        .deleteSeries(ids);
+    if (!mounted) return;
+    setState(() => _batchBusy = false);
+    switch (result) {
+      case ActionSuccess<int>():
         ref.read(shelfSelectionProvider.notifier).exit();
-      }
-    } finally {
-      if (mounted) setState(() => _batchBusy = false);
+      case ActionCancelled<int>():
+        break;
+      case ActionFailure<int>(:final failure):
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
     }
   }
 }

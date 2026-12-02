@@ -10,13 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/local/local_catalog_cover_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/settings_store.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_cover_actions_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
@@ -197,16 +198,16 @@ void main() {
       addTearDown(container.dispose);
 
       final repo = container.read(localLibraryRepositoryProvider);
-      final mutator = container.read(localCatalogMutatorProvider);
+      final covers = container.read(localCoverActionsProvider);
 
       expect(await repo.seriesCover('local:s_main'), c1);
 
       // 切换到第 2 卷封面
-      final ok = await mutator.setSeriesCoverFromBook(
+      final ok = await covers.setSeriesCoverFromBook(
         seriesId: 'local:s_main',
         bookId: 'local:b_2',
       );
-      expect(ok, isTrue);
+      expect(ok.valueOrNull, isTrue);
       expect(await repo.seriesCover('local:s_main'), c2);
       final cfg = await db.localSeriesCoverConfig('local:s_main');
       expect(cfg?.coverBookId, 'local:b_2');
@@ -214,17 +215,17 @@ void main() {
 
       // 跨系列书籍与不存在书籍均应拒绝且不破坏现有配置
       expect(
-        await mutator.setSeriesCoverFromBook(
+        (await covers.setSeriesCoverFromBook(
           seriesId: 'local:s_main',
           bookId: 'local:b_other',
-        ),
+        )).valueOrNull,
         isFalse,
       );
       expect(
-        await mutator.setSeriesCoverFromBook(
+        (await covers.setSeriesCoverFromBook(
           seriesId: 'local:s_main',
           bookId: 'local:missing',
-        ),
+        )).valueOrNull,
         isFalse,
       );
       expect(await repo.seriesCover('local:s_main'), c2);
@@ -262,13 +263,13 @@ void main() {
       addTearDown(container.dispose);
 
       final repo = container.read(localLibraryRepositoryProvider);
-      final mutator = container.read(localCatalogMutatorProvider);
+      final covers = container.read(localCoverActionsProvider);
 
-      final uploaded = await mutator.setSeriesCustomCoverBytes(
+      final uploaded = await covers.setSeriesCustomCoverBytes(
         seriesId: 'local:s_wide',
         imageBytes: wideImage,
       );
-      expect(uploaded, isTrue);
+      expect(uploaded.valueOrNull, isTrue);
 
       final cfgAfterUpload = await db.localSeriesCoverConfig('local:s_wide');
       final customRelPath = cfgAfterUpload?.customCoverPath;
@@ -283,11 +284,11 @@ void main() {
       expect(dims.width / dims.height, closeTo(2.0, 0.05));
 
       // 切换回第 2 卷封面后，旧孤立自定义封面文件应被安全删除
-      final switched = await mutator.setSeriesCoverFromBook(
+      final switched = await covers.setSeriesCoverFromBook(
         seriesId: 'local:s_wide',
         bookId: 'local:b_w2',
       );
-      expect(switched, isTrue);
+      expect(switched.valueOrNull, isTrue);
       expect(customFile.existsSync(), isFalse);
       expect(await repo.seriesCover('local:s_wide'), c2);
     });
@@ -334,14 +335,14 @@ void main() {
       final container = ProviderContainer(overrides: buildOverrides());
       addTearDown(container.dispose);
 
-      final mutator = container.read(localCatalogMutatorProvider);
+      final covers = container.read(localCoverActionsProvider);
       // 阅读器将第 1 页同时设为 book 1 和 series 的封面（两者指向同一个文件）
       expect(
-        await mutator.setCustomCoverFromPageBytes(
+        (await covers.setCoverFromBookPage(
           bookId: 'local:b_shared_1',
           seriesId: 'local:s_shared',
           pageNumber: 1,
-        ),
+        )).valueOrNull,
         isTrue,
       );
       final sharedPath = (await db.localSeriesCoverConfig('local:s_shared'))!
@@ -351,10 +352,10 @@ void main() {
 
       // 切换系列封面为第 2 卷后，由于 book 1 仍引用该文件，不能删除磁盘文件
       expect(
-        await mutator.setSeriesCoverFromBook(
+        (await covers.setSeriesCoverFromBook(
           seriesId: 'local:s_shared',
           bookId: 'local:b_shared_2',
-        ),
+        )).valueOrNull,
         isTrue,
       );
       expect(sharedFile.existsSync(), isTrue);
@@ -376,14 +377,14 @@ void main() {
 
       final container = ProviderContainer(overrides: buildOverrides());
       addTearDown(container.dispose);
-      final mutator = container.read(localCatalogMutatorProvider);
+      final covers = container.read(localCoverActionsProvider);
       final repo = container.read(localLibraryRepositoryProvider);
 
       // 1. 取消选择
       picker.nextSingleImage = null;
       expect(
-        await mutator.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
-        SeriesCoverPickOutcome.cancelled,
+        await covers.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
+        isA<ActionCancelled<void>>(),
       );
 
       // 2. 非图片损坏文件
@@ -392,8 +393,8 @@ void main() {
         openRead: () => Stream<List<int>>.value(utf8.encode('not-an-image')),
       );
       expect(
-        await mutator.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
-        SeriesCoverPickOutcome.failed,
+        await covers.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
+        isA<ActionFailure<void>>(),
       );
       expect(picker.clearTempCalls, 1);
       expect(await repo.seriesCover('local:s_pick'), c1);
@@ -406,8 +407,8 @@ void main() {
         sizeBytes: validBytes.length,
       );
       expect(
-        await mutator.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
-        SeriesCoverPickOutcome.updated,
+        await covers.pickAndSetSeriesCustomCover(seriesId: 'local:s_pick'),
+        isA<ActionSuccess<void>>(),
       );
       expect(picker.clearTempCalls, 2);
       final cfg = await db.localSeriesCoverConfig('local:s_pick');

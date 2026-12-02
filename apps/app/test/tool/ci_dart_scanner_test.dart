@@ -38,12 +38,38 @@ extension type const UserId(String value)
       ]);
       expect(blocks[0].startLine, 1);
       expect(blocks[0].lineCount, 6);
+      expect(blocks[0].onTypes, isEmpty);
       expect(blocks[1].startLine, 8);
       expect(blocks[1].lineCount, 5);
+      expect(blocks[1].onTypes, <String>['State', 'TickerProviderStateMixin']);
       expect(blocks[2].startLine, 14);
       expect(blocks[2].lineCount, 4);
+      expect(blocks[2].onTypes, <String>['String']);
       expect(blocks[3].startLine, 19);
       expect(blocks[3].lineCount, 4);
+      expect(blocks[3].onTypes, isEmpty);
+    });
+
+    test('extracts onTypes with nested generics and implements clauses', () {
+      const source = '''
+mixin _ShelfState<T extends Object>
+    on ConsumerState<LibraryScreen>,
+        TickerProviderStateMixin<LibraryScreen>
+    implements Diagnosticable {
+  void run() {}
+}
+
+extension _MutatorExt<K, V> on Map<K, List<V>> {
+  int get count => length;
+}
+''';
+      final blocks = scanDartTypeBlocks(source);
+      expect(blocks, hasLength(2));
+      expect(blocks[0].onTypes, <String>[
+        'ConsumerState',
+        'TickerProviderStateMixin',
+      ]);
+      expect(blocks[1].onTypes, <String>['Map']);
     });
 
     test('ignores braces inside strings, raw strings, and comments', () {

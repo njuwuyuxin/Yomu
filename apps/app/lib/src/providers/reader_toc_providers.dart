@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/data/progress/bookmarks_dao.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -60,6 +61,17 @@ final class PageBookmarkController {
       note: note,
     );
   }
+
+  /// 切换某页的书签状态（返回密封 [ActionResult]，供阅读器顶栏零 `try/catch` 调用）。
+  Future<ActionResult<bool>> toggleResult({
+    required String bookId,
+    required int page,
+    required String sourceKey,
+    String note = '',
+  }) => guardAction<bool>(
+    () => toggle(bookId: bookId, page: page, sourceKey: sourceKey, note: note),
+    tag: 'PageBookmarkController.toggle',
+  );
 
   Future<void> remove({
     required String bookId,

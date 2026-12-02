@@ -8,6 +8,7 @@ import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_failure_mapper.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -117,7 +118,7 @@ final class LocalReaderRepository implements ReaderRepository {
       }
       throw _shelfFailureForArchive(error, row);
     } on ExternalRootException catch (error) {
-      throw _shelfFailureFromExternalRoot(error);
+      throw shelfFailureFromExternalRoot(error);
     }
   }
 
@@ -142,7 +143,7 @@ final class LocalReaderRepository implements ReaderRepository {
       throw _shelfFailureForArchive(e, bookRow);
     } on ExternalRootException catch (e) {
       _openReaders.remove(bookId)?.ignore();
-      throw _shelfFailureFromExternalRoot(e);
+      throw shelfFailureFromExternalRoot(e);
     }
   }
 
@@ -236,7 +237,7 @@ final class LocalReaderRepository implements ReaderRepository {
       throw _shelfFailureForArchive(e, bookRow);
     } on ExternalRootException catch (e) {
       _openReaders.remove(bookId)?.ignore();
-      throw _shelfFailureFromExternalRoot(e);
+      throw shelfFailureFromExternalRoot(e);
     } finally {
       _inFlight.remove(key)?.ignore();
     }
@@ -310,17 +311,3 @@ ShelfFailure _shelfFailureForArchive(
       : ShelfFailureKind.fileMissing;
   return shelfFailureFromArchive(error, ioKind: ioKind);
 }
-
-ShelfFailure _shelfFailureFromExternalRoot(
-  ExternalRootException e,
-) => switch (e.kind) {
-  ExternalRootErrorKind.authFailed => const MountAuthFailure(),
-  ExternalRootErrorKind.certificateUntrusted => const CertificateFailure(),
-  ExternalRootErrorKind.notFound => const FileMissingFailure(),
-  ExternalRootErrorKind.networkUnreachable => const MountUnavailableFailure(),
-  ExternalRootErrorKind.cancelled => const CancelledFailure(),
-  ExternalRootErrorKind.permissionRevoked => const PermissionDeniedFailure(),
-  ExternalRootErrorKind.unsupported => const MountUnsupportedFailure(),
-  ExternalRootErrorKind.treeIncomplete => const MountUnavailableFailure(),
-  ExternalRootErrorKind.ioError => const MountUnavailableFailure(),
-};

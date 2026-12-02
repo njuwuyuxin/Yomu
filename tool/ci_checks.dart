@@ -1,9 +1,17 @@
 import 'dart:io';
 
 import 'ci_dart_scanner.dart';
+import 'ci_debt_allowlist.dart';
 
-const int kMaxFileLines = 350;
-const int kMaxClassLines = 300;
+/// 单文件硬上限：允许高内聚模块自然生长，避免 350 行一刀切逼出无意义切文件。
+const int kMaxFileLines = 500;
+
+/// 单类型（class / mixin / enum / extension / extension type）硬上限。
+const int kMaxClassLines = 350;
+
+/// 单逻辑单元（主文件 + 非生成 part + 同包针对宿主的自我 extension）聚合硬上限。
+/// 堵死用 `part` / `extension on X` 规避规模检查的通道。
+const int kMaxLogicalUnitLines = 450;
 
 const List<String> _productionRoots = <String>[
   'packages/yomu_domain/lib',
@@ -16,66 +24,31 @@ const List<String> _productionRoots = <String>[
   'apps/app/lib',
 ];
 
-/// 分层与代码规范规则（ADR-0001 + ARC-12 + P2-5 门禁加固）：
-/// - `yomu_domain` / `yomu_reader` / `yomu_sync` / `yomu_local_archive` 不得 import 或 export Flutter、HTTP、数据库；
-/// - UI 层（screens/widgets）不得 import 或 export `komga_api` 与数据库/DAO 层；
-/// - 非生成生产 `.dart` 文件严格 ≤ 350 行，单 class / mixin / extension / extension type ≤ 300 行（支持多行头部，忽略字符串与注释内的大括号）；
-/// - 非注释、非字符串字面量的生产代码中禁止裸 `catch (_)` 与静默空 `on Object`。
+const Set<String> _forbiddenStateMixinTargets = <String>{
+  'State',
+  'ConsumerState',
+  'Notifier',
+  'AutoDisposeNotifier',
+  'AsyncNotifier',
+  'AutoDisposeAsyncNotifier',
+};
+
+/// 分层与代码规范规则（ADR-0001 + ARC-12 + P2-5 + 逻辑拆分治理门禁）：
+/// - 纯逻辑包不得 import / export Flutter、HTTP、数据库、路由；
+/// - UI 层（screens/widgets）不得 import / export `komga_api` 与数据库/DAO，不得捕获底层裸异常；
+/// - Provider 层不得直连 `*_database.dart` / `*_dao.dart` / `package:drift/`（装配根除外），不得引入 UI 控件库；
+/// - 禁止新增非生成 `part`（`sealed class` 子类家族除外）与 `mixin on State/ConsumerState/Notifier`；
+/// - 逻辑单元聚合体量（主文件 + 非生成 part + 同包自我 extension）受 `kMaxLogicalUnitLines` 约束；
+/// - 禁止裸 `catch (_)`、静默空 `on Object` / `.catchError`、`local:` 前缀泄漏。
 Future<int> layerCheck() async {
   final violations = <String>[];
 
-  final pureForbidden = <String>[
-    'package:flutter/',
-    'package:dio/',
-    'package:drift/',
-    'package:go_router/',
-  ];
-  for (final pkg in <String>[
-    'packages/yomu_domain',
-    'packages/yomu_reader',
-    'packages/yomu_sync',
-    'packages/yomu_local_archive',
-  ]) {
-    violations.addAll(
-      _scanDirectives(pkg, pureForbidden, reason: '纯逻辑包不得依赖或转出 UI / 网络 / 数据库'),
-    );
-  }
-
-  for (final dir in <String>[
-    'apps/app/lib/src/screens',
-    'apps/app/lib/src/widgets',
-  ]) {
-    violations.addAll(
-      _scanDirectives(dir, <String>[
-        'package:komga_api/',
-      ], reason: 'UI 不得直接访问或转出 API 层'),
-    );
-    violations.addAll(
-      _scanDirectives(
-        dir,
-        <String>[
-          'package:drift/',
-          'package:yomu/src/data/cache/',
-          'package:yomu/src/data/progress/',
-          'package:yomu/src/data/local/',
-        ],
-        allowed: const <String>[
-          // 仅放行不含数据库/DAO/IO 副作用的纯视图模型文件；严禁放行 *_tables.dart / *_dao.dart / *_database.dart / *_repository.dart。
-          'package:yomu/src/data/local/mounted_root_summary.dart',
-        ],
-        reason: 'UI 不得直接依赖或转出 Drift、缓存/进度/本地编目数据库或 DAO，请经由 Provider 暴露纯领域/视图模型',
-      ),
-    );
-    violations.addAll(
-      _scanCode(dir, <String>[
-        'BackdropFilter(',
-        'HapticFeedback.',
-      ], reason: '用 FrostedSurface / AppHaptics，保证墨水屏退化与设置开关生效'),
-    );
-  }
+  violations.addAll(_checkPackageLayerDirectives());
+  violations.addAll(_checkUiLayerRules());
+  violations.addAll(_checkProviderLayerRules());
 
   for (final root in _productionRoots) {
-    violations.addAll(_scanSizeAndBareCatch(root));
+    violations.addAll(_scanRootStructureAndHygiene(root));
   }
 
   violations.addAll(_scanLocalPrefixLeak('apps/app/lib/src'));
@@ -83,7 +56,9 @@ Future<int> layerCheck() async {
 
   if (violations.isEmpty) {
     stdout.writeln(
-      '分层与规范规则通过（含 ≤350 行文件、≤300 行类/mixin/extension、import/export 分层、零裸 catch (_)、零静默空 on Object、零 local: 前缀泄漏）',
+      '分层与逻辑拆分规范通过（含单文件 ≤$kMaxFileLines / 单类型 ≤$kMaxClassLines / '
+      '逻辑单元 ≤$kMaxLogicalUnitLines / 非生成 part 与 State mixin 禁令 / '
+      'Provider 边界 / UI 零裸异常捕获 / 零裸 catch (_) / 零 local: 泄漏）',
     );
     return 0;
   }
@@ -110,49 +85,331 @@ Future<int> goldenDeterminismCheck() async {
   return 1;
 }
 
-bool _isGeneratedDart(String path) {
-  final normalized = path.replaceAll(r'\', '/');
-  return normalized.endsWith('.g.dart') ||
-      normalized.contains('/l10n/app_localizations');
+List<String> _checkPackageLayerDirectives() {
+  final violations = <String>[];
+  const pureForbidden = <String>[
+    'package:flutter/',
+    'package:dio/',
+    'package:drift/',
+    'package:go_router/',
+  ];
+  for (final pkg in const <String>[
+    'packages/yomu_domain',
+    'packages/yomu_reader',
+    'packages/yomu_sync',
+    'packages/yomu_local_archive',
+  ]) {
+    violations.addAll(
+      _scanDirectives(pkg, pureForbidden, reason: '纯逻辑包不得依赖或转出 UI / 网络 / 数据库'),
+    );
+  }
+  return violations;
 }
 
-final RegExp _bareCatchPattern = RegExp(r'(^|[\s\}])catch\s*\(\s*_\s*\)');
+List<String> _checkUiLayerRules() {
+  final violations = <String>[];
+  for (final dir in const <String>[
+    'apps/app/lib/src/screens',
+    'apps/app/lib/src/widgets',
+  ]) {
+    violations.addAll(
+      _scanDirectives(dir, const <String>[
+        'package:komga_api/',
+      ], reason: 'UI 不得直接访问或转出 API 层'),
+    );
+    violations.addAll(
+      _scanDirectives(
+        dir,
+        const <String>[
+          'package:drift/',
+          'package:yomu/src/data/cache/',
+          'package:yomu/src/data/progress/',
+          'package:yomu/src/data/local/',
+        ],
+        allowed: const <String>[
+          // 仅放行不含数据库/DAO/IO 副作用的纯视图模型文件；严禁放行 *_tables.dart / *_dao.dart / *_database.dart / *_repository.dart。
+          'package:yomu/src/data/local/mounted_root_summary.dart',
+        ],
+        reason: 'UI 不得直接依赖或转出 Drift、缓存/进度/本地编目数据库或 DAO，请经由 Provider 暴露纯领域/视图模型',
+      ),
+    );
+    violations.addAll(
+      _scanCode(dir, const <String>[
+        'BackdropFilter(',
+        'HapticFeedback.',
+      ], reason: '用 FrostedSurface / AppHaptics，保证墨水屏退化与设置开关生效'),
+    );
+    violations.addAll(_scanUiRawExceptionCatch(dir));
+  }
+  return violations;
+}
 
-List<String> _scanSizeAndBareCatch(String dir) {
+List<String> _checkProviderLayerRules() {
+  const dir = 'apps/app/lib/src/providers';
   final directory = Directory(dir);
-  if (!directory.existsSync()) return <String>[];
+  if (!directory.existsSync()) return const <String>[];
+
   final violations = <String>[];
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     if (_isGeneratedDart(entity.path)) continue;
+    final norm = _normPath(entity.path);
+    final directives = scanDartDirectives(entity.readAsStringSync());
 
+    final dbAllowed =
+        kProviderCompositionRootAllowlist.contains(norm) ||
+        kLegacyProviderDbAccessAllowlist.contains(norm);
+    final materialAllowed =
+        kProviderMaterialAllowlist.contains(norm) ||
+        kLegacyProviderMaterialAllowlist.contains(norm);
+
+    for (final d in directives) {
+      if (d.keyword == 'part') continue;
+      final isDbOrDao =
+          d.uri.contains('package:drift/') ||
+          d.uri.endsWith('_database.dart') ||
+          d.uri.endsWith('_dao.dart');
+      if (isDbOrDao && !dbAllowed) {
+        violations.add(
+          '$norm:${d.line} 禁止 Provider 直接 ${d.keyword} ${d.uri}'
+          '（请通过 Repository 访问数据，不要绕过仓储层直连数据库/DAO）',
+        );
+      }
+
+      final isMaterial =
+          d.uri.contains('package:material_ui/') ||
+          d.uri.contains('package:flutter/material.dart');
+      if (isMaterial && !materialAllowed) {
+        violations.add(
+          '$norm:${d.line} 禁止 Provider ${d.keyword} ${d.uri}'
+          '（对话框与界面组件请放在 widgets/，不要混入 providers/）',
+        );
+      }
+    }
+  }
+  return violations;
+}
+
+final RegExp _uiRawExceptionPattern = RegExp(
+  r'\bon\s+(FileSystemException|Exception|SqliteException|DriftWrappedException)\b',
+);
+
+List<String> _scanUiRawExceptionCatch(String dir) {
+  final directory = Directory(dir);
+  if (!directory.existsSync()) return const <String>[];
+  final violations = <String>[];
+  for (final entity in directory.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    if (_isGeneratedDart(entity.path)) continue;
+    final norm = _normPath(entity.path);
+    if (kLegacyUiRawExceptionAllowlist.contains(norm)) continue;
+    final stripped = stripDartCommentsAndStrings(entity.readAsStringSync());
+    final lines = stripped.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      final match = _uiRawExceptionPattern.firstMatch(lines[i]);
+      if (match != null) {
+        violations.add(
+          '$norm:${i + 1} UI 层禁止捕获裸异常 on ${match.group(1)}'
+          '（请在数据层/Action 边界映射为 ShelfFailure / ActionResult，UI 只做密封 switch）',
+        );
+      }
+    }
+  }
+  return violations;
+}
+
+String _normPath(String path) => path.replaceAll(r'\', '/');
+
+bool _isGeneratedDart(String path) {
+  final normalized = _normPath(path);
+  return normalized.endsWith('.g.dart') ||
+      normalized.contains('/l10n/app_localizations');
+}
+
+int _countLines(String source) {
+  final rawLines = source.split('\n');
+  return rawLines.isNotEmpty && rawLines.last.isEmpty
+      ? rawLines.length - 1
+      : rawLines.length;
+}
+
+final RegExp _bareCatchPattern = RegExp(r'(^|[\s\}])catch\s*\(\s*_\s*\)');
+
+final class _ScannedFile {
+  const _ScannedFile({
+    required this.normPath,
+    required this.lineCount,
+    required this.blocks,
+    required this.directives,
+    required this.isPartFile,
+  });
+
+  final String normPath;
+  final int lineCount;
+  final List<DartTypeBlock> blocks;
+  final List<DartDirective> directives;
+  final bool isPartFile;
+}
+
+final RegExp _partOfPattern = RegExp(r'^\s*part\s+of\b', multiLine: true);
+
+List<String> _scanRootStructureAndHygiene(String dir) {
+  final directory = Directory(dir);
+  if (!directory.existsSync()) return const <String>[];
+  final violations = <String>[];
+  final scanned = <String, _ScannedFile>{};
+
+  for (final entity in directory.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    if (_isGeneratedDart(entity.path)) continue;
+
+    final norm = _normPath(entity.path);
     final source = entity.readAsStringSync();
-    final rawLines = source.split('\n');
-    final lineCount = rawLines.isNotEmpty && rawLines.last.isEmpty
-        ? rawLines.length - 1
-        : rawLines.length;
+    final lineCount = _countLines(source);
     if (lineCount > kMaxFileLines) {
-      violations.add('${entity.path} 共 $lineCount 行，超过单文件 $kMaxFileLines 行上限');
+      violations.add('$norm 共 $lineCount 行，超过单文件 $kMaxFileLines 行上限');
     }
 
     final stripped = stripDartCommentsAndStrings(source);
     final strippedLines = stripped.split('\n');
     for (var i = 0; i < strippedLines.length; i++) {
       if (_bareCatchPattern.hasMatch(strippedLines[i])) {
-        violations.add('${entity.path}:${i + 1} 禁止裸 catch (_)（会吞掉 Error）');
+        violations.add('$norm:${i + 1} 禁止裸 catch (_)（会吞掉 Error）');
       }
     }
 
-    for (final block in scanDartTypeBlocks(source)) {
+    final blocks = scanDartTypeBlocks(source);
+    for (final block in blocks) {
       if (block.lineCount > kMaxClassLines) {
         violations.add(
-          '${entity.path}:${block.startLine} ${block.kind} ${block.name} '
+          '$norm:${block.startLine} ${block.kind} ${block.name} '
           '共 ${block.lineCount} 行，超过单类型 $kMaxClassLines 行上限',
         );
       }
+      if (block.kind == 'mixin' &&
+          !kLegacyStateMixinAllowlist.contains(norm) &&
+          block.onTypes.any(_forbiddenStateMixinTargets.contains)) {
+        violations.add(
+          '$norm:${block.startLine} 禁止 mixin ${block.name} on ${block.onTypes.join(', ')}'
+          '（复杂状态请改用独立 ChangeNotifier/控制器组合或独立 Widget，禁止切块 State/Notifier）',
+        );
+      }
+    }
+
+    final directives = scanDartDirectives(source);
+    for (final d in directives) {
+      if (d.keyword != 'part') continue;
+      if (d.uri.endsWith('.g.dart')) continue;
+      if (kSealedPartAllowed.contains(norm) ||
+          kLegacyNonGeneratedPartAllowlist.contains(norm)) {
+        continue;
+      }
+      violations.add(
+        '$norm:${d.line} 禁止新增非生成 part \'${d.uri}\''
+        '（非 sealed 子类家族请改用独立黑盒类/Widget 组合，禁止用 part 规避规模限制）',
+      );
+    }
+
+    scanned[norm] = _ScannedFile(
+      normPath: norm,
+      lineCount: lineCount,
+      blocks: blocks,
+      directives: directives,
+      isPartFile: _partOfPattern.hasMatch(stripped),
+    );
+  }
+
+  violations.addAll(_checkLogicalUnitSizes(scanned));
+  return violations;
+}
+
+/// 逻辑单元聚合体量检查：
+/// 1) 将每个主文件与其全部非生成 `part` 文件合并计算；
+/// 2) 将同一包内其他文件中 `extension X on HostType` 的体量归并到定义 `HostType` 的宿主，
+///    使"切 part"和"切同包 extension"都无法绕过逻辑单元上限。
+List<String> _checkLogicalUnitSizes(Map<String, _ScannedFile> scanned) {
+  final violations = <String>[];
+
+  // 记录每个宿主文件中定义的非 extension 顶层类型名 → 所属宿主文件路径。
+  final typeOwners = <String, Set<String>>{};
+  // 每个主文件聚合的 part 文件集合。
+  final hostParts = <String, Set<String>>{};
+  final partToHost = <String, String>{};
+
+  for (final file in scanned.values) {
+    if (file.isPartFile) continue;
+    final dirPath = file.normPath.substring(0, file.normPath.lastIndexOf('/'));
+    for (final d in file.directives) {
+      if (d.keyword != 'part' || d.uri.endsWith('.g.dart')) continue;
+      final resolved = _resolveRelativePath(dirPath, d.uri);
+      if (scanned.containsKey(resolved)) {
+        hostParts.putIfAbsent(file.normPath, () => <String>{}).add(resolved);
+        partToHost[resolved] = file.normPath;
+      }
     }
   }
+
+  for (final file in scanned.values) {
+    final owner = partToHost[file.normPath] ?? file.normPath;
+    for (final b in file.blocks) {
+      if (b.kind == 'class' || b.kind == 'mixin class') {
+        typeOwners.putIfAbsent(b.name, () => <String>{}).add(owner);
+      }
+    }
+  }
+
+  // 把外部文件里 `extension X on HostClass` 的块体行数记到唯一宿主的账上。
+  final externalExtensionLines = <String, int>{};
+  for (final file in scanned.values) {
+    final fileOwner = partToHost[file.normPath] ?? file.normPath;
+    for (final b in file.blocks) {
+      if (b.kind != 'extension' || b.onTypes.length != 1) continue;
+      final target = b.onTypes.single;
+      final owners = typeOwners[target];
+      if (owners == null || owners.length != 1) continue;
+      final host = owners.single;
+      if (host == fileOwner) continue;
+      externalExtensionLines[host] =
+          (externalExtensionLines[host] ?? 0) + b.lineCount;
+    }
+  }
+
+  for (final file in scanned.values) {
+    if (file.isPartFile) continue;
+    final parts = hostParts[file.normPath] ?? const <String>{};
+    final extLines = externalExtensionLines[file.normPath] ?? 0;
+    if (parts.isEmpty && extLines == 0) continue;
+
+    var totalLines = file.lineCount + extLines;
+    for (final p in parts) {
+      totalLines += scanned[p]?.lineCount ?? 0;
+    }
+
+    final cap =
+        kLegacyLogicalUnitLineCaps[file.normPath] ?? kMaxLogicalUnitLines;
+    if (totalLines > cap) {
+      final isLegacy = kLegacyLogicalUnitLineCaps.containsKey(file.normPath);
+      final detail = isLegacy
+          ? '超过存量棘轮上限 $cap 行（禁止继续膨胀，请按职责拆分为独立黑盒协作者）'
+          : '超过逻辑单元聚合上限 $kMaxLogicalUnitLines 行（含 ${parts.length} 个 part 与 $extLines 行同包 extension）';
+      violations.add('${file.normPath} 逻辑单元合计 $totalLines 行，$detail');
+    }
+  }
+
   return violations;
+}
+
+String _resolveRelativePath(String baseDir, String relative) {
+  final segments = baseDir.split('/').toList();
+  for (final seg in relative.replaceAll(r'\', '/').split('/')) {
+    if (seg.isEmpty || seg == '.') continue;
+    if (seg == '..' && segments.isNotEmpty) {
+      segments.removeLast();
+    } else {
+      segments.add(seg);
+    }
+  }
+  return segments.join('/');
 }
 
 List<String> _scanDirectives(
@@ -162,7 +419,7 @@ List<String> _scanDirectives(
   required String reason,
 }) {
   final directory = Directory(dir);
-  if (!directory.existsSync()) return <String>[];
+  if (!directory.existsSync()) return const <String>[];
   final violations = <String>[];
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -174,7 +431,7 @@ List<String> _scanDirectives(
       for (final f in forbidden) {
         if (d.uri.contains(f)) {
           violations.add(
-            '${entity.path}:${d.line} 禁止 ${d.keyword} ${d.uri}（$reason）',
+            '${_normPath(entity.path)}:${d.line} 禁止 ${d.keyword} ${d.uri}（$reason）',
           );
         }
       }
@@ -189,7 +446,7 @@ List<String> _scanCode(
   required String reason,
 }) {
   final directory = Directory(dir);
-  if (!directory.existsSync()) return <String>[];
+  if (!directory.existsSync()) return const <String>[];
   final violations = <String>[];
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -199,7 +456,9 @@ List<String> _scanCode(
       final line = lines[i];
       for (final f in forbidden) {
         if (line.contains(f)) {
-          violations.add('${entity.path}:${i + 1} 禁止直接使用 $f（$reason）');
+          violations.add(
+            '${_normPath(entity.path)}:${i + 1} 禁止直接使用 $f（$reason）',
+          );
         }
       }
     }
@@ -210,13 +469,13 @@ List<String> _scanCode(
 /// 禁止 `data/local/` 以外的业务与 UI 代码嗅探 `'local:'` ID 前缀（P1-1）。
 List<String> _scanLocalPrefixLeak(String dir) {
   final directory = Directory(dir);
-  if (!directory.existsSync()) return <String>[];
+  if (!directory.existsSync()) return const <String>[];
   final violations = <String>[];
   const forbiddenLiterals = <String>["'local:'", '"local:"'];
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     if (_isGeneratedDart(entity.path)) continue;
-    final normalized = entity.path.replaceAll(r'\', '/');
+    final normalized = _normPath(entity.path);
     if (normalized.contains('/data/local/')) continue;
     final lines = entity.readAsLinesSync();
     for (var i = 0; i < lines.length; i++) {
@@ -225,7 +484,7 @@ List<String> _scanLocalPrefixLeak(String dir) {
       for (final lit in forbiddenLiterals) {
         if (line.contains(lit)) {
           violations.add(
-            '${entity.path}:${i + 1} 禁止在 data/local/ 之外使用 $lit（请改用 SourceCapabilities）',
+            '$normalized:${i + 1} 禁止在 data/local/ 之外使用 $lit（请改用 SourceCapabilities）',
           );
         }
       }
@@ -245,7 +504,7 @@ final RegExp _silentCatchErrorHeader = RegExp(
 /// `on Object` 或 `.catchError((...) {})` 吞异常块（P3-2）。
 List<String> _scanSilentObjectCatch(String dir) {
   final directory = Directory(dir);
-  if (!directory.existsSync()) return <String>[];
+  if (!directory.existsSync()) return const <String>[];
   final violations = <String>[];
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -288,7 +547,7 @@ List<String> _scanSilentObjectCatch(String dir) {
 
         if (bodyCode.toString().trim().isEmpty) {
           violations.add(
-            '${entity.path}:${i + 1} 禁止$label（请至少记录 debugPrint、更新错误态、返回降级值或 rethrow）',
+            '${_normPath(entity.path)}:${i + 1} 禁止$label（请至少记录 debugPrint、更新错误态、返回降级值或 rethrow）',
           );
         }
       }

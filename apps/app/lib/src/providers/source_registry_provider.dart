@@ -2,8 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/collections_repository.dart';
 import 'package:yomu/src/data/download/download_service.dart';
 import 'package:yomu/src/data/library_repository.dart';
+import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
+import 'package:yomu/src/data/local/local_catalog_repository.dart';
 import 'package:yomu/src/data/local/local_collections_repository.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_cover_service.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/local_read_status_repository.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
@@ -13,6 +16,7 @@ import 'package:yomu/src/data/reader_repository.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
 import 'package:yomu/src/providers/komga_session_provider.dart';
+import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/session/server_store.dart';
@@ -233,6 +237,34 @@ final Provider<LocalReaderRepository> localReaderRepositoryProvider =
       );
       ref.onDispose(repo.dispose);
       return repo;
+    });
+
+/// 自定义封面编码器提供者（生产走 [encodeCustomCoverImage]，Widget 测试可注入纯 Dart 假编码避免 FakeAsync 下 Skia 死锁）。
+final Provider<CustomCoverEncoder> customCoverImageEncoderProvider =
+    Provider<CustomCoverEncoder>((Ref ref) => encodeCustomCoverImage);
+
+/// 本地漫画编目写仓储（元数据编辑、系列整理、事务性删除与沙盒清理）。
+final Provider<LocalCatalogRepository> localCatalogRepositoryProvider =
+    Provider<LocalCatalogRepository>((Ref ref) {
+      final readerRepo = ref.watch(localReaderRepositoryProvider);
+      return LocalCatalogRepository(
+        db: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        onBeforeDeleteBook: readerRepo.closeBookHandle,
+      );
+    });
+
+/// 本地漫画封面管理服务（阅读器当前页设封 / 单行本选封 / 自定义图片上传）。
+final Provider<LocalCoverService> localCoverServiceProvider =
+    Provider<LocalCoverService>((Ref ref) {
+      return LocalCoverService(
+        db: ref.watch(progressDatabaseProvider),
+        storage: ref.watch(localComicsStorageProvider),
+        libraryRepository: ref.watch(localLibraryRepositoryProvider),
+        readerRepository: ref.watch(localReaderRepositoryProvider),
+        filePicker: ref.watch(comicFilePickerProvider),
+        customEncoder: ref.watch(customCoverImageEncoderProvider),
+      );
     });
 
 final Provider<SourceBundle> localSourceBundleProvider = Provider<SourceBundle>(

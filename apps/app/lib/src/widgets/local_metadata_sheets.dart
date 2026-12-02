@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -70,15 +72,26 @@ Future<bool> showEditLocalBookDialog(
       ),
     );
     if (confirmed != true || nameCtrl.text.trim().isEmpty) return false;
-    await ref
-        .read(localCatalogMutatorProvider)
+    final messenger = context.mounted
+        ? ScaffoldMessenger.maybeOf(context)
+        : null;
+    final result = await ref
+        .read(localCatalogActionsProvider)
         .editBook(
           book.id,
           seriesId: book.seriesId,
           name: nameCtrl.text,
           number: numCtrl.text,
         );
-    return true;
+    switch (result) {
+      case ActionSuccess<void>():
+        return true;
+      case ActionCancelled<void>():
+        return false;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
+        return false;
+    }
   } finally {
     nameCtrl.dispose();
     numCtrl.dispose();
@@ -121,14 +134,25 @@ Future<bool> showMergeLocalSeriesDialog(
       ),
     );
     if (confirmed != true || titleCtrl.text.trim().isEmpty) return false;
-    await ref
-        .read(localCatalogMutatorProvider)
+    final messenger = context.mounted
+        ? ScaffoldMessenger.maybeOf(context)
+        : null;
+    final result = await ref
+        .read(localCatalogActionsProvider)
         .mergeSeries(
           sourceSeriesIds: selectedIds,
           targetSeriesId: selectedIds.first,
           mergedTitle: titleCtrl.text,
         );
-    return true;
+    switch (result) {
+      case ActionSuccess<void>():
+        return true;
+      case ActionCancelled<void>():
+        return false;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
+        return false;
+    }
   } finally {
     titleCtrl.dispose();
   }
@@ -171,8 +195,8 @@ class _EditSeriesSheetState extends ConsumerState<_EditSeriesSheet> {
   Future<void> _save() async {
     if (_saving || _title.text.trim().isEmpty) return;
     setState(() => _saving = true);
-    await ref
-        .read(localCatalogMutatorProvider)
+    final result = await ref
+        .read(localCatalogActionsProvider)
         .editSeries(
           widget.series.id,
           title: _title.text,
@@ -181,7 +205,20 @@ class _EditSeriesSheetState extends ConsumerState<_EditSeriesSheet> {
           tags: _splitCsv(_tags.text),
           readingDirection: _direction,
         );
-    if (mounted) Navigator.of(context).pop(true);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        Navigator.of(context).pop(true);
+      case ActionCancelled<void>():
+        setState(() => _saving = false);
+      case ActionFailure<void>(:final failure):
+        setState(() => _saving = false);
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
+    }
   }
 
   static List<String> _splitCsv(String raw) => <String>[

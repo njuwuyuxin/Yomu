@@ -54,7 +54,7 @@ KomgaNative CI
   codegen               只跑生成代码（drift + l10n；生成物不入库，CI 上由 check 自动触发）
   fix                   自动格式化 + dart fix --apply
   analyze               只跑静态分析
-  layers                只跑分层、单文件 ≤350 行、单类 ≤300 行与裸 catch (_) 检查
+  layers                只跑分层、逻辑单元聚合规模、非生成 part/State mixin 禁令与异常处理边界检查
   test [--no-goldens|--only-goldens]
                         只跑测试（纯 Dart 包用 dart test，Flutter 包用 flutter test）
   golden                重新生成黄金图基线（仅 Windows，与 CI 一致）

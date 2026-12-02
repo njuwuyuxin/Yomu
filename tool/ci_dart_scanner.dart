@@ -11,12 +11,16 @@ final class DartTypeBlock {
     required this.name,
     required this.startLine,
     required this.endLine,
+    this.onTypes = const <String>[],
   });
 
   final String kind;
   final String name;
   final int startLine;
   final int endLine;
+
+  /// `extension ... on Target` 或 `mixin ... on BaseA, BaseB` 的宿主基础类型名列表（已剥离泛型参数）。
+  final List<String> onTypes;
 
   int get lineCount => endLine - startLine + 1;
 }
@@ -227,6 +231,77 @@ final RegExp _typeDeclPattern = RegExp(
   r'(?:\s+(?:const\s+)?(\w+))?',
 );
 
+/// 从类型声明头部（不含 `{`）提取 `on` 子句中列出的顶层类型名（剥离泛型参数与 `implements`/`with` 后续子句）。
+List<String> _extractOnTypes(String kind, String headerText) {
+  if (kind != 'mixin' && kind != 'extension') return const <String>[];
+  // 去掉声明开头至 `on` 关键字前的部分（忽略嵌套尖括号里的 `<...>`）。
+  var angleDepth = 0;
+  var onEnd = -1;
+  final n = headerText.length;
+  for (var i = 0; i < n; i++) {
+    final ch = headerText.codeUnitAt(i);
+    if (ch == 0x3C) {
+      angleDepth++;
+    } else if (ch == 0x3E && angleDepth > 0) {
+      angleDepth--;
+    } else if (angleDepth == 0 &&
+        i + 2 <= n &&
+        headerText.startsWith('on', i)) {
+      final beforeOk = i == 0 || !_isIdentChar(headerText.codeUnitAt(i - 1));
+      final afterOk = i + 2 == n || !_isIdentChar(headerText.codeUnitAt(i + 2));
+      if (beforeOk && afterOk) {
+        onEnd = i + 2;
+        break;
+      }
+    }
+  }
+  if (onEnd < 0) return const <String>[];
+
+  // 提取 `on` 之后直到顶层 `implements` / `with` 或头部结束的部分。
+  final clause = StringBuffer();
+  angleDepth = 0;
+  for (var i = onEnd; i < n; i++) {
+    final ch = headerText.codeUnitAt(i);
+    if (ch == 0x3C) {
+      angleDepth++;
+      continue;
+    }
+    if (ch == 0x3E) {
+      if (angleDepth > 0) angleDepth--;
+      continue;
+    }
+    if (angleDepth > 0) continue;
+    if ((headerText.startsWith('implements', i) &&
+            (i == onEnd || !_isIdentChar(headerText.codeUnitAt(i - 1))) &&
+            (i + 10 == n || !_isIdentChar(headerText.codeUnitAt(i + 10)))) ||
+        (headerText.startsWith('with', i) &&
+            (i == onEnd || !_isIdentChar(headerText.codeUnitAt(i - 1))) &&
+            (i + 4 == n || !_isIdentChar(headerText.codeUnitAt(i + 4))))) {
+      break;
+    }
+    clause.writeCharCode(ch);
+  }
+
+  final out = <String>[];
+  for (final raw in clause.toString().split(',')) {
+    final cleaned = raw.trim().replaceAll('?', '');
+    if (cleaned.isEmpty) continue;
+    // 取最后一个标识符（兼容带前缀如 `ui.Image` → `Image`）。
+    final match = RegExp(r'(\w+)\s*$').firstMatch(cleaned);
+    if (match != null) {
+      out.add(match.group(1)!);
+    }
+  }
+  return out;
+}
+
+bool _isIdentChar(int codeUnit) =>
+    (codeUnit >= 0x30 && codeUnit <= 0x39) ||
+    (codeUnit >= 0x41 && codeUnit <= 0x5A) ||
+    (codeUnit >= 0x61 && codeUnit <= 0x7A) ||
+    codeUnit == 0x5F ||
+    codeUnit == 0x24;
+
 /// 扫描所有顶层 `class` / `mixin` / `enum` / `extension` / `extension type` 块及其精确起止行号。
 List<DartTypeBlock> scanDartTypeBlocks(String source) {
   final stripped = stripDartCommentsAndStrings(source);
@@ -240,6 +315,8 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
   var blockName = '';
   var blockStartLine = 0;
   var blockBraceDepth = 0;
+  final headerBuffer = StringBuffer();
+  var blockOnTypes = const <String>[];
 
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
@@ -250,6 +327,7 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
         blockKind = match.group(1)!.replaceAll(RegExp(r'\s+'), ' ');
         blockName = match.group(2) ?? '<unnamed>';
         blockStartLine = i + 1;
+        headerBuffer.clear();
         pendingHeader = true;
       }
     }
@@ -259,6 +337,7 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
       if (pendingHeader) {
         if (ch == 0x7B) {
           // 找到声明体起始 '{'（无论是否与头部同行）
+          blockOnTypes = _extractOnTypes(blockKind, headerBuffer.toString());
           pendingHeader = false;
           inBlock = true;
           blockBraceDepth = 1;
@@ -266,6 +345,9 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
         } else if (ch == 0x3B) {
           // 遇到 ';'（如 mixin application: class A = B with C;），无块体
           pendingHeader = false;
+          headerBuffer.clear();
+        } else {
+          headerBuffer.writeCharCode(ch);
         }
         continue;
       }
@@ -283,6 +365,7 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
                 name: blockName,
                 startLine: blockStartLine,
                 endLine: i + 1,
+                onTypes: blockOnTypes,
               ),
             );
             inBlock = false;
@@ -296,6 +379,7 @@ List<DartTypeBlock> scanDartTypeBlocks(String source) {
         topBraceDepth--;
       }
     }
+    if (pendingHeader) headerBuffer.write(' ');
   }
   return blocks;
 }

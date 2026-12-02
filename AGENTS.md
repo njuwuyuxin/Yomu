@@ -47,11 +47,24 @@ docs/                        选型、环境、spec、ADR
 ## 架构不变量（违反即失败，`ci.dart layers` 会拦）
 
 1. `yomu_domain` / `yomu_reader` / `yomu_sync` / `yomu_local_archive` **不得** import flutter / dio / drift / go_router。
-2. `apps/app/lib/src/screens/**` 与 `widgets/**` **不得** import `package:komga_api`，只能经 Repository。
-3. Widget 里不做网络 I/O，不 `await` 请求；只读 provider 状态 + 派发 intent。
-4. 错误统一用 `KomgaError`（`packages/komga_api/lib/src/errors.dart`）或领域内的密封类型，UI 只 `switch`，不允许裸 `catch`。
+2. `apps/app/lib/src/screens/**` 与 `widgets/**` **不得** import `package:komga_api` 或数据库/DAO 层，只能经 Provider / Repository；`apps/app/lib/src/providers/**` **不得**直接 import `*_database.dart` / `*_dao.dart` / `package:drift/`（仅放行装配根）或 UI 控件库 `package:material_ui/`（路由与主题除外）。
+3. Widget 里不做网络/磁盘/数据库编排；只读 provider 状态 + 采集用户确认/表单 + 派发单个 intent。
+4. 业务错误在数据层或 Action 控制器边界统一映射为 `ShelfFailure` / `ActionResult<T>`（`apps/app/lib/src/data/action_result.dart`），UI 只做密封 `switch`，禁止在 `screens/` 与 `widgets/` 捕获 `FileSystemException` / 裸 `Exception` / `SqliteException` 或裸 `catch (_)`。
 5. 设计数值只能来自 `design_system` 的 token（`AppSpacing` / `AppRadii` / `AppSizes` / `AppMotion` / `AppMaterial` / `AppShadows` / `AppShapes` / `AppTypography`），禁止魔法数字；毛玻璃与触感反馈只能经 `FrostedSurface` / `AppHaptics`（`ci.dart layers` 会拦）。页面里的玻璃控件只用 `GlassHeaderSliver` / `GlassTopBar` / `GlassSurface` / `GlassIconButton` / `GlassBarAction` / `GlassPillButton` / `GlassSegmentedControl` / `GlassSearchField` / `GlassMenuButton`，不要自己拿 `FrostedSurface` 拼标题栏。说明见 `docs/design-system.md`。
 6. 断点判断只在 `WindowSizeClass`（一次性），页面内部不要自己判断"是不是平板"。
+
+## 逻辑拆分标准（以认知减负驱动，严禁为规避行数而切文件）
+
+任何一次拆分必须同时通过**三问检验**，否则宁可保持完整高内聚，也不做物理切块：
+
+1. **黑盒接口检验**：拆出单元有显式构造入参和输出契约，不靠 `part of` 或 `mixin on State` 共享宿主私有字段。
+2. **独立可测检验**：可脱离原宿主（不 pump 整页、不建整库）单独编写单元测试。
+3. **变化轴心检验**：按真实职责边界拆分（纯计算 vs 副作用、状态机 vs 视图渲染、领域编排 vs 持久化、命令执行 vs UI 反馈），而非按行数切半。
+
+硬性语法与规模红线（`tool/ci_checks.dart` 强校验）：
+- **禁止新增非生成 `part`**：`part` / `part of` 仅允许用于代码生成（`.g.dart`）和受 Dart 语法约束必须同库的 `sealed class` 子类家族（如 `shelf_failure.dart`）；禁止用 `part` 拆业务类、`State`、`Notifier`、Scanner 或 DAO。
+- **禁止自我扩展与状态切块 mixin**：禁止同包内 `extension X on 本包业务类` 绕过封装（更禁止为此公开 `_ref`）；禁止 `mixin _X on State / ConsumerState / Notifier`，复杂 UI 状态改用独立 `ChangeNotifier` / 控制器组合或独立 `StatelessWidget` / `ConsumerWidget`。
+- **按逻辑单元算总账**：门禁将「主文件 + 非生成 `part` + 同包自我 `extension`」合并统计（单文件 ≤ 500 行、单类型 ≤ 350 行、单逻辑单元 ≤ 450 行；存量架构债务登记在 `tool/ci_debt_allowlist.dart`，只减不增）。
 
 ## 完成定义（DoD）
 
@@ -115,7 +128,7 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 - 不写 `dynamic`，不 `catch (_)`，不 `print`（用 `debugPrint` 或日志抽象）。
 - 不为"以后可能用到"提前抽象：抽象只在出现**第三个**调用点时引入。
 - 不新增第三方依赖；确需新增，先在 `docs/adr/` 写清楚理由。
-- 单文件超过 350 行、单类超过 300 行 → 先拆再写。
+- 禁止用 `part` / `extension on 本包类` / `mixin on State/Notifier` 规避规模检查；逻辑单元超过 450 行时按真实职责做黑盒组合重构（见「逻辑拆分标准」）。
 - 不要为了让测试通过而改断言；基线变更必须能说出"为什么这次渲染变了"。
 
 ## CI
@@ -136,7 +149,7 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 - **连接与多服务器隔离**：连接流程、TOFU 自签名证书固定（`lib/src/session/`）、统一共享 `komgaSessionProvider` 连接池；本地进度、已下载书籍、下载队列、置顶系列、阅读历史与阅读器按系列覆盖全面按 `sourceKey / serverKey` 复合主键分区物理隔离。
 - **数据层与离线能力**：按限界上下文拆分为 `LibraryRepository`、`CollectionsRepository`、`ReadStatusRepository`、`ReaderRepository`；用户资产库 `komga_native.sqlite`（本地进度 Outbox、系列置顶、阅读会话统计）与可再生缓存库 `komga_cache.sqlite`（HTTP 响应缓存、整本下载 `pinned` 页图保护与 256 MB 被动浏览 LRU 淘汰）物理分离。
 - **阅读器与 UI**：单页 / 双页 / 条漫纵向滚动与自动滚动、卷页着色器、纯配置值对象 `ReaderConfig`（预设快照与按系列覆盖零漂移）、平板双栏自适应（`WindowSizeClass` 唯一出口）、中英双语 i18n 与 CJK 字体测试回退、阅读统计热力图。
-- **自动化门禁（`tool/ci.dart`）**：代码生成 + 格式检查 + 静态分析 + 分层与代码规模红线（非生成生产文件 ≤ 350 行、单类 ≤ 300 行、零裸 `catch (_)`）+ 黄金图确定性检查 + 全量单测与黄金图基线。
+- **自动化门禁（`tool/ci.dart`）**：代码生成 + 格式检查 + 静态分析 + 分层与逻辑单元红线（单文件 ≤ 500 行、单类型 ≤ 350 行、逻辑单元聚合 ≤ 450 行、非生成 `part` / `mixin on State` / `providers/` 直连 DB / UI 裸异常捕获棘轮禁令、零裸 `catch (_)`）+ 黄金图确定性检查 + 全量单测与黄金图基线。
 
 接服务器时注意：网络访问只能出现在 `lib/src/data/` 的 Repository 层，screen/widget 里禁止 `dio` 与直接读写 Store。
 新增 API 调用时同步在 `test/support/` 补假实现，保持"可离线测试"；

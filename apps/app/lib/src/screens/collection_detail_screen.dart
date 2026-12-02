@@ -2,20 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:yomu_design_system/yomu_design_system.dart';
-import 'package:yomu_domain/yomu_domain.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/data/curation_ops.dart';
-import 'package:yomu/src/data/shelf_failure.dart';
-import 'package:yomu/src/l10n/failure_text.dart';
-import 'package:yomu/src/providers/collections_controller.dart';
+import 'package:yomu/src/data/action_result.dart';
+import 'package:yomu/src/providers/curation_detail_actions_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/pinned_series_provider.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/curation_detail_rows.dart';
 import 'package:yomu/src/widgets/curation_dialogs.dart';
 import 'package:yomu/src/widgets/series_picker_sheet.dart';
 import 'package:yomu/src/widgets/series_shelf_tile.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 
 /// 收藏集里的系列（UI-P3-8 / ARC-12 增量分页 + 完整添加/移出/重命名/删除管理）。
 class CollectionDetailScreen extends ConsumerStatefulWidget {
@@ -40,33 +39,29 @@ class _CollectionDetailScreenState
   String _displayTitle(AppLocalizations l10n, Collection? detail) =>
       detail?.name ?? widget.title ?? l10n.collectionFallback;
 
-  List<String> _currentSeriesIds(Collection? detail, PageResult<Series>? page) {
-    if (detail != null && detail.seriesIds.isNotEmpty) return detail.seriesIds;
-    return <String>[for (final s in page?.items ?? const <Series>[]) s.id];
-  }
-
   Future<void> _addSeries(Collection? detail, PageResult<Series>? page) async {
-    final existing = _currentSeriesIds(detail, page).toSet();
+    final actions = ref.read(curationDetailActionsProvider);
+    final existing = actions.currentCollectionSeriesIds(detail, page).toSet();
     final picked = await showSeriesPickerSheet(context, existingIds: existing);
     if (picked == null || picked.isEmpty || !mounted) return;
+
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final added = await ref
-          .read(collectionsControllerProvider.notifier)
-          .addSeries(widget.collectionId, picked);
-      if (!mounted) return;
-      setState(() => _hiddenIds.removeAll(picked));
-      if (added > 0) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.collectionSeriesAdded(added))),
-        );
-      }
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await actions.addSeriesToCollection(
+      widget.collectionId,
+      picked,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<int>(value: final added):
+        setState(() => _hiddenIds.removeAll(picked));
+        if (added > 0) {
+          showActionSnackBar(messenger, l10n.collectionSeriesAdded(added));
+        }
+      case ActionCancelled<int>():
+        break;
+      case ActionFailure<int>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -81,38 +76,40 @@ class _CollectionDetailScreenState
       okKey: const Key('collection-rename-ok'),
     );
     if (name == null || name.isEmpty || name == currentName || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .rename(widget.collectionId, name);
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(l10n.collectionSaved)));
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .renameCollection(widget.collectionId, name);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.collectionSaved);
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
   Future<void> _deleteCollection(String currentName) async {
     final confirmed = await confirmCollectionDelete(context, currentName);
     if (!confirmed || !mounted) return;
+
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .delete(widget.collectionId);
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(l10n.collectionSaved)));
-      if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .deleteCollection(widget.collectionId);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        showActionSnackBar(messenger, l10n.collectionSaved);
+        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
@@ -124,11 +121,11 @@ class _CollectionDetailScreenState
     bool fromSwipe = false,
   }) async {
     final l10n = AppLocalizations.of(context);
-    final currentIds = _currentSeriesIds(detail, page);
-    final remaining = removeMatchingIds(currentIds, <String>[series.id]);
-    final messenger = ScaffoldMessenger.of(context);
+    final actions = ref.read(curationDetailActionsProvider);
+    final currentIds = actions.currentCollectionSeriesIds(detail, page);
+    final messenger = ScaffoldMessenger.maybeOf(context);
 
-    if (remaining.isEmpty) {
+    if (actions.wouldRemovingSeriesEmptyCollection(currentIds, series.id)) {
       final confirmed = await confirmDestructiveCuration(
         context,
         title: l10n.collectionRemoveLastTitle,
@@ -138,46 +135,42 @@ class _CollectionDetailScreenState
         okKey: const Key('collection-remove-last-ok'),
       );
       if (!confirmed || !mounted) return false;
-      try {
-        await ref
-            .read(collectionsControllerProvider.notifier)
-            .delete(widget.collectionId);
-        if (!mounted) return true;
-        messenger.showSnackBar(SnackBar(content: Text(l10n.collectionSaved)));
-        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
-        return true;
-      } on ShelfFailure catch (failure) {
-        if (!mounted) return false;
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-        );
-        return false;
-      }
     }
 
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .updateSeries(widget.collectionId, remaining);
-      if (!mounted) return true;
-      if (fromSwipe) setState(() => _hiddenIds.add(series.id));
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.collectionRemoved(displayName)),
-          action: SnackBarAction(
-            label: l10n.undo,
-            onPressed: () => unawaited(_restoreSeries(currentIds, series.id)),
+    final result = await actions.removeSeriesFromCollection(
+      collectionId: widget.collectionId,
+      currentIds: currentIds,
+      seriesId: series.id,
+    );
+    if (!mounted) return result.isSuccess;
+    switch (result) {
+      case ActionSuccess<CurationRemovalOutcome>(
+        value: CurationContainerDeleted(),
+      ):
+        showActionSnackBar(messenger, l10n.collectionSaved);
+        if (GoRouter.maybeOf(context)?.canPop() ?? false) context.pop();
+        return true;
+      case ActionSuccess<CurationRemovalOutcome>(
+        value: CurationMemberRemoved(:final previousIds),
+      ):
+        if (fromSwipe) setState(() => _hiddenIds.add(series.id));
+        messenger?.clearSnackBars();
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(l10n.collectionRemoved(displayName)),
+            action: SnackBarAction(
+              label: l10n.undo,
+              onPressed: () =>
+                  unawaited(_restoreSeries(previousIds, series.id)),
+            ),
           ),
-        ),
-      );
-      return true;
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return false;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.failureTitle(failure.kind))),
-      );
-      return false;
+        );
+        return true;
+      case ActionCancelled<CurationRemovalOutcome>():
+        return false;
+      case ActionFailure<CurationRemovalOutcome>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
+        return false;
     }
   }
 
@@ -185,17 +178,21 @@ class _CollectionDetailScreenState
     List<String> previousIds,
     String restoredId,
   ) async {
-    try {
-      await ref
-          .read(collectionsControllerProvider.notifier)
-          .updateSeries(widget.collectionId, previousIds);
-      if (mounted) setState(() => _hiddenIds.remove(restoredId));
-    } on ShelfFailure catch (failure) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.failureTitle(failure.kind))));
+    final result = await ref
+        .read(curationDetailActionsProvider)
+        .restoreCollectionSeries(widget.collectionId, previousIds);
+    if (!mounted) return;
+    switch (result) {
+      case ActionSuccess<void>():
+        setState(() => _hiddenIds.remove(restoredId));
+      case ActionCancelled<void>():
+        break;
+      case ActionFailure<void>(:final failure):
+        showFailureSnackBar(
+          ScaffoldMessenger.maybeOf(context),
+          AppLocalizations.of(context),
+          failure,
+        );
     }
   }
 

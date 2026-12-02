@@ -8,7 +8,7 @@ import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_curation_dao.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_catalog_actions_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
 import 'package:yomu/src/providers/progress_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
@@ -140,20 +140,20 @@ void main() {
         seriesIds: <String>[akiraSeriesId, blameSeriesId],
       );
 
-      final mutator = container.read(localCatalogMutatorProvider);
+      final actions = container.read(localCatalogActionsProvider);
       // 先删 Akira Vol.1：系列仍有 Vol.2，不删系列
-      final seriesGoneFirst = await mutator.deleteBook(
+      final seriesGoneFirst = (await actions.deleteBook(
         batch.importedBookIds[0],
         seriesId: akiraSeriesId,
-      );
+      )).valueOrNull;
       expect(seriesGoneFirst, isFalse);
       expect((await db.localSeriesById(akiraSeriesId))?.booksCount, 1);
 
       // 再删 Akira Vol.2：系列变空自动移除系列与置顶，收藏集自动剔除该系列
-      final seriesGoneSecond = await mutator.deleteBook(
+      final seriesGoneSecond = (await actions.deleteBook(
         batch.importedBookIds[1],
         seriesId: akiraSeriesId,
-      );
+      )).valueOrNull;
       expect(seriesGoneSecond, isTrue);
       expect(await db.localSeriesById(akiraSeriesId), isNull);
       expect(await db.pinnedSeries(kLocalSourceKey), isEmpty);
@@ -162,7 +162,10 @@ void main() {
       ]);
 
       // 整系列删除 Blame：收藏集变空一并移除，沙盒 books/ 下无残留子目录，存储占用归 0
-      await mutator.deleteSeries(<String>[blameSeriesId]);
+      expect(
+        (await actions.deleteSeries(<String>[blameSeriesId])).valueOrNull,
+        1,
+      );
       expect(await db.localCollectionById('local:col_1'), isNull);
       expect(
         Directory('${sandboxDir.path}/books').listSync(),

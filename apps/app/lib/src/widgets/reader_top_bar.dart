@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
+import 'package:yomu/src/data/action_result.dart';
 import 'package:yomu/src/providers/cache_providers.dart';
-import 'package:yomu/src/providers/local_catalog_mutator_provider.dart';
+import 'package:yomu/src/providers/local_cover_actions_provider.dart';
 import 'package:yomu/src/providers/reader_toc_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
+import 'package:yomu/src/widgets/action_feedback.dart';
 import 'package:yomu/src/widgets/page_navigator_sheet.dart';
 import 'package:yomu/src/widgets/reader_bar.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
@@ -158,48 +160,41 @@ class ReaderTopBar extends ConsumerWidget {
   Future<void> _toggleBookmark(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      final added = await ref
-          .read(bookmarkControllerProvider)
-          .toggle(bookId: bookId, page: page, sourceKey: sourceKey);
-      if (messenger != null) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                added
-                    ? l10n.readerBookmarkAdded(page)
-                    : l10n.readerBookmarkRemoved(page),
-              ),
-            ),
-          );
-      }
-    } on Exception catch (error) {
-      // 书签写入失败不阻断阅读。
-      debugPrint('ReaderTopBar: toggle bookmark failed: $error');
+    final result = await ref
+        .read(bookmarkControllerProvider)
+        .toggleResult(bookId: bookId, page: page, sourceKey: sourceKey);
+    switch (result) {
+      case ActionSuccess<bool>(value: final added):
+        showActionSnackBar(
+          messenger,
+          added
+              ? l10n.readerBookmarkAdded(page)
+              : l10n.readerBookmarkRemoved(page),
+        );
+      case ActionCancelled<bool>():
+        break;
+      case ActionFailure<bool>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 
   Future<void> _setAsCover(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      final ok = await ref
-          .read(localCatalogMutatorProvider)
-          .setCustomCoverFromPageBytes(
-            bookId: bookId,
-            seriesId: seriesId!,
-            pageNumber: page,
-          );
-      if (ok && messenger != null) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(l10n.coverUpdated)));
-      }
-    } on Exception catch (error) {
-      // 设封面失败不阻断当前阅读会话。
-      debugPrint('ReaderTopBar: set custom cover failed: $error');
+    final result = await ref
+        .read(localCoverActionsProvider)
+        .setCoverFromBookPage(
+          bookId: bookId,
+          seriesId: seriesId!,
+          pageNumber: page,
+        );
+    switch (result) {
+      case ActionSuccess<bool>(value: true):
+        showActionSnackBar(messenger, l10n.coverUpdated);
+      case ActionSuccess<bool>(value: false) || ActionCancelled<bool>():
+        break;
+      case ActionFailure<bool>(:final failure):
+        showFailureSnackBar(messenger, l10n, failure);
     }
   }
 }
