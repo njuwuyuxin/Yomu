@@ -24,6 +24,8 @@
 
 **Yomu** 是面向自建 [Komga](https://komga.org) 漫画服务器的跨平台原生客户端（基于 Flutter），专注于流畅的漫画阅读体验、可靠的离线与多设备进度同步，以及针对手机、平板与电子墨水屏的形态适配。
 
+> 官网：[yomu.yasai.site](https://yomu.yasai.site)（截图、安装包选择与常见问题） · English: [yomu.yasai.site/en](https://yomu.yasai.site/en/)
+
 ## 界面预览
 
 <p align="center">
@@ -157,6 +159,7 @@ Yomu/
 │   ├── komga_design_system       # 设计 Token、Light / Dark / E-Ink 三主题与玻璃控件库
 │   └── komga_platform            # 平台能力抽象（断点形态、墨水屏探测、硬件键、网络与存图）
 ├── tool/                         # CI 门禁（ci.dart）、环境引导与本地联调脚本
+├── site/                         # 官网静态站点（GitHub Pages，零 JS、无构建步骤）
 └── docs/                         # 架构设计、使用指南、ADR 与开发记录
 ```
 

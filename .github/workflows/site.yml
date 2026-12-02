@@ -1,0 +1,80 @@
+name: Site
+
+# 官网（site/）的发布流水线：构建 = 替换两个占位符，发布 = 把 site/ 打成 artifact 交给 Pages。
+# 不建 gh-pages 分支，仓库里也不存任何构建产物。
+#
+# 域名真值只有两处：下面 env 的 SITE_ORIGIN，和 site/CNAME。
+# 版本号真值只有一处：apps/app/pubspec.yaml（打 tag 前该改的地方）。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'apps/app/pubspec.yaml'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只允许一次 Pages 发布，且不打断正在进行的部署。
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE_ORIGIN: https://yomu.yasai.site
+
+jobs:
+  build:
+    name: Build artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Inject version and origin
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -E '^version:' apps/app/pubspec.yaml | head -n1 | awk '{print $2}' | tr -d '\r')"
+          VERSION="${VERSION%%+*}"
+          echo "version=${VERSION}"
+          echo "origin=${SITE_ORIGIN}"
+          sed -i \
+            "s|__SITE_ORIGIN__|${SITE_ORIGIN}|g; s|__VERSION__|${VERSION}|g" \
+            site/index.html site/en/index.html site/404.html \
+            site/sitemap.xml site/robots.txt
+
+      - name: Verify placeholders are gone
+        run: |
+          set -euo pipefail
+          if grep -rn -e '__SITE_ORIGIN__' -e '__VERSION__' site/; then
+            echo "::error::site/ 里还有未替换的占位符，检查上面 sed 的文件列表"
+            exit 1
+          fi
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      # artifact 的目录结构就是 URL 结构：site/en/index.html -> /en/。
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

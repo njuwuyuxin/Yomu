@@ -138,9 +138,23 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 - `ci.yml`（Ubuntu + Windows 并行）：每次 push/PR 自动运行，`gate`（`ubuntu-latest`）跑格式 / 静态分析 / 分层规则 / 全量非黄金测试，`goldens`（`windows-latest`）专跑黄金图基线比对。**本地绿 ≠ CI 绿**（平台 / Flutter 版本差异只会在 CI 暴露），
   但它**不阻塞交付**：本地检查 + 设备验证通过就提交推送，**不必等结果**；CI 红了再单独修。
 - `build-android.yml`（Ubuntu）：main 分支 / 手动，产出 release APK；
-- `build-ios.yml`（macOS）：push / PR / tag / 手动，编译验证（public 仓库 macOS 免费；转私有需去掉 push/PR 触发）。
+- `build-ios.yml`（macOS）：push / PR / tag / 手动，编译验证（public 仓库 macOS 免费；转私有需去掉 push/PR 触发）；
+- `site.yml`（Ubuntu）：`site/**` 变化时构建官网 artifact 并发布到 GitHub Pages。
 
 改 workflow 后请同步更新 `docs/ci.md` 的流水线表。
+
+## 官网（`site/`）
+
+官网是纯静态站点，线上地址 <https://yomu.yasai.site>，由 `site.yml` 发布到 GitHub Pages。
+
+- 它**不在 pub workspace 里**，`ci.dart check` 不分析它；`site/**` 的改动已加入 `ci.yml` 的
+  `paths-ignore`，只触发 `site.yml`。
+- 站内链接一律**根绝对路径**（`/assets/…`、`/en/`）：站点在域名根上，而 404 页会在任意深路径下渲染。
+- 零 JS、不注册 service worker、不引第三方脚本——这是设计约束，不是偷懒。
+- `__VERSION__` / `__SITE_ORIGIN__` 只在 CI 替换（版本读 `apps/app/pubspec.yaml`，域名读 `site.yml` 的
+  `SITE_ORIGIN`）；**不要在 HTML 里手写版本号或域名**。
+- 图片派生件由 `python tool/site_assets.py` 从 `docs/assets/` 生成，原图只存 `docs/assets/`（README 在用）。
+- 详细约定见 `site/README.md`。
 
 ## 当前阶段
 

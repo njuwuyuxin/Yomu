@@ -24,6 +24,8 @@ Reading-First Experience · Android / iOS / Android E-Ink
 
 **Yomu** is a cross-platform native client for self-hosted [Komga](https://komga.org) servers built with Flutter. It focuses on a responsive comic reading experience, reliable offline access and multi-device progress synchronization, and adaptive layouts tailored for phones, tablets, and E-Ink devices.
 
+> Website: [yomu.yasai.site/en](https://yomu.yasai.site/en/) (screenshots, install guidance) · 中文: [yomu.yasai.site](https://yomu.yasai.site/)
+
 ## Screenshots
 
 <p align="center">
