@@ -33,10 +33,13 @@ final Provider<AppUpdateRepository> appUpdateRepositoryProvider =
     );
 
 class AppUpdateController extends Notifier<AppUpdateState> {
+  static const Duration _autoCleanupMinApkAge = Duration(minutes: 15);
+
   bool _autoCheckTouched = false;
   bool _channelTouched = false;
   bool _channelSelectorUnlockedTouched = false;
   bool _cancelRequested = false;
+  bool _installing = false;
   Future<void>? _restoreFuture;
 
   @override
@@ -172,7 +175,12 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       )) {
         return;
       }
-      unawaited(_repository.cleanupOldApks());
+      unawaited(
+        _repository.cleanupOldApks(
+          keepFilePath: state.downloadedFilePath,
+          minFileAge: _autoCleanupMinApkAge,
+        ),
+      );
     }
 
     state = state.copyWith(phase: AppUpdatePhase.checking, failure: null);
@@ -242,6 +250,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
 
   Future<void> downloadAndInstall() async {
     if (!ref.read(selfUpdateEnabledProvider)) return;
+    if (state.phase == AppUpdatePhase.downloading ||
+        state.phase == AppUpdatePhase.verifying ||
+        _installing) {
+      return;
+    }
     final release = state.availableRelease;
     final asset = state.selectedAsset;
     if (release == null || !state.canInstallInApp) {
@@ -310,9 +323,15 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<void> _launchInstaller(String filePath) async {
-    final installResult = await _platform.installApk(filePath);
-    if (!ref.mounted) return;
-    state = applyApkInstallResult(state, installResult);
+    if (_installing) return;
+    _installing = true;
+    try {
+      final installResult = await _platform.installApk(filePath);
+      if (!ref.mounted) return;
+      state = applyApkInstallResult(state, installResult);
+    } finally {
+      _installing = false;
+    }
   }
 
   Future<bool> openReleasePage() async {

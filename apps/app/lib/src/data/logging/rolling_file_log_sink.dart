@@ -15,6 +15,7 @@ import 'package:yomu/src/data/logging/log_sanitizer.dart';
 class RollingFileLogSink {
   RollingFileLogSink({
     Future<Directory> Function()? directoryProvider,
+    Iterable<String> Function()? extraSecretsProvider,
     this.filePrefix = 'yomu.log',
     this.maxFileBytes = 256 * 1024,
     this.maxFileCount = 4,
@@ -22,9 +23,11 @@ class RollingFileLogSink {
   }) : assert(maxFileBytes > 0),
        assert(maxFileCount >= 1),
        assert(maxMemoryEntries >= 1),
-       _directoryProvider = directoryProvider;
+       _directoryProvider = directoryProvider,
+       _extraSecretsProvider = extraSecretsProvider;
 
   final Future<Directory> Function()? _directoryProvider;
+  final Iterable<String> Function()? _extraSecretsProvider;
   final String filePrefix;
   final int maxFileBytes;
   final int maxFileCount;
@@ -34,6 +37,23 @@ class RollingFileLogSink {
   Future<void> _writeChain = Future<void>.value();
   Directory? _resolvedDir;
   int _activeBytes = -1;
+  List<String> _extraSecrets = const <String>[];
+
+  /// 更新落盘前实时生效的敏感词列表（如已保存服务器主机名、挂载目录名），避免明文落盘。
+  void setExtraSecrets(Iterable<String> secrets) {
+    _extraSecrets = secrets
+        .map((String s) => s.trim())
+        .where((String s) => s.length >= 3)
+        .toSet()
+        .toList(growable: false);
+  }
+
+  /// 当前生效的实时脱敏敏感词快照。
+  List<String> get extraSecrets {
+    final dynamicProvider = _extraSecretsProvider;
+    if (dynamicProvider == null) return _extraSecrets;
+    return <String>[..._extraSecrets, ...dynamicProvider()];
+  }
 
   /// 只读快照：最近内存日志（按时间从旧到新）。
   List<AppLogEntry> get recentEntries =>
@@ -41,15 +61,18 @@ class RollingFileLogSink {
 
   /// 追加一条日志（同步写入内存缓冲，异步串行追加至滚动文件）。
   void append(AppLogEntry entry) {
+    final secrets = extraSecrets;
     final sanitized = AppLogEntry(
       timestamp: entry.timestamp,
       level: entry.level,
       tag: entry.tag,
-      message: LogSanitizer.sanitize(entry.message),
-      error: entry.error == null ? null : LogSanitizer.sanitize(entry.error!),
+      message: LogSanitizer.sanitize(entry.message, extraSecrets: secrets),
+      error: entry.error == null
+          ? null
+          : LogSanitizer.sanitize(entry.error!, extraSecrets: secrets),
       stackTrace: entry.stackTrace == null
           ? null
-          : LogSanitizer.sanitize(entry.stackTrace!),
+          : LogSanitizer.sanitize(entry.stackTrace!, extraSecrets: secrets),
     );
 
     _recent.addLast(sanitized);

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:komga_api/komga_api.dart' show ServerCertificate, TlsTrust;
@@ -68,6 +67,7 @@ final class WebDavClient {
         },
         bodyBytes: utf8.encode(_propfindBody),
         connectTimeoutOverride: timeoutOverride,
+        requestTimeoutOverride: timeoutOverride,
       );
       if (resp.statusCode == 207 ||
           (resp.statusCode >= 200 && resp.statusCode < 300)) {
@@ -101,9 +101,22 @@ final class WebDavClient {
     required MountCredentials credentials,
     TlsTrust? tlsTrust,
     Duration? connectTimeoutOverride,
+    Duration? requestTimeoutOverride,
+  }) => _listChildrenAtUri(
+    target: resolveWebDavDirectoryUri(baseUrl, remotePath),
+    credentials: credentials,
+    trust: tlsTrust ?? TlsTrust.strict(),
+    connectTimeoutOverride: connectTimeoutOverride,
+    requestTimeoutOverride: requestTimeoutOverride,
+  );
+
+  Future<List<WebDavResource>> _listChildrenAtUri({
+    required Uri target,
+    required MountCredentials credentials,
+    required TlsTrust trust,
+    Duration? connectTimeoutOverride,
+    Duration? requestTimeoutOverride,
   }) async {
-    final trust = tlsTrust ?? TlsTrust.strict();
-    final target = resolveWebDavDirectoryUri(baseUrl, remotePath);
     final resp = await _transport.send(
       method: 'PROPFIND',
       uri: target,
@@ -115,6 +128,7 @@ final class WebDavClient {
       },
       bodyBytes: utf8.encode(_propfindBody),
       connectTimeoutOverride: connectTimeoutOverride,
+      requestTimeoutOverride: requestTimeoutOverride,
     );
     if (resp.statusCode != 207 &&
         !(resp.statusCode >= 200 && resp.statusCode < 300)) {
@@ -129,17 +143,27 @@ final class WebDavClient {
 
     final children = <WebDavResource>[];
     for (final item in parsed) {
-      final resolved = resolveWebDavHrefUri(target, item.href);
+      final rawResolved = resolveWebDavHrefUri(target, item.href);
+      final resolved = item.isDirectory
+          ? ensureWebDavDirectoryUri(rawResolved)
+          : rawResolved;
       final itemNorm = normalizeWebDavDecodedPath(resolved.path);
       if (itemNorm == selfNorm) continue;
-      final name = item.displayName.isNotEmpty
+      final hrefName = lastWebDavDecodedSegment(resolved.path);
+      if (hrefName.isEmpty ||
+          hrefName.startsWith('.') ||
+          hrefName == '__MACOSX') {
+        continue;
+      }
+      final display =
+          item.displayName.isNotEmpty && !item.displayName.contains('/')
           ? item.displayName
-          : lastWebDavDecodedSegment(resolved.path);
-      if (name.isEmpty || name.startsWith('.') || name == '__MACOSX') continue;
+          : hrefName;
+      if (display.startsWith('.') || display == '__MACOSX') continue;
       children.add(
         WebDavResource(
           href: resolved.toString(),
-          displayName: name,
+          displayName: display,
           isDirectory: item.isDirectory,
           sizeBytes: item.sizeBytes,
           lastModifiedMs: item.lastModifiedMs,
@@ -152,6 +176,7 @@ final class WebDavClient {
 
   /// 通过 `Depth: 1` 广度优先遍历整个挂载子树，输出与本地挂载完全一致的 [ExternalTreeEntry] 列表。
   ///
+  /// 子目录递归直接沿服务端返回的 `href` 前进（绝不拿可被改写或省略的 `displayname` 拼 URL），
   /// [maxDepth] 是安全上限（默认 64 层，覆盖常见 `作者/系列/卷/话/页` 深层结构）。
   /// 超过上限时**抛 [ExternalRootErrorKind.treeIncomplete]** 而不是静默截断：
   /// 增量扫描会据此保留已有索引，绝不把没枚举到的书当成已删除。
@@ -163,27 +188,27 @@ final class WebDavClient {
     int maxDepth = 64,
     int concurrency = 3,
   }) async {
-    final rootNorm = normalizeRemoteMountPath(remotePath);
-    final queue = <({String path, String relPrefix, int depth})>[
-      (path: rootNorm, relPrefix: '', depth: 0),
+    final trust = tlsTrust ?? TlsTrust.strict();
+    final rootUri = resolveWebDavDirectoryUri(baseUrl, remotePath);
+    final queue = <({Uri uri, String relPrefix, int depth})>[
+      (uri: rootUri, relPrefix: '', depth: 0),
     ];
-    final visited = <String>{rootNorm};
+    final visited = <String>{normalizeWebDavDecodedPath(rootUri.path)};
     final results = <ExternalTreeEntry>[];
     var depthLimited = false;
 
     while (queue.isNotEmpty) {
-      final batch = <({String path, String relPrefix, int depth})>[];
+      final batch = <({Uri uri, String relPrefix, int depth})>[];
       while (queue.isNotEmpty && batch.length < concurrency) {
         batch.add(queue.removeAt(0));
       }
       final lists = await Future.wait<List<WebDavResource>>(
         <Future<List<WebDavResource>>>[
           for (final node in batch)
-            listChildren(
-              baseUrl: baseUrl,
-              remotePath: node.path,
+            _listChildrenAtUri(
+              target: node.uri,
               credentials: credentials,
-              tlsTrust: tlsTrust,
+              trust: trust,
             ),
         ],
       );
@@ -191,14 +216,19 @@ final class WebDavClient {
       for (var i = 0; i < batch.length; i++) {
         final parent = batch[i];
         for (final item in lists[i]) {
+          final itemUri = Uri.parse(item.href);
+          final hrefSegment = lastWebDavDecodedSegment(itemUri.path);
+          final segment = hrefSegment.isNotEmpty
+              ? hrefSegment
+              : item.displayName;
           final relPath = parent.relPrefix.isEmpty
-              ? item.displayName
-              : '${parent.relPrefix}/${item.displayName}';
+              ? segment
+              : '${parent.relPrefix}/$segment';
           results.add(
             ExternalTreeEntry(
               uri: item.href,
               relativePath: relPath,
-              name: item.displayName,
+              name: segment,
               isDirectory: item.isDirectory,
               sizeBytes: item.sizeBytes,
               lastModifiedMs: item.lastModifiedMs,
@@ -206,12 +236,11 @@ final class WebDavClient {
             ),
           );
           if (item.isDirectory && parent.depth < maxDepth) {
-            final childPath = parent.path == '/'
-                ? '/${item.displayName}'
-                : '${parent.path}/${item.displayName}';
-            if (visited.add(childPath)) {
+            final childUri = ensureWebDavDirectoryUri(itemUri);
+            final childKey = normalizeWebDavDecodedPath(childUri.path);
+            if (visited.add(childKey)) {
               queue.add((
-                path: childPath,
+                uri: childUri,
                 relPrefix: relPath,
                 depth: parent.depth + 1,
               ));
@@ -290,8 +319,9 @@ final class WebDavClient {
       maxBodyBytes: length + 64 * 1024,
     );
     if (resp.statusCode == 206) {
-      return _verifyPartialContentResponse(
-        resp: resp,
+      return verifyWebDavPartialContentResponse(
+        headers: resp.headers,
+        body: resp.body,
         fileUri: fileUri,
         requestedStart: offset,
         requestedEnd: endByte,
@@ -309,53 +339,5 @@ final class WebDavClient {
       mapWebDavHttpStatus(resp.statusCode),
       'Range GET ${fileUri.path} failed with HTTP ${resp.statusCode}',
     );
-  }
-
-  Uint8List _verifyPartialContentResponse({
-    required WebDavHttpResponse resp,
-    required Uri fileUri,
-    required int requestedStart,
-    required int requestedEnd,
-  }) {
-    final rawHeader = resp.headers.value(HttpHeaders.contentRangeHeader);
-    if (rawHeader == null || rawHeader.trim().isEmpty) {
-      throw ExternalRootException(
-        ExternalRootErrorKind.ioError,
-        'HTTP 206 for ${fileUri.path} missing Content-Range header',
-      );
-    }
-    final parsed = parseWebDavContentRange(rawHeader);
-    if (parsed == null) {
-      throw ExternalRootException(
-        ExternalRootErrorKind.ioError,
-        'HTTP 206 for ${fileUri.path} returned invalid Content-Range: $rawHeader',
-      );
-    }
-    if (parsed.start != requestedStart || parsed.end > requestedEnd) {
-      throw ExternalRootException(
-        ExternalRootErrorKind.ioError,
-        'HTTP 206 Content-Range mismatch for ${fileUri.path}: '
-        'requested $requestedStart-$requestedEnd, got ${parsed.start}-${parsed.end}',
-      );
-    }
-    if (parsed.total != null) {
-      final expectedEnd = math.min(requestedEnd, parsed.total! - 1);
-      if (parsed.end != expectedEnd) {
-        throw ExternalRootException(
-          ExternalRootErrorKind.ioError,
-          'HTTP 206 Content-Range truncated for ${fileUri.path}: '
-          'expected end $expectedEnd, got ${parsed.end}/${parsed.total}',
-        );
-      }
-    }
-    final expectedBytes = parsed.end - parsed.start + 1;
-    if (resp.body.length != expectedBytes) {
-      throw ExternalRootException(
-        ExternalRootErrorKind.ioError,
-        'HTTP 206 body length mismatch for ${fileUri.path}: '
-        'expected $expectedBytes bytes, got ${resp.body.length}',
-      );
-    }
-    return resp.body;
   }
 }

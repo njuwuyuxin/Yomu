@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -36,7 +37,7 @@ abstract interface class AppUpdateRepository {
     void Function()? onVerifying,
   });
 
-  Future<void> cleanupOldApks({String? keepFilePath});
+  Future<void> cleanupOldApks({String? keepFilePath, Duration? minFileAge});
 }
 
 class GitHubAppUpdateRepository implements AppUpdateRepository {
@@ -47,6 +48,7 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
     UpdateHttpTransport? transport,
     HttpClient Function()? httpClientFactory,
     Future<Directory> Function()? tempDirProvider,
+    DateTime Function()? clock,
     Uri? stableManifestUriOverride,
     Uri? releasesApiUriOverride,
   }) : _platform = platform,
@@ -56,6 +58,7 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
            transport ??
            UpdateHttpTransport(httpClientFactory: httpClientFactory),
        _tempDirProvider = tempDirProvider ?? getTemporaryDirectory,
+       _clock = clock ?? DateTime.now,
        _stableManifestUriOverride = stableManifestUriOverride,
        _releasesApiUriOverride = releasesApiUriOverride;
 
@@ -64,8 +67,12 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
   final String _repoName;
   final UpdateHttpTransport _transport;
   final Future<Directory> Function() _tempDirProvider;
+  final DateTime Function() _clock;
   final Uri? _stableManifestUriOverride;
   final Uri? _releasesApiUriOverride;
+  final Set<String> _activePaths = <String>{};
+  Future<void> _downloadQueue = Future<void>.value();
+  int _downloadSeq = 0;
 
   Uri get _stableManifestUri =>
       _stableManifestUriOverride ??
@@ -168,6 +175,30 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
     required void Function(int receivedBytes, int totalBytes) onProgress,
     required bool Function() isCancelled,
     void Function()? onVerifying,
+  }) {
+    final previous = _downloadQueue;
+    final gate = Completer<void>();
+    _downloadQueue = gate.future;
+    return () async {
+      await previous;
+      try {
+        return await _downloadAndVerifyApkLocked(
+          asset,
+          onProgress: onProgress,
+          isCancelled: isCancelled,
+          onVerifying: onVerifying,
+        );
+      } finally {
+        gate.complete();
+      }
+    }();
+  }
+
+  Future<String> _downloadAndVerifyApkLocked(
+    UpdateApkAsset asset, {
+    required void Function(int receivedBytes, int totalBytes) onProgress,
+    required bool Function() isCancelled,
+    void Function()? onVerifying,
   }) async {
     final uri = Uri.tryParse(asset.url);
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
@@ -177,37 +208,55 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
     final updatesDir = await _ensureUpdatesDir();
     final safeAbi = asset.abi.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     final finalFile = File('${updatesDir.path}/yomu-update-$safeAbi.apk');
-    final partFile = File('${finalFile.path}.part');
-    await _deleteQuietly(partFile);
-
-    await _transport.downloadToFile(
-      uri,
-      partFile,
-      fallbackSizeBytes: asset.sizeBytes,
-      onProgress: onProgress,
-      isCancelled: isCancelled,
-    );
-
-    if (isCancelled()) {
+    final seq = ++_downloadSeq;
+    final partFile = File('${finalFile.path}.$seq.part');
+    final finalAbs = finalFile.absolute.path;
+    final partAbs = partFile.absolute.path;
+    _activePaths
+      ..add(finalAbs)
+      ..add(partAbs);
+    try {
       await _deleteQuietly(partFile);
-      throw const AppUpdateFailure(AppUpdateFailureKind.cancelled);
-    }
 
-    onVerifying?.call();
-    final actualHash = await _platform.computeFileSha256(partFile.path);
-    if (actualHash == null ||
-        actualHash.toLowerCase() != asset.sha256.toLowerCase()) {
+      await _transport.downloadToFile(
+        uri,
+        partFile,
+        fallbackSizeBytes: asset.sizeBytes,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+
+      if (isCancelled()) {
+        await _deleteQuietly(partFile);
+        throw const AppUpdateFailure(AppUpdateFailureKind.cancelled);
+      }
+
+      onVerifying?.call();
+      final actualHash = await _platform.computeFileSha256(partFile.path);
+      if (actualHash == null ||
+          actualHash.toLowerCase() != asset.sha256.toLowerCase()) {
+        await _deleteQuietly(partFile);
+        throw const AppUpdateFailure(AppUpdateFailureKind.checksumMismatch);
+      }
+
+      await _deleteQuietly(finalFile);
+      await partFile.rename(finalFile.path);
+      return finalFile.path;
+    } on Object {
       await _deleteQuietly(partFile);
-      throw const AppUpdateFailure(AppUpdateFailureKind.checksumMismatch);
+      rethrow;
+    } finally {
+      _activePaths
+        ..remove(partAbs)
+        ..remove(finalAbs);
     }
-
-    await _deleteQuietly(finalFile);
-    await partFile.rename(finalFile.path);
-    return finalFile.path;
   }
 
   @override
-  Future<void> cleanupOldApks({String? keepFilePath}) async {
+  Future<void> cleanupOldApks({
+    String? keepFilePath,
+    Duration? minFileAge,
+  }) async {
     try {
       final tempDir = await _tempDirProvider();
       final updatesDir = Directory('${tempDir.path}/updates');
@@ -215,9 +264,16 @@ class GitHubAppUpdateRepository implements AppUpdateRepository {
       final keepAbs = keepFilePath == null
           ? null
           : File(keepFilePath).absolute.path;
+      final now = _clock();
       await for (final entity in updatesDir.list()) {
         if (entity is! File) continue;
-        if (keepAbs != null && entity.absolute.path == keepAbs) continue;
+        final abs = entity.absolute.path;
+        if (keepAbs != null && abs == keepAbs) continue;
+        if (_activePaths.contains(abs)) continue;
+        if (minFileAge != null) {
+          final stat = await entity.stat();
+          if (now.difference(stat.modified) < minFileAge) continue;
+        }
         await _deleteQuietly(entity);
       }
     } on Exception catch (error) {

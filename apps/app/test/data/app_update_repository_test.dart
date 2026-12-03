@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -250,6 +251,70 @@ void main() {
       expect(File(path).existsSync(), isFalse);
     },
   );
+
+  test('serializes concurrent downloads with unique part files and protects active/recent APKs during cleanup', () async {
+    final payload = List<int>.filled(4096, 7);
+    final firstRequestStarted = Completer<void>();
+    final releaseFirstRequest = Completer<void>();
+    var requestCount = 0;
+
+    server.listen((HttpRequest request) async {
+      final idx = ++requestCount;
+      if (idx == 1) {
+        firstRequestStarted.complete();
+        await releaseFirstRequest.future;
+      }
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentLength = payload.length
+        ..add(payload);
+      await request.response.close();
+    });
+
+    var now = DateTime.now();
+    final repo = GitHubAppUpdateRepository(
+      platform: platform,
+      tempDirProvider: () async => tempDir,
+      clock: () => now,
+    );
+    final asset = UpdateApkAsset(
+      abi: 'arm64-v8a',
+      url: serverUri('/app.apk').toString(),
+      sha256: validSha256,
+      sizeBytes: payload.length,
+    );
+
+    final dl1 = repo.downloadAndVerifyApk(
+      asset,
+      onProgress: (int _, int _) {},
+      isCancelled: () => false,
+    );
+    final dl2 = repo.downloadAndVerifyApk(
+      asset,
+      onProgress: (int _, int _) {},
+      isCancelled: () => false,
+    );
+
+    await firstRequestStarted.future;
+    // 并发下载期间调用 cleanupOldApks 不得破坏正在写入的临时文件。
+    await repo.cleanupOldApks();
+    expect(requestCount, 1);
+
+    releaseFirstRequest.complete();
+    final results = await Future.wait<String>(<Future<String>>[dl1, dl2]);
+    expect(results[0], results[1]);
+    expect(requestCount, 2);
+    expect(File(results.first).existsSync(), isTrue);
+
+    // 刚下载完（可能正由系统 PackageInstaller 读取）在 minFileAge 保护期内不得被自动清理删除。
+    await repo.cleanupOldApks(minFileAge: const Duration(minutes: 15));
+    expect(File(results.first).existsSync(), isTrue);
+
+    // 超过保护期后正常清理。
+    now = now.add(const Duration(minutes: 20));
+    await repo.cleanupOldApks(minFileAge: const Duration(minutes: 15));
+    expect(File(results.first).existsSync(), isFalse);
+  });
 }
 
 class _FakeUpdaterPlatform implements AppUpdaterPlatform {

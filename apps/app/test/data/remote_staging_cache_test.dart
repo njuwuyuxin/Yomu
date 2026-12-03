@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -285,7 +286,156 @@ void main() {
       expect(staged.lengthSync(), fullBytes.length);
       expect(staged.readAsBytesSync(), fullBytes);
     });
+
+    test('LRU 淘汰与 clearAll/clearRoot 均保护活跃 pin 文件与在途 _inFlight 下载', () async {
+      final tempDir = Directory.systemTemp.createTempSync('yomu_rm08_pin_');
+      final stagingDir = Directory('${tempDir.path}/staging')..createSync();
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final bytesA = Uint8List.fromList(List<int>.filled(2048, 0x11));
+      final bytesB = Uint8List.fromList(List<int>.filled(2048, 0x22));
+      final bytesC = Uint8List.fromList(List<int>.filled(2048, 0x33));
+      final gate = Completer<void>();
+      final firstChunkStarted = Completer<void>();
+
+      final bridge = _GatedRemoteBridge(
+        <String, Uint8List>{
+          'https://nas/A.pdf': bytesA,
+          'https://nas/B.pdf': bytesB,
+          'https://nas/C.pdf': bytesC,
+        },
+        gatedUri: 'https://nas/C.pdf',
+        onGatedReadStart: () {
+          if (!firstChunkStarted.isCompleted) firstChunkStarted.complete();
+        },
+        gate: gate.future,
+      );
+      const root = MountedExternalRoot(
+        id: 'root_pin_test',
+        displayName: 'NAS',
+        uriOrBookmark: 'https://nas',
+        kind: ExternalRootKind.webdav,
+      );
+
+      final cache = RemoteStagingCache(
+        directoryResolver: () async => stagingDir,
+        maxTotalBytes: 2500,
+        chunkBytes: 1024,
+      );
+
+      // 1) A 被 pin（模拟阅读器正在打开），随后暂存 B 超过预算（4096 > 2500）：A 不得被淘汰。
+      final fileA = await cache.ensureStaged(
+        bridge: bridge,
+        root: root,
+        bookId: 'local:bA',
+        remoteUri: 'https://nas/A.pdf',
+        extension: 'pdf',
+        knownSizeBytes: bytesA.length,
+        pin: true,
+      );
+      final fileB = await cache.ensureStaged(
+        bridge: bridge,
+        root: root,
+        bookId: 'local:bB',
+        remoteUri: 'https://nas/B.pdf',
+        extension: 'pdf',
+        knownSizeBytes: bytesB.length,
+      );
+      expect(fileA.existsSync(), isTrue);
+      expect(fileB.existsSync(), isTrue);
+
+      // 2) C 开始在途下载并在首个分片处挂起，期间调用 clearRoot：
+      //    - 非活跃的 B 立即删除；
+      //    - pin 中的 A 保留直至 unpin；
+      //    - 在途的 C 恢复后自行中止并清理 .part，不留残文件。
+      final stagingC = cache.ensureStaged(
+        bridge: bridge,
+        root: root,
+        bookId: 'local:bC',
+        remoteUri: 'https://nas/C.pdf',
+        extension: 'pdf',
+        knownSizeBytes: bytesC.length,
+      );
+      await firstChunkStarted.future;
+
+      await cache.clearRoot(root.id);
+      expect(fileB.existsSync(), isFalse);
+      expect(fileA.existsSync(), isTrue);
+
+      gate.complete();
+      await expectLater(stagingC, throwsA(isA<Exception>()));
+      expect(
+        stagingDir
+            .listSync()
+            .whereType<File>()
+            .map((f) => f.path.replaceAll(r'\', '/'))
+            .toList(),
+        <String>[fileA.path.replaceAll(r'\', '/')],
+      );
+
+      // 3) 阅读器关闭释放 pin 后，A 自动延迟回收，暂存目录彻底清空。
+      await cache.unpin(fileA.path);
+      expect(fileA.existsSync(), isFalse);
+      expect(stagingDir.listSync().whereType<File>(), isEmpty);
+    });
   });
+}
+
+final class _GatedRemoteBridge implements ExternalRootsBridge {
+  _GatedRemoteBridge(
+    this.files, {
+    required this.gatedUri,
+    required this.onGatedReadStart,
+    required this.gate,
+  });
+
+  final Map<String, Uint8List> files;
+  final String gatedUri;
+  final void Function() onGatedReadStart;
+  final Future<void> gate;
+
+  @override
+  Future<MountedExternalRoot?> pickDirectory() async => null;
+
+  @override
+  Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async =>
+      const <ExternalTreeEntry>[];
+
+  @override
+  Future<bool> checkPermission(MountedExternalRoot root) async => true;
+
+  @override
+  Future<bool> ensureNomedia(MountedExternalRoot root) async => false;
+
+  @override
+  Future<int?> fileLength(String uri, {MountedExternalRoot? root}) async =>
+      files[uri]?.length;
+
+  @override
+  Future<Uint8List?> readFileRange(
+    String uri,
+    int offset,
+    int length, {
+    MountedExternalRoot? root,
+  }) async {
+    if (uri == gatedUri && offset == 0) {
+      onGatedReadStart();
+      await gate;
+    }
+    final data = files[uri];
+    if (data == null || offset >= data.length) return Uint8List(0);
+    final end = (offset + length).clamp(offset, data.length);
+    return Uint8List.fromList(Uint8List.sublistView(data, offset, end));
+  }
+
+  @override
+  Future<bool> triggerCloudDownload(
+    String uri, {
+    MountedExternalRoot? root,
+  }) async => false;
+
+  @override
+  Future<void> releasePermission(MountedExternalRoot root) async {}
 }
 
 final class _ShortReadBridge implements ExternalRootsBridge {

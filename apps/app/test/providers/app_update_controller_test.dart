@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -357,13 +358,57 @@ void main() {
     expect(repo.fetchCount, 3);
     expect(container.read(appUpdateProvider).shouldPresentDialog, isTrue);
   });
+
+  test(
+    'downloadAndInstall ignores concurrent taps while download is in progress',
+    () async {
+      final gate = Completer<void>();
+      final repo = _StubUpdateRepository(
+        result: const FetchReleaseResult(release: releaseV030),
+        downloadGate: gate.future,
+      );
+      final container = ProviderContainer(
+        overrides: <Override>[
+          selfUpdateEnabledProvider.overrideWithValue(true),
+          updatePrefsStoreProvider.overrideWithValue(
+            InMemoryUpdatePrefsStore(),
+          ),
+          appUpdateRepositoryProvider.overrideWithValue(repo),
+          appUpdaterPlatformProvider.overrideWithValue(_StubUpdaterPlatform()),
+          appInfoProvider.overrideWith(
+            (Ref ref) async =>
+                const AppInfo(version: '0.2.1', buildNumber: '3'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(appUpdateProvider.notifier);
+      await notifier.checkForUpdates(
+        manual: true,
+        now: DateTime.utc(2026, 12, 1),
+      );
+
+      final first = notifier.downloadAndInstall();
+      final second = notifier.downloadAndInstall();
+      gate.complete();
+      await Future.wait<void>(<Future<void>>[first, second]);
+
+      expect(repo.downloadCount, 1);
+    },
+  );
 }
 
 class _StubUpdateRepository implements AppUpdateRepository {
-  _StubUpdateRepository({required this.result, this.downloadedPath});
+  _StubUpdateRepository({
+    required this.result,
+    this.downloadedPath,
+    this.downloadGate,
+  });
 
   final FetchReleaseResult result;
   final String? downloadedPath;
+  final Future<void>? downloadGate;
   AppUpdateFailure? errorOnFetch;
   UpdateChannel? lastChannel;
   int fetchCount = 0;
@@ -388,13 +433,17 @@ class _StubUpdateRepository implements AppUpdateRepository {
     void Function()? onVerifying,
   }) async {
     downloadCount++;
+    if (downloadGate != null) await downloadGate;
     onProgress(500, 1000);
     onVerifying?.call();
     return downloadedPath ?? '/tmp/yomu.apk';
   }
 
   @override
-  Future<void> cleanupOldApks({String? keepFilePath}) async {}
+  Future<void> cleanupOldApks({
+    String? keepFilePath,
+    Duration? minFileAge,
+  }) async {}
 }
 
 class _StubUpdaterPlatform implements AppUpdaterPlatform {

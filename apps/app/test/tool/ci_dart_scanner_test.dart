@@ -321,5 +321,114 @@ export 'package:yomu/src/data/remote_mount/remote_mount_config.dart'
       expect(mountViolations, hasLength(1));
       expect(mountViolations.single, contains('mount_credential_store.dart'));
     });
+
+    test(
+      'scanBareCatchSource 拦截全部无类型限定的裸 catch（含 catch (e) / catch (_, st)）',
+      () {
+        const source = '''
+void f() {
+  try { a(); } catch (_) {}
+  try { b(); } catch (e) { log(e); }
+  try { c(); } catch (_, st) { log(st); }
+  try { d(); }
+  catch (err, stack) { log(err); }
+  try { ok(); } on Exception catch (e) { log(e); }
+  // catch (e) in comment is ignored
+  const js = '} catch (e) {}';
+}
+''';
+        final violations = scanBareCatchSource(
+          source,
+          'apps/app/lib/src/data/demo.dart',
+        );
+        expect(violations, hasLength(4));
+        expect(violations[0], contains(':2 '));
+        expect(violations[1], contains(':3 '));
+        expect(violations[2], contains(':4 '));
+        expect(violations[3], contains(':6 '));
+      },
+    );
+
+    test('scanLocalPrefixLeakSource 拦截插值写法与字面量，同时放行 local:// 与注释', () {
+      const source = r'''
+void f(String id) {
+  final a = 'local:';
+  final b = 'local:$id';
+  final c = "local:${id}_1";
+  final d = r'local:book';
+  // 'local:$id' in comment is allowed
+  const ok = 'local://device';
+}
+''';
+      final violations = scanLocalPrefixLeakSource(
+        source,
+        'apps/app/lib/src/screens/demo_screen.dart',
+      );
+      expect(violations, hasLength(4));
+    });
+
+    test(
+      'scanDirectDebugPrintSource 覆盖 packages 与业务代码，仅放行 app_logger.dart',
+      () {
+        const source = '''
+void f() {
+  debugPrint('leak');
+}
+''';
+        expect(
+          scanDirectDebugPrintSource(
+            source,
+            'packages/yomu_design_system/lib/src/components/liquid_glass_shader.dart',
+          ),
+          hasLength(1),
+        );
+        expect(
+          scanDirectDebugPrintSource(
+            source,
+            'apps/app/lib/src/data/logging/app_logger.dart',
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'scanUiHardcodedCjkSource 与 scanUiMagicNumbersSource 拦截硬编码文案与设计魔法数',
+      () {
+        const cjkSource = '''
+// 中文注释放行
+Widget build() => const Text('硬编码中文');
+''';
+        expect(
+          scanUiHardcodedCjkSource(
+            cjkSource,
+            'apps/app/lib/src/screens/demo_screen.dart',
+          ),
+          hasLength(1),
+        );
+
+        const magicSource = '''
+Widget build() => Padding(
+  padding: const EdgeInsets.all(16),
+  child: Container(
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+    child: const SizedBox(
+      width: 8,
+      child: Text('ok', style: TextStyle(fontSize: 14)),
+    ),
+  ),
+);
+Widget clean() => Padding(
+  padding: EdgeInsets.all(AppSpacing.md * 2),
+  child: const SizedBox(width: 0),
+);
+''';
+        final magicViolations = scanUiMagicNumbersSource(
+          magicSource,
+          'apps/app/lib/src/widgets/demo_widget.dart',
+        );
+        expect(magicViolations, hasLength(4));
+      },
+    );
   });
 }

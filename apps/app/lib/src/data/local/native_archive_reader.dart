@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:yomu_local_archive/yomu_local_archive.dart';
@@ -17,11 +18,13 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
     required Uint8List? comicInfoBytes,
     required List<ArchiveChapter> chapters,
     String? password,
+    FutureOr<void> Function()? onClose,
   }) : _bridge = bridge,
        _filePath = filePath,
        format = format,
        isSolid = isSolid,
        _password = password,
+       _onClose = onClose,
        pages = List<ArchivePageEntry>.unmodifiable(pages),
        comicInfoBytes = comicInfoBytes,
        chapters = List<ArchiveChapter>.unmodifiable(chapters),
@@ -43,6 +46,7 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
     String filePath, {
     String? password,
     bool sniffFirstCoverDimensions = true,
+    FutureOr<void> Function()? onClose,
   }) async {
     final NativeArchiveListing listing;
     try {
@@ -127,6 +131,7 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
         comicInfoBytes: comicInfoBytes,
       ),
       password: password,
+      onClose: onClose,
     );
   }
 
@@ -138,6 +143,7 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
     required NativeArchiveFormat format,
     required bool isSolid,
     String? password,
+    FutureOr<void> Function()? onClose,
   }) {
     return NativeArchiveComicReader._(
       bridge: bridge,
@@ -148,6 +154,7 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
       comicInfoBytes: null,
       chapters: const <ArchiveChapter>[],
       password: password,
+      onClose: onClose,
     );
   }
 
@@ -156,7 +163,9 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
   final NativeArchiveFormat format;
   final bool isSolid;
   final String? _password;
+  final FutureOr<void> Function()? _onClose;
   final SolidArchiveWindowCache? _solidCache;
+  bool _closed = false;
 
   @override
   final List<ArchivePageEntry> pages;
@@ -200,7 +209,14 @@ final class NativeArchiveComicReader implements ComicArchiveReader {
   @override
   Future<void> close() async {
     _solidCache?.clear();
-    await _bridge.closeArchive(_filePath);
+    try {
+      await _bridge.closeArchive(_filePath);
+    } finally {
+      if (!_closed) {
+        _closed = true;
+        await _onClose?.call();
+      }
+    }
   }
 
   static ArchiveException _mapArchiveError(NativeArchiveException e) {

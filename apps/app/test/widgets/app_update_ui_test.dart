@@ -313,7 +313,10 @@ class _FakeRepo implements AppUpdateRepository {
   final AppReleaseInfo release;
 
   @override
-  Future<void> cleanupOldApks({String? keepFilePath}) async {}
+  Future<void> cleanupOldApks({
+    String? keepFilePath,
+    Duration? minFileAge,
+  }) async {}
 
   @override
   Future<String> downloadAndVerifyApk(

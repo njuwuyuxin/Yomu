@@ -35,13 +35,22 @@ class AppLogger {
 
   List<AppLogEntry> get recentEntries => _sink.recentEntries;
 
+  /// 同步运行时已知敏感词（服务器地址/主机名、挂载目录名与共享名），确保落盘前即时脱敏。
+  void updateRuntimeSecrets(Iterable<String> secrets) {
+    _sink.setExtraSecrets(secrets);
+  }
+
   /// 安装全局日志落盘与异常捕获钩子（幂等，重复调用安全）。
   void installGlobalHooks({
     RollingFileLogSink? sink,
     bool forwardToOriginalConsole = true,
   }) {
     if (sink != null) {
+      final previousSecrets = _sink.extraSecrets;
       _sink = sink;
+      if (previousSecrets.isNotEmpty) {
+        _sink.setExtraSecrets(previousSecrets);
+      }
     }
     if (_hooksInstalled) return;
     _hooksInstalled = true;
@@ -68,7 +77,10 @@ class AppLogger {
         _record(
           AppLogLevel.error,
           'FlutterError',
-          LogSanitizer.describeError(details.exception),
+          LogSanitizer.describeError(
+            details.exception,
+            extraSecrets: _sink.extraSecrets,
+          ),
           stackTrace: details.stack?.toString(),
           forwardToConsole: false,
         );
@@ -87,7 +99,7 @@ class AppLogger {
         _record(
           AppLogLevel.fatal,
           'PlatformError',
-          LogSanitizer.describeError(error),
+          LogSanitizer.describeError(error, extraSecrets: _sink.extraSecrets),
           stackTrace: stack.toString(),
           forwardToConsole: false,
         );
@@ -189,7 +201,9 @@ class AppLogger {
       level: level,
       tag: tag,
       message: message,
-      error: error == null ? null : LogSanitizer.describeError(error),
+      error: error == null
+          ? null
+          : LogSanitizer.describeError(error, extraSecrets: _sink.extraSecrets),
       stackTrace: stackTrace,
     );
     _sink.append(entry);

@@ -19,10 +19,11 @@ abstract final class LiquidGlassProgram {
 
   static ui.FragmentProgram? get program => _program;
 
-  /// 启动时调用一次（`main()` 里 `runApp` 之前）；失败静默降级。
-  static Future<void> ensureLoaded() => _loading ??= _load();
+  /// 启动时调用一次（`main()` 里 `runApp` 之前）；失败静默降级并可选回调错误。
+  static Future<void> ensureLoaded({void Function(Object error)? onError}) =>
+      _loading ??= _load(onError: onError);
 
-  static Future<void> _load() async {
+  static Future<void> _load({void Function(Object error)? onError}) async {
     if (!ui.ImageFilter.isShaderFilterSupported) return;
     try {
       _program = await ui.FragmentProgram.fromAsset(
@@ -30,9 +31,9 @@ abstract final class LiquidGlassProgram {
       );
     } on Exception catch (error) {
       // 玻璃是装饰：拿不到着色器就用合成版，不打断启动。
-      debugPrint('LiquidGlassProgram: fallback to composited glass ($error)');
+      onError?.call(error);
     } on FlutterError catch (error) {
-      debugPrint('LiquidGlassProgram: fallback to composited glass ($error)');
+      onError?.call(error);
     }
   }
 }

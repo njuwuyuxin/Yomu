@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:yomu/src/data/logging/app_logger.dart';
-import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
@@ -14,8 +12,7 @@ import 'package:yomu/src/data/local/external_scan_password_pool.dart';
 import 'package:yomu/src/data/local/external_scan_planner.dart';
 import 'package:yomu/src/data/local/external_scan_run.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
-import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
-import 'package:yomu/src/data/local/local_comic_importer_models.dart';
+import 'package:yomu/src/data/local/local_catalog_ids.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -66,13 +63,6 @@ final class ExternalDirectoryScanner {
   final NativeArchiveBridge? _archiveBridge;
   final ArchivePasswordStore? _passwordStore;
   final CoverThumbnailEncoder _coverEncoder;
-  int _idSeq = 0;
-
-  String _nextId(String prefix) {
-    final micros = DateTime.now().microsecondsSinceEpoch;
-    _idSeq = (_idSeq + 1) & 0xFFFF;
-    return 'local:${prefix}_${micros}_$_idSeq';
-  }
 
   /// iOS `Files.app` 目录自发现：确保应用 `Documents` 目录存在挂载根并增量扫描。
   Future<ExternalScanSummary> discoverAndScanDocumentsDirectory(
@@ -179,11 +169,16 @@ final class ExternalDirectoryScanner {
 
       // 枚举不完整或因深度上限截断时**绝不**清理：没出现在列表里的书可能只是没被读到。
       if (!listing.isTruncated) {
-        await _removeMissingMountedBooks(
+        final removed = await purgeMissingMountedBooks(
+          db: _db,
+          progressDb: _progressDb,
+          storage: _storage,
           existingRows: existingRows,
           seenRelPaths: plan.seenRelPaths,
-          run: run,
         );
+        for (final item in removed) {
+          run.recordRemoved(name: item.name, relativePath: item.relativePath);
+        }
       }
     }
 
@@ -277,7 +272,7 @@ final class ExternalDirectoryScanner {
             passwordPool: passwordPool,
             dirKey: candidate.dirKey,
             coverEncoder: _coverEncoder,
-            nextId: _nextId,
+            nextId: generateLocalEntityId,
             root: root,
             entry: entry,
             existing: existing,
@@ -314,77 +309,20 @@ final class ExternalDirectoryScanner {
           relativePath: folder.dirRelPath,
         );
       } else {
-        try {
-          final seriesId = await indexExternalImageFolder(
-            db: _db,
-            storage: _storage,
-            bridge: _bridge,
-            coverEncoder: _coverEncoder,
-            nextId: _nextId,
-            root: root,
-            candidate: folder,
-            existing: existing,
-            nowOverride: nowOverride,
-          );
-          if (existing == null) {
-            run.recordAdded(
-              dirKey: candidate.dirKey,
-              seriesId: seriesId,
-              name: folder.folderName,
-              relativePath: folder.dirRelPath,
-            );
-          } else {
-            run.recordUpdated(
-              dirKey: candidate.dirKey,
-              seriesId: seriesId,
-              name: folder.folderName,
-              relativePath: folder.dirRelPath,
-            );
-          }
-        } on Object catch (error, stack) {
-          AppLogger.instance.warning(
-            'ExternalDirectoryScanner',
-            'folder ${LogSanitizer.redactPath(folder.dirRelPath)} failed',
-            error: error,
-            stackTrace: stack,
-          );
-          run.recordFailure(
-            name: folder.folderName,
-            relativePath: folder.dirRelPath,
-            reason: reasonForScanFailure(error),
-          );
-        }
+        final outcome = await scanExternalFolderCandidate(
+          db: _db,
+          storage: _storage,
+          bridge: _bridge,
+          coverEncoder: _coverEncoder,
+          nextId: generateLocalEntityId,
+          root: root,
+          candidate: candidate.folder,
+          existing: existing,
+          nowOverride: nowOverride,
+        );
+        run.recordFolderOutcome(candidate: candidate, outcome: outcome);
       }
       run.advanceProgress(folder.folderName);
-    }
-  }
-
-  Future<void> _removeMissingMountedBooks({
-    required List<LocalBooksRow> existingRows,
-    required Set<String> seenRelPaths,
-    required ExternalScanRun run,
-  }) async {
-    var removedCount = 0;
-    for (final row in existingRows) {
-      final rel = row.sourceRelativePath;
-      if (rel != null && !seenRelPaths.contains(rel)) {
-        final deleted = await _db.deleteLocalBookFromDb(row.id);
-        if (deleted != null) {
-          await _progressDb?.purgeLocalBookAssets(deleted.deletedBookIds);
-          await _progressDb?.unpinLocalSeries(deleted.deletedSeriesIds);
-          for (final cover in deleted.coverRelativePaths) {
-            await tryDeleteExternalCoverThumb(_storage, cover);
-          }
-        }
-        run.recordRemoved(
-          name: row.name,
-          relativePath: row.sourceRelativePath ?? row.relativePath,
-        );
-        removedCount++;
-      }
-    }
-    if (removedCount > 0) {
-      await _db.reclaimSpace();
     }
   }
 }

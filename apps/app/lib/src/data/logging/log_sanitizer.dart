@@ -70,6 +70,11 @@ abstract final class LogSanitizer {
     r'/storage/emulated/\d+/[^\s"\x27<>]+',
   );
 
+  /// Android 应用私有数据目录（`/data/data/<pkg>/...`、`/data/user/<id>/<pkg>/...`、`/data/user_de/<id>/<pkg>/...`）。
+  static final RegExp _androidAppDataPattern = RegExp(
+    r'(/data/(?:data|user/\d+|user_de/\d+)/)[^\s"\x27<>)]+',
+  );
+
   /// iOS 应用沙盒/容器路径。
   static final RegExp _iosContainerPathPattern = RegExp(
     r'/var/mobile/Containers/[^\s"\x27<>]+',
@@ -107,9 +112,12 @@ abstract final class LogSanitizer {
   ///
   /// 优先剥离 `FileSystemException.path`、`SocketException.address` 等结构化敏感字段，
   /// 再对剩余描述文本执行 [sanitize]。
-  static String describeError(Object error) {
+  static String describeError(
+    Object error, {
+    Iterable<String> extraSecrets = const <String>[],
+  }) {
     if (error is FileSystemException) {
-      final msg = sanitize(error.message);
+      final msg = sanitize(error.message, extraSecrets: extraSecrets);
       final osCode = error.osError?.errorCode;
       final pathPart = error.path == null || error.path!.isEmpty
           ? ''
@@ -118,28 +126,28 @@ abstract final class LogSanitizer {
       return 'FileSystemException($msg$osPart$pathPart)';
     }
     if (error is SocketException) {
-      final msg = sanitize(error.message);
+      final msg = sanitize(error.message, extraSecrets: extraSecrets);
       final osCode = error.osError?.errorCode;
       final osPart = osCode == null ? '' : ', osError=$osCode';
       return 'SocketException($msg$osPart)';
     }
     if (error is ExternalRootException) {
-      final msg = sanitize(error.message);
+      final msg = sanitize(error.message, extraSecrets: extraSecrets);
       return 'ExternalRootException(kind=${error.kind.name}, message=$msg)';
     }
     if (error is ArchiveException) {
       final detail = error.detail;
       final detailPart = detail == null || detail.isEmpty
           ? ''
-          : ', detail=${sanitize(detail)}';
+          : ', detail=${sanitize(detail, extraSecrets: extraSecrets)}';
       return 'ArchiveException(kind=${error.kind.name}$detailPart)';
     }
     if (error is String) {
-      return sanitize(error);
+      return sanitize(error, extraSecrets: extraSecrets);
     }
     final raw = error.toString();
     final typeName = error.runtimeType.toString();
-    final sanitized = sanitize(raw);
+    final sanitized = sanitize(raw, extraSecrets: extraSecrets);
     if (sanitized.startsWith(typeName)) {
       return sanitized;
     }
@@ -224,6 +232,10 @@ abstract final class LogSanitizer {
     out = out.replaceAll(
       _androidExternalStoragePattern,
       '/storage/emulated/<redacted-path>',
+    );
+    out = out.replaceAllMapped(
+      _androidAppDataPattern,
+      (Match m) => '${m.group(1)}<redacted-path>',
     );
     out = out.replaceAll(
       _iosContainerPathPattern,

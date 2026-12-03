@@ -71,6 +71,77 @@ final Provider<AppLogger> appLoggerProvider = Provider<AppLogger>(
   (Ref ref) => AppLogger.instance,
 );
 
+/// 汇总当前已保存服务器与外部挂载根的敏感主机名/URL/目录标签，供落盘与导出双层脱敏复用。
+List<String> collectRuntimeLogSecrets({
+  required Iterable<StoredServer> servers,
+  required Iterable<MountedRootSummary> roots,
+}) {
+  final secrets = <String>[];
+  void addHostSecret(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    secrets.add(trimmed);
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null && parsed.host.isNotEmpty) {
+      secrets.add(parsed.host);
+    }
+  }
+
+  for (final server in servers) {
+    addHostSecret(server.address.baseUrl);
+  }
+  for (final root in roots) {
+    final name = root.displayName.trim();
+    if (name.length >= 3) secrets.add(name);
+    final uri = root.uriOrBookmark.trim();
+    if (uri.isNotEmpty) secrets.add(uri);
+    if (root.kind == ExternalRootKind.webdav) {
+      final cfg = WebDavMountConfig.tryParse(root.configJson, fallbackUri: uri);
+      if (cfg != null) {
+        addHostSecret(cfg.primaryUrl);
+        if (cfg.fallbackUrl != null) {
+          addHostSecret(cfg.fallbackUrl!);
+        }
+      }
+    } else if (root.kind == ExternalRootKind.smb) {
+      final cfg = SmbMountConfig.tryParse(root.configJson, fallbackUri: uri);
+      if (cfg != null) {
+        if (cfg.host.isNotEmpty) secrets.add(cfg.host);
+        if (cfg.fallbackHost != null && cfg.fallbackHost!.isNotEmpty) {
+          secrets.add(cfg.fallbackHost!);
+        }
+        if (cfg.shareName.length >= 3) secrets.add(cfg.shareName);
+      }
+    }
+  }
+  return secrets;
+}
+
+/// 将已保存服务器与挂载根敏感词持续同步到 [AppLogger]，确保日志落盘前即擦除明文主机名与挂载名。
+final Provider<void> logSecretsSyncProvider = Provider<void>((Ref ref) {
+  final logger = ref.watch(appLoggerProvider);
+  void sync() {
+    final servers =
+        ref.read(serverListProvider).value ?? const <StoredServer>[];
+    final roots =
+        ref.read(mountedRootsProvider).value ?? const <MountedRootSummary>[];
+    logger.updateRuntimeSecrets(
+      collectRuntimeLogSecrets(servers: servers, roots: roots),
+    );
+  }
+
+  ref.listen<AsyncValue<List<StoredServer>>>(
+    serverListProvider,
+    (_, _) => sync(),
+    fireImmediately: true,
+  );
+  ref.listen<AsyncValue<List<MountedRootSummary>>>(
+    mountedRootsProvider,
+    (_, _) => sync(),
+    fireImmediately: true,
+  );
+});
+
 /// 诊断报告组装与分享服务 Provider。
 final Provider<DiagnosticReportService> diagnosticReportServiceProvider =
     Provider<DiagnosticReportService>(
@@ -204,59 +275,10 @@ class DiagnosticsController extends Notifier<DiagnosticsState> {
     );
   }
 
-  List<String> _collectDynamicSecrets() {
-    final servers =
-        ref.read(serverListProvider).value ?? const <StoredServer>[];
-    final secrets = <String>[];
-    for (final server in servers) {
-      final base = server.address.baseUrl.trim();
-      if (base.isNotEmpty) secrets.add(base);
-      final parsed = Uri.tryParse(base);
-      if (parsed != null && parsed.host.isNotEmpty) {
-        secrets.add(parsed.host);
-      }
-    }
-    final roots =
-        ref.read(mountedRootsProvider).value ?? const <MountedRootSummary>[];
-    for (final root in roots) {
-      final name = root.displayName.trim();
-      if (name.length >= 3) secrets.add(name);
-      final uri = root.uriOrBookmark.trim();
-      if (uri.isNotEmpty) secrets.add(uri);
-      if (root.kind == ExternalRootKind.webdav) {
-        final cfg = WebDavMountConfig.tryParse(
-          root.configJson,
-          fallbackUri: uri,
-        );
-        if (cfg != null) {
-          _addHostSecret(secrets, cfg.primaryUrl);
-          if (cfg.fallbackUrl != null) {
-            _addHostSecret(secrets, cfg.fallbackUrl!);
-          }
-        }
-      } else if (root.kind == ExternalRootKind.smb) {
-        final cfg = SmbMountConfig.tryParse(root.configJson, fallbackUri: uri);
-        if (cfg != null) {
-          if (cfg.host.isNotEmpty) secrets.add(cfg.host);
-          if (cfg.fallbackHost != null && cfg.fallbackHost!.isNotEmpty) {
-            secrets.add(cfg.fallbackHost!);
-          }
-          if (cfg.shareName.length >= 3) secrets.add(cfg.shareName);
-        }
-      }
-    }
-    return secrets;
-  }
-
-  static void _addHostSecret(List<String> secrets, String rawUrl) {
-    final trimmed = rawUrl.trim();
-    if (trimmed.isEmpty) return;
-    secrets.add(trimmed);
-    final parsed = Uri.tryParse(trimmed);
-    if (parsed != null && parsed.host.isNotEmpty) {
-      secrets.add(parsed.host);
-    }
-  }
+  List<String> _collectDynamicSecrets() => collectRuntimeLogSecrets(
+    servers: ref.read(serverListProvider).value ?? const <StoredServer>[],
+    roots: ref.read(mountedRootsProvider).value ?? const <MountedRootSummary>[],
+  );
 
   AppLogEntry _sanitizeEntry(AppLogEntry entry, List<String> secrets) {
     if (secrets.isEmpty) return entry;

@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:yomu/src/data/logging/app_logger.dart';
+import 'package:yomu/src/data/logging/log_sanitizer.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_folder_reader.dart';
+import 'package:yomu/src/data/local/external_scan_indexer.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_storage_kind.dart';
@@ -174,5 +177,58 @@ Future<String> indexExternalImageFolder({
     return committed.seriesId;
   } finally {
     await reader.close();
+  }
+}
+
+/// 索引单个外部散图文件夹候选并统一归类结果与失败原因（与 [scanExternalArchiveCandidate] 对称）。
+Future<
+  ({
+    String? seriesId,
+    ExternalArchiveIndexStatus status,
+    ImportFailureReason? reason,
+  })
+>
+scanExternalFolderCandidate({
+  required LocalCatalogDatabase db,
+  required LocalComicsStorage storage,
+  required ExternalRootsBridge bridge,
+  required CoverThumbnailEncoder coverEncoder,
+  required String Function(String prefix) nextId,
+  required MountedExternalRoot root,
+  required ExternalImageFolderCandidate candidate,
+  required LocalBooksRow? existing,
+  required DateTime? nowOverride,
+}) async {
+  try {
+    final seriesId = await indexExternalImageFolder(
+      db: db,
+      storage: storage,
+      bridge: bridge,
+      coverEncoder: coverEncoder,
+      nextId: nextId,
+      root: root,
+      candidate: candidate,
+      existing: existing,
+      nowOverride: nowOverride,
+    );
+    return (
+      seriesId: seriesId,
+      status: existing == null
+          ? ExternalArchiveIndexStatus.added
+          : ExternalArchiveIndexStatus.updated,
+      reason: null,
+    );
+  } on Object catch (error, stack) {
+    AppLogger.instance.warning(
+      'ExternalDirectoryScanner',
+      'folder ${LogSanitizer.redactPath(candidate.dirRelPath)} failed',
+      error: error,
+      stackTrace: stack,
+    );
+    return (
+      seriesId: null,
+      status: ExternalArchiveIndexStatus.failed,
+      reason: reasonForScanFailure(error),
+    );
   }
 }

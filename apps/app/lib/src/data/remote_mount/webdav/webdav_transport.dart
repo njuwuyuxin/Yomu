@@ -43,7 +43,18 @@ final class WebDavTransport {
     bool expectPartialContent = false,
     int? maxBodyBytes,
     Duration? connectTimeoutOverride,
+    Duration? requestTimeoutOverride,
   }) async {
+    final effectiveRequestTimeout = requestTimeoutOverride ?? _requestTimeout;
+    final deadline = DateTime.now().add(effectiveRequestTimeout);
+    Duration remainingTimeout() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        throw TimeoutException('Request timed out', effectiveRequestTimeout);
+      }
+      return left;
+    }
+
     final client = HttpClient()
       ..connectionTimeout = connectTimeoutOverride ?? _connectTimeout
       ..idleTimeout = const Duration(seconds: 5);
@@ -71,11 +82,11 @@ final class WebDavTransport {
           headers: headers,
           authHeader: authHeader,
           bodyBytes: bodyBytes,
-        ).timeout(_requestTimeout);
+        ).timeout(remainingTimeout());
 
         if (isWebDavRedirect(response.statusCode)) {
           final loc = response.headers.value(HttpHeaders.locationHeader);
-          await response.drain<void>();
+          await response.drain<void>().timeout(remainingTimeout());
           if (loc == null || loc.isEmpty) {
             throw const ExternalRootException(
               ExternalRootErrorKind.ioError,
@@ -92,7 +103,7 @@ final class WebDavTransport {
           final challenge = DigestChallenge.tryParse(
             response.headers[HttpHeaders.wwwAuthenticateHeader],
           );
-          await response.drain<void>();
+          await response.drain<void>().timeout(remainingTimeout());
           if (challenge != null) {
             _digestCache[originKey] = challenge;
             retriedAuth = true;
@@ -118,7 +129,10 @@ final class WebDavTransport {
         final limit = response.statusCode == 200 && expectPartialContent
             ? max200FallbackBytes
             : maxBodyBytes;
-        final bytes = await readWebDavResponseBytes(response, maxBytes: limit);
+        final bytes = await readWebDavResponseBytes(
+          response,
+          maxBytes: limit,
+        ).timeout(remainingTimeout());
         return WebDavHttpResponse(response.statusCode, response.headers, bytes);
       }
 

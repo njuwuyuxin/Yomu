@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
+import 'package:yomu/src/providers/diagnostics_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/providers/router_provider.dart';
 import 'package:yomu/src/widgets/app_update_scope.dart';
@@ -23,6 +24,7 @@ class KomgaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);
+    ref.watch(logSecretsSyncProvider);
     final einkTheme = AppTheme.eink();
     // 自动探测 + 手动强制统一由 `effectiveEinkProvider` 决定，阅读器等页面读同一个值。
     final useEink = ref.watch(effectiveEinkProvider);

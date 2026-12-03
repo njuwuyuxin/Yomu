@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:yomu_domain/yomu_domain.dart';
@@ -22,9 +23,11 @@ final class NativePdfComicReader implements ComicArchiveReader {
     required ComicInfoMetadata? metadata,
     required List<ArchiveChapter> chapters,
     String? password,
+    FutureOr<void> Function()? onClose,
   }) : _bridge = bridge,
        _filePath = filePath,
        _password = password,
+       _onClose = onClose,
        _slices = List<PdfPageSlice>.unmodifiable(slices),
        pages = List<ArchivePageEntry>.unmodifiable(pages),
        embeddedMetadata = metadata,
@@ -38,6 +41,7 @@ final class NativePdfComicReader implements ComicArchiveReader {
     NativePdfBridge bridge,
     String filePath, {
     String? password,
+    FutureOr<void> Function()? onClose,
   }) async {
     final PdfDocumentInfo info;
     try {
@@ -117,6 +121,7 @@ final class NativePdfComicReader implements ComicArchiveReader {
       metadata: metadata,
       chapters: chapters,
       password: password,
+      onClose: onClose,
     );
   }
 
@@ -126,6 +131,7 @@ final class NativePdfComicReader implements ComicArchiveReader {
     String filePath,
     List<ArchivePageEntry> indexedPages, {
     String? password,
+    FutureOr<void> Function()? onClose,
   }) {
     final slices = <PdfPageSlice>[];
     for (var i = 0; i < indexedPages.length; i++) {
@@ -166,13 +172,16 @@ final class NativePdfComicReader implements ComicArchiveReader {
       metadata: null,
       chapters: const <ArchiveChapter>[],
       password: password,
+      onClose: onClose,
     );
   }
 
   final NativePdfBridge _bridge;
   final String _filePath;
   final String? _password;
+  final FutureOr<void> Function()? _onClose;
   final List<PdfPageSlice> _slices;
+  bool _closed = false;
 
   /// 虚拟页切片元数据（与 [pages] 一一对应，供旧进度重映射与调试使用）。
   List<PdfPageSlice> get slices => _slices;
@@ -226,7 +235,16 @@ final class NativePdfComicReader implements ComicArchiveReader {
   Future<Uint8List?> readCoverImage() async => null;
 
   @override
-  Future<void> close() => _bridge.closeDocument(_filePath);
+  Future<void> close() async {
+    try {
+      await _bridge.closeDocument(_filePath);
+    } finally {
+      if (!_closed) {
+        _closed = true;
+        await _onClose?.call();
+      }
+    }
+  }
 
   static ArchiveException _mapPdfError(PdfPlatformException e) {
     final kind = switch (e.kind) {

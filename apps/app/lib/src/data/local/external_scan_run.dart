@@ -170,6 +170,43 @@ final class ExternalScanRun {
     }
   }
 
+  void recordFolderOutcome({
+    required PlannedFolderCandidate candidate,
+    required ({
+      String? seriesId,
+      ExternalArchiveIndexStatus status,
+      ImportFailureReason? reason,
+    })
+    outcome,
+  }) {
+    final folder = candidate.folder;
+    final seriesId = outcome.seriesId;
+    if (seriesId == null ||
+        outcome.status == ExternalArchiveIndexStatus.failed) {
+      recordFailure(
+        name: folder.folderName,
+        relativePath: folder.dirRelPath,
+        reason: outcome.reason ?? ImportFailureReason.unknown,
+      );
+      return;
+    }
+    if (outcome.status == ExternalArchiveIndexStatus.added) {
+      recordAdded(
+        dirKey: candidate.dirKey,
+        seriesId: seriesId,
+        name: folder.folderName,
+        relativePath: folder.dirRelPath,
+      );
+    } else {
+      recordUpdated(
+        dirKey: candidate.dirKey,
+        seriesId: seriesId,
+        name: folder.folderName,
+        relativePath: folder.dirRelPath,
+      );
+    }
+  }
+
   void recordRemoved({required String name, required String relativePath}) {
     removed++;
     _emit(

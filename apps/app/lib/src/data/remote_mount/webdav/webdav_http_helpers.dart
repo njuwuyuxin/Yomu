@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
@@ -34,6 +35,56 @@ final RegExp _webDavContentRangePattern = RegExp(
   if (start == null || end == null || start < 0 || end < start) return null;
   if (totalRaw != '*' && (total == null || total <= end)) return null;
   return (start: start, end: end, total: total);
+}
+
+/// 校验 HTTP 206 `Partial Content` 的 `Content-Range` 与响应体字节长度完全匹配请求区间。
+Uint8List verifyWebDavPartialContentResponse({
+  required HttpHeaders headers,
+  required Uint8List body,
+  required Uri fileUri,
+  required int requestedStart,
+  required int requestedEnd,
+}) {
+  final rawHeader = headers.value(HttpHeaders.contentRangeHeader);
+  if (rawHeader == null || rawHeader.trim().isEmpty) {
+    throw ExternalRootException(
+      ExternalRootErrorKind.ioError,
+      'HTTP 206 for ${fileUri.path} missing Content-Range header',
+    );
+  }
+  final parsed = parseWebDavContentRange(rawHeader);
+  if (parsed == null) {
+    throw ExternalRootException(
+      ExternalRootErrorKind.ioError,
+      'HTTP 206 for ${fileUri.path} returned invalid Content-Range: $rawHeader',
+    );
+  }
+  if (parsed.start != requestedStart || parsed.end > requestedEnd) {
+    throw ExternalRootException(
+      ExternalRootErrorKind.ioError,
+      'HTTP 206 Content-Range mismatch for ${fileUri.path}: '
+      'requested $requestedStart-$requestedEnd, got ${parsed.start}-${parsed.end}',
+    );
+  }
+  if (parsed.total != null) {
+    final expectedEnd = math.min(requestedEnd, parsed.total! - 1);
+    if (parsed.end != expectedEnd) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.ioError,
+        'HTTP 206 Content-Range truncated for ${fileUri.path}: '
+        'expected end $expectedEnd, got ${parsed.end}/${parsed.total}',
+      );
+    }
+  }
+  final expectedBytes = parsed.end - parsed.start + 1;
+  if (body.length != expectedBytes) {
+    throw ExternalRootException(
+      ExternalRootErrorKind.ioError,
+      'HTTP 206 body length mismatch for ${fileUri.path}: '
+      'expected $expectedBytes bytes, got ${body.length}',
+    );
+  }
+  return body;
 }
 
 int? parseWebDavContentRangeTotal(String header) {
@@ -83,6 +134,35 @@ Uri resolveWebDavHrefUri(Uri baseDirUri, String href) {
     return parsed;
   }
   return baseDirUri.resolve(href);
+}
+
+/// 确保 WebDAV 目录 URI 以 `/` 结尾，使相对 `href` 能按 RFC 3986 正确解析到子目录内。
+Uri ensureWebDavDirectoryUri(Uri uri) {
+  if (uri.path.isEmpty) return uri.replace(path: '/');
+  if (uri.path.endsWith('/')) return uri;
+  final segments = _nonEmptyPathSegments(uri);
+  return uri.replace(
+    pathSegments: segments.isEmpty
+        ? const <String>['']
+        : <String>[...segments, ''],
+  );
+}
+
+/// 从已解析的 WebDAV 资源 `href` 中提取相对于 `baseUrl` 路径前缀的规范化挂载路径。
+String webDavRemotePathFromHref({
+  required String baseUrl,
+  required String resourceHref,
+}) {
+  final base = Uri.parse(stripUriUserInfo(baseUrl));
+  final target = Uri.parse(resourceHref);
+  final baseSegments = _nonEmptyPathSegments(base);
+  final targetSegments = _nonEmptyPathSegments(target);
+  final stripLen = _hasSegmentPrefix(targetSegments, baseSegments)
+      ? baseSegments.length
+      : 0;
+  final relSegments = targetSegments.sublist(stripLen);
+  if (relSegments.isEmpty) return '/';
+  return '/${relSegments.join('/')}';
 }
 
 String normalizeWebDavDecodedPath(String rawPath) {

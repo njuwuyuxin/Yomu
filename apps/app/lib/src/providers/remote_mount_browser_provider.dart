@@ -3,6 +3,7 @@ import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/remote_mount/smb/smb_mount_bridge.dart';
+import 'package:yomu/src/data/remote_mount/webdav/webdav_http_helpers.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_mount_bridge.dart';
 import 'package:yomu/src/providers/local_library_center_provider.dart';
 import 'package:yomu/src/session/certificate_prompt.dart';
@@ -109,13 +110,17 @@ final class RemoteMountActions {
       for (final item in raw)
         RemoteDirectoryEntryView(
           name: item.displayName,
-          fullPath: normParent == '/'
-              ? '/${item.displayName}'
-              : '$normParent/${item.displayName}',
+          fullPath: webDavRemotePathFromHref(
+            baseUrl: baseUrl,
+            resourceHref: item.href,
+          ),
           isDirectory: item.isDirectory,
           isComicFile:
               !item.isDirectory &&
-              isExternalScannableComicFile(item.displayName),
+              (isExternalScannableComicFile(
+                    lastWebDavDecodedSegment(Uri.parse(item.href).path),
+                  ) ||
+                  isExternalScannableComicFile(item.displayName)),
         ),
     ]);
   }

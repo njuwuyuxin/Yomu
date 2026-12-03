@@ -57,6 +57,48 @@ import 'package:yomu_reader/yomu_reader.dart';
   );
 }
 
+/// 按书籍生命周期缓存运行时嗅探到的页宽高与去白边裁剪区。
+final class ReaderPageMetricsCache {
+  final Map<int, ({int width, int height})> _measuredSizes =
+      <int, ({int width, int height})>{};
+  final Map<int, BorderCrop> _pageCrops = <int, BorderCrop>{};
+
+  void clear() {
+    _measuredSizes.clear();
+    _pageCrops.clear();
+  }
+
+  ({int width, int height}) dimensionsFor(
+    int index,
+    PageInfo info, {
+    ui.Image? decodedImage,
+    required bool trimBorders,
+  }) => resolvePageDimensions(
+    info,
+    decodedImage: decodedImage,
+    measured: _measuredSizes[index],
+    crop: trimBorders ? _pageCrops[index] : null,
+  );
+
+  void probe({
+    required BuildContext context,
+    required WidgetRef ref,
+    required String bookId,
+    required List<PageInfo> pages,
+    required Iterable<int> indices,
+    required bool trimBorders,
+  }) => probePageMetrics(
+    context: context,
+    ref: ref,
+    bookId: bookId,
+    pages: pages,
+    indices: indices,
+    trimBorders: trimBorders,
+    sizeCache: _measuredSizes,
+    cropCache: _pageCrops,
+  );
+}
+
 /// 同步当前跨页缺失的原始宽高（字节头部嗅探）与去白边裁剪区。
 void probePageMetrics({
   required BuildContext context,

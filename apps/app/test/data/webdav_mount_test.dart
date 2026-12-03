@@ -798,6 +798,181 @@ void main() {
       );
       expect(tail, payload.sublist(90, 100));
     });
+
+    test('WebDAV 子目录遍历沿 href 前进，服务端改写或省略 displayname 时仍能完整扫描不 404', () async {
+      final cbzBytes = _buildCbz(const <String>['001.png']);
+      final requestedPaths = <String>[];
+
+      final davServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => davServer.close(force: true));
+      davServer.listen((HttpRequest req) async {
+        final decodedPath = Uri.decodeComponent(req.uri.path);
+        requestedPaths.add('${req.method} $decodedPath');
+        if (req.method == 'PROPFIND') {
+          if (decodedPath == '/dav/Comics/' || decodedPath == '/dav/Comics') {
+            final depth = req.headers.value('Depth') ?? '0';
+            final child = depth == '0'
+                ? ''
+                : '''
+  <d:response>
+    <d:href>/dav/Comics/dir_real_01</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Renamed Display Folder</d:displayname>
+      <d:resourcetype><d:collection/></d:resourcetype>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>''';
+            _writeXml(req, '''
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/dav/Comics/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+    <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  $child
+</d:multistatus>''');
+            return;
+          }
+          if (decodedPath == '/dav/Comics/dir_real_01/') {
+            _writeXml(req, '''
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/dav/Comics/dir_real_01/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+    <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/Comics/dir_real_01/vol_01.cbz</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Volume One Without Ext</d:displayname>
+      <d:resourcetype/>
+      <d:getcontentlength>${cbzBytes.length}</d:getcontentlength>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/Comics/dir_real_01/vol_02.cbz</d:href>
+    <d:propstat><d:prop>
+      <d:resourcetype/>
+      <d:getcontentlength>${cbzBytes.length}</d:getcontentlength>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>''');
+            return;
+          }
+        }
+        req.response.statusCode = HttpStatus.notFound;
+        await req.response.close();
+      });
+
+      final bridge = WebDavMountBridge(
+        credentials: MountCredentialStore.inMemory(),
+      );
+      final cfg = WebDavMountConfig(
+        primaryUrl: 'http://127.0.0.1:${davServer.port}/dav',
+        remotePath: '/Comics',
+      );
+      final root = MountedExternalRoot(
+        id: 'root_href_traverse',
+        displayName: 'Href Test',
+        uriOrBookmark: cfg.toCanonicalUri(),
+        kind: ExternalRootKind.webdav,
+        configJson: cfg.toJsonString(),
+      );
+
+      final entries = await bridge.listTree(root);
+      final files = entries.where((e) => !e.isDirectory).toList();
+      expect(
+        files.map((e) => e.name),
+        containsAll(<String>['vol_01.cbz', 'vol_02.cbz']),
+      );
+      expect(
+        files.map((e) => e.relativePath),
+        containsAll(<String>[
+          'dir_real_01/vol_01.cbz',
+          'dir_real_01/vol_02.cbz',
+        ]),
+      );
+      expect(
+        requestedPaths,
+        isNot(contains(contains('Renamed Display Folder'))),
+      );
+      expect(
+        webDavRemotePathFromHref(
+          baseUrl: cfg.primaryUrl,
+          resourceHref:
+              'http://127.0.0.1:${davServer.port}/dav/Comics/dir_real_01/',
+        ),
+        '/Comics/dir_real_01',
+      );
+    });
+
+    test('主地址 TCP 握手成功但不响应时，探测按短超时快速失败并切到备用地址', () async {
+      final cbzBytes = _buildCbz(const <String>['001.png']);
+      final acceptedSockets = <Socket>[];
+      // 模拟黑洞服务器：TCP 建连立即成功，但永远不回 HTTP 响应头。
+      final stallServer = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      stallServer.listen(acceptedSockets.add);
+      addTearDown(() async {
+        for (final s in acceptedSockets) {
+          s.destroy();
+        }
+        await stallServer.close();
+      });
+
+      final wanServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => wanServer.close(force: true));
+      wanServer.listen((HttpRequest req) async {
+        if (req.method == 'PROPFIND') {
+          _writeXml(req, '''
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+    <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/Fallback.cbz</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Fallback.cbz</d:displayname>
+      <d:resourcetype/>
+      <d:getcontentlength>${cbzBytes.length}</d:getcontentlength>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>''');
+          return;
+        }
+        _serveRangeBytes(req, cbzBytes);
+      });
+
+      final bridge = WebDavMountBridge(
+        credentials: MountCredentialStore.inMemory(),
+        primaryFailoverProbeTimeout: const Duration(milliseconds: 250),
+      );
+      final cfg = WebDavMountConfig(
+        primaryUrl: 'http://127.0.0.1:${stallServer.port}',
+        fallbackUrl: 'http://127.0.0.1:${wanServer.port}',
+      );
+      final root = MountedExternalRoot(
+        id: 'root_stall_failover',
+        displayName: 'Stall Failover',
+        uriOrBookmark: cfg.toCanonicalUri(),
+        kind: ExternalRootKind.webdav,
+        configJson: cfg.toJsonString(),
+      );
+
+      final sw = Stopwatch()..start();
+      final entries = await bridge.listTree(root);
+      sw.stop();
+
+      expect(entries.single.name, 'Fallback.cbz');
+      // 必须在短超时窗口内切换成功，而不是卡死到 25 秒请求超时。
+      expect(sw.elapsedMilliseconds, lessThan(3000));
+    });
   });
 }
 

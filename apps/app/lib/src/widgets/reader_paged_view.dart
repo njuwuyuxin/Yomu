@@ -27,7 +27,7 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// - [ReaderZoomController]：缩放、溢出平移与弹簧缩放动画；
 /// - [ReaderPageTurnController]：跟手/自动翻页状态机与卷页位图预解码；
 /// - [ReaderTapDispatcher]：指针点击区与双击窗口判定；
-/// - [buildReaderTurningLayers]：无状态翻页图层拼装。
+/// - [ReaderSpreadStage]：无状态黑盒跨页与翻页舞台。
 class ReaderPagedView extends ConsumerStatefulWidget {
   const ReaderPagedView({
     required this.bookId,
@@ -107,9 +107,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
   late final ReaderTapDispatcher _tapDispatcher;
 
   SizeD _viewport = const SizeD(0, 0);
-  final Map<int, ({int width, int height})> _measuredSizes =
-      <int, ({int width, int height})>{};
-  final Map<int, BorderCrop> _pageCrops = <int, BorderCrop>{};
+  final ReaderPageMetricsCache _metricsCache = ReaderPageMetricsCache();
 
   ReadingMode get _engineMode =>
       widget.doublePage ? ReadingMode.doublePage : ReadingMode.paged;
@@ -213,8 +211,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     }
     if (bookChanged) {
       _turnController.clearSheets();
-      _measuredSizes.clear();
-      _pageCrops.clear();
+      _metricsCache.clear();
     }
     if (effectChanged) {
       if (widget.style.effect == PageTurnEffect.curl) {
@@ -276,12 +273,13 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   // ---- 几何与卷页规划 ----
 
-  ({int width, int height}) _pageDimensions(int index) => resolvePageDimensions(
-    widget.pages[index],
-    decodedImage: _turnController.sheets.imageFor(index),
-    measured: _measuredSizes[index],
-    crop: widget.trimBorders ? _pageCrops[index] : null,
-  );
+  ({int width, int height}) _pageDimensions(int index) =>
+      _metricsCache.dimensionsFor(
+        index,
+        widget.pages[index],
+        decodedImage: _turnController.sheets.imageFor(index),
+        trimBorders: widget.trimBorders,
+      );
 
   SpreadFrame _frameFor(
     List<int> spread,
@@ -366,29 +364,19 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   // ---- 构建 ----
 
-  Widget _spreadRow(SpreadFrame frame) => buildReaderSpreadRow(
-    bookId: widget.bookId,
-    palette: widget.palette,
-    trimBorders: widget.trimBorders,
-    sheets: _turnController.sheets,
-    frame: frame,
-  );
-
   @override
   Widget build(BuildContext context) {
     final turning = _turnController.isTurning;
     final neighbour = turning
         ? (_turnController.forward ? widget.nextSpread : widget.previousSpread)
         : null;
-    probePageMetrics(
+    _metricsCache.probe(
       context: context,
       ref: ref,
       bookId: widget.bookId,
       pages: widget.pages,
       indices: <int>[...widget.spread, ...?neighbour],
       trimBorders: widget.trimBorders,
-      sizeCache: _measuredSizes,
-      cropCache: _pageCrops,
     );
 
     return LayoutBuilder(
@@ -424,22 +412,16 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
-            child: Stack(
-              children: turning
-                  ? buildReaderTurningLayers(
-                      bookId: widget.bookId,
-                      palette: widget.palette,
-                      trimBorders: widget.trimBorders,
-                      rightToLeft: widget.rightToLeft,
-                      frame: frame,
-                      neighbourFrame: neighbourFrame,
-                      turn: _turnController,
-                      buildSpreadRow: _spreadRow,
-                      positionFrame: positionReaderSpreadFrame,
-                    )
-                  : <Widget>[
-                      positionReaderSpreadFrame(frame, _spreadRow(frame)),
-                    ],
+            child: ReaderSpreadStage(
+              appearance: ReaderSpreadAppearance(
+                bookId: widget.bookId,
+                palette: widget.palette,
+                trimBorders: widget.trimBorders,
+                rightToLeft: widget.rightToLeft,
+              ),
+              frame: frame,
+              neighbourFrame: neighbourFrame,
+              turn: _turnController.frameState,
             ),
           ),
         );

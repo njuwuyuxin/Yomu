@@ -24,17 +24,18 @@ const Set<String> kLegacyStateMixinAllowlist = <String>{
 };
 
 /// 存量逻辑单元聚合体量（主文件 + 非生成 part + 同包自我 extension）超限棘轮表：
-/// 键为宿主规范化路径，值为当前允许的最大聚合行数（只减不增）。
+/// 键为宿主规范化路径，值为当前允许的最大聚合行数（须紧贴实际行数，只减不增）。
 ///
-/// 注：`progress_database.dart` 物理拆库后已跌破 450 行并从本表清零；
-/// `local_catalog_database.dart` 承接原 9 个编目 extension DAO（1929 行），后续可按需转为具名 DAO 类。
+/// 注：
+/// - `series_detail_screen.dart`（373 行）与 `progress_database.dart` 均已低于 450 行并从本表清零；
+/// - `local_catalog_database.dart` 承接原进度库迁出的 10 个编目自我 extension DAO（历史架构债务尚未消解，
+///   上限已收紧至当前实际行数，禁止继续膨胀，后续需按职责转为独立具名 DAO 类）。
 const Map<String, int> kLegacyLogicalUnitLineCaps = <String, int>{
-  'apps/app/lib/src/data/cache/http_cache_database.dart': 620,
-  'apps/app/lib/src/data/local/local_catalog_database.dart': 1950,
-  'apps/app/lib/src/screens/series_detail_screen.dart': 520,
-  'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 515,
-  'apps/app/lib/src/widgets/shelf_header_bar.dart': 575,
-  'packages/komga_api/lib/src/session.dart': 750,
+  'apps/app/lib/src/data/cache/http_cache_database.dart': 570,
+  'apps/app/lib/src/data/local/local_catalog_database.dart': 1853,
+  'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 511,
+  'apps/app/lib/src/widgets/shelf_header_bar.dart': 571,
+  'packages/komga_api/lib/src/session.dart': 746,
 };
 
 /// 永久放行直接装配 Database / Drift 的组合根（Composition Root）。

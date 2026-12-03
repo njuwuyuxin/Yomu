@@ -1,24 +1,48 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/widgets/page_curl.dart';
 import 'package:yomu/src/widgets/reader_curl_face_fade.dart';
+import 'package:yomu/src/widgets/reader_curl_sheet_loader.dart';
 import 'package:yomu/src/widgets/reader_spread_frame.dart';
 import 'package:yomu_reader/yomu_reader.dart';
 
 /// 一次翻页所处的阶段。
 enum PageTurnPhase { idle, dragging, settling }
 
-/// 阅读器翻页动画与卷页位图状态机（独立 `ChangeNotifier`，零 BuildContext / WidgetRef 依赖）。
+/// 供视图层渲染的不可变翻页单帧快照（彻底隔离 [ReaderPageTurnController] 可变状态）。
+final class PageTurnFrameState {
+  const PageTurnFrameState({
+    required this.isTurning,
+    required this.forward,
+    required this.progress,
+    required this.plan,
+    required this.finger,
+    required this.sheetMix,
+    required this.backMix,
+    required this.sheets,
+  });
+
+  final bool isTurning;
+  final bool forward;
+  final double progress;
+  final CurlPlan? plan;
+  final ({double x, double y}) finger;
+  final double sheetMix;
+  final double backMix;
+  final CurlSheets sheets;
+}
+
+/// 阅读器翻页动画与交互状态机（独立 `ChangeNotifier`，组合 [ReaderCurlSheetLoader] 与 [ReaderCurlFaceFade]）。
 final class ReaderPageTurnController extends ChangeNotifier {
   ReaderPageTurnController({
     required TickerProvider vsync,
     required Duration initialDuration,
     required this.onCommitTurn,
-    required this.lookupCachedPageBytes,
-    required this.loadPageBytes,
+    required Uint8List? Function(int pageIndex) lookupCachedPageBytes,
+    required Future<Uint8List?> Function(String bookId, int pageIndex)
+    loadPageBytes,
     required this.onSheetsChanged,
   }) {
     _turnController = AnimationController(
@@ -32,21 +56,21 @@ final class ReaderPageTurnController extends ChangeNotifier {
         if (!_disposed && _phase != PageTurnPhase.idle) notifyListeners();
       },
     );
-    _sheets = CurlSheets(onImageReady: _onSheetDecoded);
+    _sheetLoader = ReaderCurlSheetLoader(
+      lookupCachedPageBytes: lookupCachedPageBytes,
+      loadPageBytes: loadPageBytes,
+      onImageReady: _onSheetDecoded,
+    );
   }
 
   final ValueChanged<int> onCommitTurn;
-  final Uint8List? Function(int pageIndex) lookupCachedPageBytes;
-  final Future<Uint8List?> Function(String bookId, int pageIndex) loadPageBytes;
   final VoidCallback onSheetsChanged;
 
   late final AnimationController _turnController;
   late final ReaderCurlFaceFade _faceFade;
-  late final CurlSheets _sheets;
+  late final ReaderCurlSheetLoader _sheetLoader;
 
   bool _disposed = false;
-  bool _sheetsScheduled = false;
-
   PageTurnPhase _phase = PageTurnPhase.idle;
   bool _forward = true;
   bool _commit = false;
@@ -69,7 +93,19 @@ final class ReaderPageTurnController extends ChangeNotifier {
   ({double x, double y}) get finger => _finger;
   double get sheetMix => _faceFade.sheetMix;
   double get backMix => _faceFade.backMix;
-  CurlSheets get sheets => _sheets;
+  CurlSheets get sheets => _sheetLoader.sheets;
+
+  /// 当前帧只读视图快照，供无状态渲染层消费。
+  PageTurnFrameState get frameState => PageTurnFrameState(
+    isTurning: isTurning,
+    forward: _forward,
+    progress: _progress,
+    plan: _plan,
+    finger: _finger,
+    sheetMix: _faceFade.sheetMix,
+    backMix: _faceFade.backMix,
+    sheets: _sheetLoader.sheets,
+  );
 
   bool canAnimate({
     required PageTurnStyle style,
@@ -178,7 +214,7 @@ final class ReaderPageTurnController extends ChangeNotifier {
     onSheetsChanged();
   }
 
-  void clearSheets() => _sheets.clear();
+  void clearSheets() => _sheetLoader.clear();
 
   /// 并发预解码当前屏、前后相邻屏及进行中翻页涉及的位图。
   void scheduleSheets({
@@ -186,29 +222,13 @@ final class ReaderPageTurnController extends ChangeNotifier {
     required PageTurnEffect effect,
     required Set<int> Function() collectPages,
     required bool Function() isWanted,
-  }) {
-    if (effect != PageTurnEffect.curl) return;
-    if (_sheetsScheduled) return;
-    _sheetsScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _sheetsScheduled = false;
-      if (_disposed || !isWanted()) return;
-      final pinned = _plan?.pages ?? const <int>{};
-      final pages = <int>{...collectPages(), ...pinned};
-      unawaited(
-        _sheets.ensure(
-          pages: pages,
-          pinned: pinned,
-          decode: (int pageIndex) => _decodePage(
-            bookId: bookId,
-            pageIndex: pageIndex,
-            isStillCurrent: isWanted,
-          ),
-          stillWanted: () => !_disposed && isWanted(),
-        ),
-      );
-    });
-  }
+  }) => _sheetLoader.schedule(
+    bookId: bookId,
+    effect: effect,
+    collectPages: collectPages,
+    pinnedPages: () => _plan?.pages ?? const <int>{},
+    isWanted: isWanted,
+  );
 
   int _dragSign(bool rightToLeft) {
     final forwardSign = rightToLeft ? 1 : -1;
@@ -219,23 +239,23 @@ final class ReaderPageTurnController extends ChangeNotifier {
     _forward = forward;
     _progress = 0;
     if (plan != null) {
-      // 起手瞬间同步把已在 `ImageCache`（屏幕已显示或已预热）的页图借入 `_sheets`。
       for (final page in plan.pages) {
-        _imageOrAdoptSync(page);
+        _sheetLoader.imageOrAdoptSync(page);
       }
     }
     final ready =
         plan != null &&
         PageCurlProgram.program != null &&
-        plan.requiredPages.every((int p) => _sheets.imageFor(p) != null);
+        plan.requiredPages.every((int p) => _sheetLoader.imageFor(p) != null);
     _plan = ready ? plan : null;
     _finger = _plan?.motion.fingerAt(0) ?? (x: 0, y: 0);
 
     final active = _plan;
     if (active != null) {
-      final sheetReady = _sheets.imageFor(active.sheetPage) != null;
+      final sheetReady = _sheetLoader.imageFor(active.sheetPage) != null;
       final backPage = active.backPage;
-      final backReady = backPage == null || _sheets.imageFor(backPage) != null;
+      final backReady =
+          backPage == null || _sheetLoader.imageFor(backPage) != null;
       _faceFade.begin(
         sheetReady: sheetReady,
         hasBack: backPage != null,
@@ -257,10 +277,12 @@ final class ReaderPageTurnController extends ChangeNotifier {
 
   void _checkLateFaces(CurlPlan plan) {
     _faceFade.checkLate(
-      hasSheetImage: () => _imageOrAdoptSync(plan.sheetPage) != null,
+      hasSheetImage: () =>
+          _sheetLoader.imageOrAdoptSync(plan.sheetPage) != null,
       hasBackPage: plan.backPage != null,
       hasBackImage: () =>
-          plan.backPage != null && _imageOrAdoptSync(plan.backPage!) != null,
+          plan.backPage != null &&
+          _sheetLoader.imageOrAdoptSync(plan.backPage!) != null,
     );
   }
 
@@ -309,46 +331,12 @@ final class ReaderPageTurnController extends ChangeNotifier {
     unawaited(_turnController.forward());
   }
 
-  ui.Image? _imageOrAdoptSync(int pageIndex) {
-    final existing = _sheets.imageFor(pageIndex);
-    if (existing != null) return existing;
-    final bytes = lookupCachedPageBytes(pageIndex);
-    if (bytes == null) return null;
-    final adopted = trySyncImageFromCache(bytes);
-    if (adopted != null) _sheets.putSync(pageIndex, adopted);
-    return _sheets.imageFor(pageIndex);
-  }
-
-  Future<ui.Image?> _decodePage({
-    required String bookId,
-    required int pageIndex,
-    required bool Function() isStillCurrent,
-  }) async {
-    final cached = lookupCachedPageBytes(pageIndex);
-    final Uint8List resolvedBytes;
-    if (cached != null) {
-      final sync = trySyncImageFromCache(cached);
-      if (sync != null) return sync;
-      resolvedBytes = cached;
-    } else {
-      final loaded = await loadPageBytes(bookId, pageIndex);
-      if (loaded == null) return null;
-      resolvedBytes = loaded;
-    }
-    if (_disposed || !isStillCurrent()) return null;
-    return decodeThroughImageCache(
-      resolvedBytes,
-      onRegisterCancel: (VoidCallback cancel) =>
-          _sheets.registerCancel(pageIndex, cancel),
-    );
-  }
-
   @override
   void dispose() {
     _disposed = true;
     _faceFade.dispose();
     _turnController.dispose();
-    _sheets.dispose();
+    _sheetLoader.dispose();
     super.dispose();
   }
 }

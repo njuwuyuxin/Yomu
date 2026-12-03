@@ -37,6 +37,107 @@ final class DartDirective {
   final int line;
 }
 
+/// 仅将单行/嵌套块注释替换为空格，保留字符串字面量与换行符 1:1 对齐。
+///
+/// 供需要检查字符串字面量内容（如硬编码中文文案、`'local:$id'` 前缀泄漏）但不想误报注释的门禁使用。
+String stripDartComments(String source) {
+  final out = StringBuffer();
+  final n = source.length;
+  var i = 0;
+
+  while (i < n) {
+    final ch = source.codeUnitAt(i);
+
+    if (ch == 0x2F && i + 1 < n && source.codeUnitAt(i + 1) == 0x2F) {
+      out.write('  ');
+      i += 2;
+      while (i < n && source.codeUnitAt(i) != 0x0A) {
+        out.write(' ');
+        i++;
+      }
+      continue;
+    }
+
+    if (ch == 0x2F && i + 1 < n && source.codeUnitAt(i + 1) == 0x2A) {
+      out.write('  ');
+      i += 2;
+      var depth = 1;
+      while (i < n && depth > 0) {
+        final cur = source.codeUnitAt(i);
+        if (cur == 0x2F && i + 1 < n && source.codeUnitAt(i + 1) == 0x2A) {
+          out.write('  ');
+          depth++;
+          i += 2;
+        } else if (cur == 0x2A &&
+            i + 1 < n &&
+            source.codeUnitAt(i + 1) == 0x2F) {
+          out.write('  ');
+          depth--;
+          i += 2;
+        } else {
+          out.writeCharCode(cur == 0x0A ? 0x0A : 0x20);
+          i++;
+        }
+      }
+      continue;
+    }
+
+    final isRaw =
+        ch == 0x72 &&
+        i + 1 < n &&
+        (source.codeUnitAt(i + 1) == 0x27 || source.codeUnitAt(i + 1) == 0x22);
+    if (isRaw || ch == 0x27 || ch == 0x22) {
+      if (isRaw) {
+        out.writeCharCode(ch);
+        i++;
+      }
+      final quote = source.codeUnitAt(i);
+      final isTriple =
+          i + 2 < n &&
+          source.codeUnitAt(i + 1) == quote &&
+          source.codeUnitAt(i + 2) == quote;
+      final delimLen = isTriple ? 3 : 1;
+      for (var k = 0; k < delimLen; k++) {
+        out.writeCharCode(quote);
+      }
+      i += delimLen;
+      while (i < n) {
+        final cur = source.codeUnitAt(i);
+        if (!isRaw && cur == 0x5C && i + 1 < n) {
+          out.writeCharCode(cur);
+          out.writeCharCode(source.codeUnitAt(i + 1));
+          i += 2;
+          continue;
+        }
+        if (cur == quote) {
+          if (!isTriple) {
+            out.writeCharCode(cur);
+            i++;
+            break;
+          }
+          if (i + 2 < n &&
+              source.codeUnitAt(i + 1) == quote &&
+              source.codeUnitAt(i + 2) == quote) {
+            out
+              ..writeCharCode(quote)
+              ..writeCharCode(quote)
+              ..writeCharCode(quote);
+            i += 3;
+            break;
+          }
+        }
+        out.writeCharCode(cur);
+        i++;
+      }
+      continue;
+    }
+
+    out.writeCharCode(ch);
+    i++;
+  }
+  return out.toString();
+}
+
 /// 将注释与字符串字面量内容替换为空格，严格保留换行符与真实代码字符。
 ///
 /// 注意：字符串插值 `${...}` 内的代码大括号仍配对跳过，不会泄漏成未闭合的 `{` / `}`。

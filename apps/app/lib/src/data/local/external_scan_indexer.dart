@@ -7,10 +7,12 @@ import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/cover_thumbnail_generator.dart';
 import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/external_scan_password_pool.dart';
+import 'package:yomu/src/data/local/local_catalog_delete_dao.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comic_importer_models.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
+import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
@@ -324,4 +326,32 @@ Future<void> tryDeleteExternalCoverThumb(
   } on FileSystemException {
     // 忽略缩略图清理失败。
   }
+}
+
+/// 清理完整扫描后已不存在于外部挂载目录的本地索引、关联阅读资产与封面缩略图，返回已移除条目列表。
+Future<List<({String name, String relativePath})>> purgeMissingMountedBooks({
+  required LocalCatalogDatabase db,
+  required ProgressDatabase? progressDb,
+  required LocalComicsStorage storage,
+  required List<LocalBooksRow> existingRows,
+  required Set<String> seenRelPaths,
+}) async {
+  final removed = <({String name, String relativePath})>[];
+  for (final row in existingRows) {
+    final rel = row.sourceRelativePath;
+    if (rel == null || seenRelPaths.contains(rel)) continue;
+    final deleted = await db.deleteLocalBookFromDb(row.id);
+    if (deleted != null) {
+      await progressDb?.purgeLocalBookAssets(deleted.deletedBookIds);
+      await progressDb?.unpinLocalSeries(deleted.deletedSeriesIds);
+      for (final cover in deleted.coverRelativePaths) {
+        await tryDeleteExternalCoverThumb(storage, cover);
+      }
+    }
+    removed.add((name: row.name, relativePath: rel));
+  }
+  if (removed.isNotEmpty) {
+    await db.reclaimSpace();
+  }
+  return removed;
 }

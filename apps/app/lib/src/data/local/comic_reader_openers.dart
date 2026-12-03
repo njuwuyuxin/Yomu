@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:yomu/src/data/local/archive_password_store.dart';
@@ -15,14 +16,17 @@ export 'package:yomu/src/data/local/local_page_index_policy.dart'
     show backfillLazyBookIfNeeded;
 
 /// 解析本地或远程 PDF / CBR / CB7 的物理路径（远程文件透明流式暂存至 LRU 缓存区）。
-Future<String> resolveExternalNativePath({
+Future<({String path, bool isStaged})> resolveExternalNativePath({
   required ExternalRootsBridge externalRoots,
   required RemoteStagingCache stagingCache,
   required LocalBooksRow row,
   required LocalStorageKind kind,
   required MountedExternalRoot? root,
+  bool pinIfStaged = false,
 }) async {
-  if (!kind.isRemote || root == null) return row.relativePath;
+  if (!kind.isRemote || root == null) {
+    return (path: row.relativePath, isStaged: false);
+  }
   final ext = switch (kind) {
     LocalStorageKind.remotePdf => 'pdf',
     LocalStorageKind.remoteCb7 => 'cb7',
@@ -36,8 +40,9 @@ Future<String> resolveExternalNativePath({
     remoteUri: row.relativePath,
     extension: ext,
     knownSizeBytes: row.sizeBytes > 0 ? row.sizeBytes : null,
+    pin: pinIfStaged,
   );
-  return staged.path;
+  return (path: staged.path, isStaged: true);
 }
 
 /// 尝试使用已存密码打开；遇到加密错误时按需静默回退尝试常用密码词典，命中后按 `bookId` 持久记忆。
@@ -188,6 +193,7 @@ Future<ComicArchiveReader> openPdfComicReader(
   String path,
   List<ArchivePageEntry> entries, {
   required String? password,
+  FutureOr<void> Function()? onClose,
 }) async {
   if (entries.isNotEmpty) {
     return NativePdfComicReader.fromIndexedPages(
@@ -195,9 +201,15 @@ Future<ComicArchiveReader> openPdfComicReader(
       path,
       entries,
       password: password,
+      onClose: onClose,
     );
   }
-  return NativePdfComicReader.open(pdfBridge, path, password: password);
+  return NativePdfComicReader.open(
+    pdfBridge,
+    path,
+    password: password,
+    onClose: onClose,
+  );
 }
 
 Future<ComicArchiveReader> openNativeArchiveComicReader(
@@ -207,6 +219,7 @@ Future<ComicArchiveReader> openNativeArchiveComicReader(
   required List<ArchivePageEntry> entries,
   required String? password,
   required bool sniffFirstCoverDimensions,
+  FutureOr<void> Function()? onClose,
 }) async {
   if (entries.isNotEmpty) {
     return NativeArchiveComicReader.fromIndexedPages(
@@ -216,6 +229,7 @@ Future<ComicArchiveReader> openNativeArchiveComicReader(
       format: format,
       isSolid: true,
       password: password,
+      onClose: onClose,
     );
   }
   return NativeArchiveComicReader.open(
@@ -223,6 +237,7 @@ Future<ComicArchiveReader> openNativeArchiveComicReader(
     path,
     password: password,
     sniffFirstCoverDimensions: sniffFirstCoverDimensions,
+    onClose: onClose,
   );
 }
 
@@ -239,28 +254,48 @@ Future<ComicArchiveReader> openExternalPdfWithBackfill({
   required String? password,
   bool allowDictionaryFallback = true,
 }) async {
-  final path = await resolveExternalNativePath(
+  final resolved = await resolveExternalNativePath(
     externalRoots: externalRoots,
     stagingCache: stagingCache,
     row: row,
     kind: kind,
     root: root,
+    pinIfStaged: true,
   );
-  final reader = await openWithPasswordDictionaryFallback(
-    bookId: row.id,
-    savedPassword: password,
-    passwordStore: passwordStore,
-    allowDictionaryFallback: allowDictionaryFallback,
-    opener: (String? pwd) =>
-        openPdfComicReader(pdfBridge, path, entries, password: pwd),
-  );
-  await backfillLazyBookIfNeeded(
-    db: db,
-    row: row,
-    entries: entries,
-    reader: reader,
-  );
-  return reader;
+  final releasePin = resolved.isStaged
+      ? () => stagingCache.unpin(resolved.path)
+      : null;
+  ComicArchiveReader? opened;
+  try {
+    final reader = await openWithPasswordDictionaryFallback(
+      bookId: row.id,
+      savedPassword: password,
+      passwordStore: passwordStore,
+      allowDictionaryFallback: allowDictionaryFallback,
+      opener: (String? pwd) => openPdfComicReader(
+        pdfBridge,
+        resolved.path,
+        entries,
+        password: pwd,
+        onClose: releasePin,
+      ),
+    );
+    opened = reader;
+    await backfillLazyBookIfNeeded(
+      db: db,
+      row: row,
+      entries: entries,
+      reader: reader,
+    );
+    return reader;
+  } on Object {
+    if (opened != null) {
+      await opened.close();
+    } else if (releasePin != null) {
+      await releasePin();
+    }
+    rethrow;
+  }
 }
 
 Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
@@ -277,34 +312,50 @@ Future<ComicArchiveReader> openExternalNativeArchiveWithBackfill({
   required bool sniffDimensions,
   bool allowDictionaryFallback = true,
 }) async {
-  final path = await resolveExternalNativePath(
+  final resolved = await resolveExternalNativePath(
     externalRoots: externalRoots,
     stagingCache: stagingCache,
     row: row,
     kind: kind,
     root: root,
+    pinIfStaged: true,
   );
-  final reader = await openWithPasswordDictionaryFallback(
-    bookId: row.id,
-    savedPassword: password,
-    passwordStore: passwordStore,
-    allowDictionaryFallback: allowDictionaryFallback,
-    opener: (String? pwd) => openNativeArchiveComicReader(
-      archiveBridge,
-      path,
-      format: nativeArchiveFormatOf(kind),
+  final releasePin = resolved.isStaged
+      ? () => stagingCache.unpin(resolved.path)
+      : null;
+  ComicArchiveReader? opened;
+  try {
+    final reader = await openWithPasswordDictionaryFallback(
+      bookId: row.id,
+      savedPassword: password,
+      passwordStore: passwordStore,
+      allowDictionaryFallback: allowDictionaryFallback,
+      opener: (String? pwd) => openNativeArchiveComicReader(
+        archiveBridge,
+        resolved.path,
+        format: nativeArchiveFormatOf(kind),
+        entries: entries,
+        password: pwd,
+        sniffFirstCoverDimensions: sniffDimensions,
+        onClose: releasePin,
+      ),
+    );
+    opened = reader;
+    await backfillLazyBookIfNeeded(
+      db: db,
+      row: row,
       entries: entries,
-      password: pwd,
-      sniffFirstCoverDimensions: sniffDimensions,
-    ),
-  );
-  await backfillLazyBookIfNeeded(
-    db: db,
-    row: row,
-    entries: entries,
-    reader: reader,
-  );
-  return reader;
+      reader: reader,
+    );
+    return reader;
+  } on Object {
+    if (opened != null) {
+      await opened.close();
+    } else if (releasePin != null) {
+      await releasePin();
+    }
+    rethrow;
+  }
 }
 
 Future<ComicArchiveReader> openZipOrArchiveReader(

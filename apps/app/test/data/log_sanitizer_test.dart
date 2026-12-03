@@ -139,5 +139,24 @@ void main() {
       expect(desc, isNot(contains('SecretSeries')));
       expect(desc, isNot(contains('Vol01')));
     });
+
+    test(
+      '脱敏 Android /data/data/<pkg>、/data/user/0 与 /data/user_de/0 私有目录路径',
+      () {
+        const raw =
+            'open /data/data/site.yasai.yomu/app_flutter/local_comics/私密漫画.cbz '
+            'and /data/user/0/site.yasai.yomu/cache/remote_staging/book.pdf '
+            'and (/data/user_de/0/site.yasai.yomu/files/key.bin)';
+        final cleaned = LogSanitizer.sanitize(raw);
+
+        expect(cleaned, isNot(contains('site.yasai.yomu')));
+        expect(cleaned, isNot(contains('私密漫画')));
+        expect(cleaned, isNot(contains('book.pdf')));
+        expect(cleaned, isNot(contains('key.bin')));
+        expect(cleaned, contains('/data/data/<redacted-path>'));
+        expect(cleaned, contains('/data/user/0/<redacted-path>'));
+        expect(cleaned, contains('(/data/user_de/0/<redacted-path>)'));
+      },
+    );
   });
 }

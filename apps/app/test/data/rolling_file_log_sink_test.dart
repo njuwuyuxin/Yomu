@@ -129,5 +129,31 @@ void main() {
       await failingDir.flush();
       expect(await failingDir.readCombinedLogs(), contains('entry-7-'));
     });
+
+    test('落盘前实时应用 extraSecrets，主机名与挂载名绝不明文写入磁盘日志文件', () async {
+      final sink = RollingFileLogSink(
+        directoryProvider: () async => tempDir,
+        maxFileBytes: 4096,
+        maxFileCount: 2,
+      )..setExtraSecrets(const <String>['nas.myhome.lan', '客厅群晖漫画']);
+
+      sink.append(
+        makeEntry(
+          1,
+          message: 'Failed host lookup nas.myhome.lan while scanning 客厅群晖漫画',
+        ),
+      );
+      await sink.flush();
+
+      final rawDisk = File('${tempDir.path}/yomu.log').readAsStringSync();
+      expect(rawDisk, isNot(contains('nas.myhome.lan')));
+      expect(rawDisk, isNot(contains('客厅群晖漫画')));
+      expect(rawDisk, contains('<redacted-host>'));
+      expect(
+        sink.recentEntries.single.message,
+        isNot(contains('nas.myhome.lan')),
+      );
+      expect(sink.recentEntries.single.message, isNot(contains('客厅群晖漫画')));
+    });
   });
 }

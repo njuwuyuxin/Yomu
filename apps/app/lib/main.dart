@@ -12,6 +12,12 @@ Future<void> main() async {
     sink: RollingFileLogSink(directoryProvider: AppLogger.defaultLogDirectory),
   );
   // 液态玻璃着色器：只在 Impeller 上加载；失败自动用合成版玻璃。
-  await LiquidGlassProgram.ensureLoaded();
+  await LiquidGlassProgram.ensureLoaded(
+    onError: (Object error) => AppLogger.instance.warning(
+      'LiquidGlassProgram',
+      'fallback to composited glass',
+      error: error,
+    ),
+  );
   runApp(const ProviderScope(child: KomgaApp()));
 }
