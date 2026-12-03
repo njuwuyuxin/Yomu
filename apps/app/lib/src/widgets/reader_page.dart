@@ -3,12 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/reader_chrome.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
-import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu_reader/yomu_reader.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +25,7 @@ const int kFallbackPageHeight = 1500;
 /// 拿旧画面顶替，黑底 + 转圈反而是更准确的表达。
 class ReaderPage extends ConsumerWidget {
   const ReaderPage({
+    required this.sourceKey,
     required this.bookId,
     required this.pageIndex,
     required this.palette,
@@ -36,6 +35,9 @@ class ReaderPage extends ConsumerWidget {
     this.fit = BoxFit.contain,
     super.key,
   });
+
+  /// 这本书所属的内容源；由阅读器显式下传，不再回退到当前激活源。
+  final String sourceKey;
 
   final String bookId;
 
@@ -79,9 +81,6 @@ class ReaderPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final page = pageIndex + 1;
-    final sourceKey =
-        ScopedSourceScope.maybeOf(context) ??
-        ref.watch(activeSourceProvider).sourceKey;
     final request = (sourceKey: sourceKey, bookId: bookId, page: page);
     final repo = ref.watch(readerRepositoryForSourceProvider(sourceKey));
     final async = ref.watch(readerPageImageProvider(request));

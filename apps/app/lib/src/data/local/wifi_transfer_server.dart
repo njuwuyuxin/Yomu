@@ -130,12 +130,19 @@ final class WifiTransferServer {
       bound = await HttpServer.bind(addr, 0, shared: false);
     }
     _server = bound;
-    _stagingDir = await _createWifiStagingDir(_stagingRootResolver);
-    _sweepTimer = Timer.periodic(_stagedFolderSweepInterval, (_) {
-      unawaited(sweepExpiredStagedFolders());
-    });
-    unawaited(_serveLoop(bound));
-    return _buildUrls(bound.port);
+    try {
+      _stagingDir = await _createWifiStagingDir(_stagingRootResolver);
+      _sweepTimer = Timer.periodic(_stagedFolderSweepInterval, (_) {
+        unawaited(sweepExpiredStagedFolders());
+      });
+      unawaited(_serveLoop(bound));
+      return await _buildUrls(bound.port);
+    } on Object {
+      // 启动后半段失败（暂存目录/网卡枚举）时回收已绑定的端口与定时器，
+      // 否则调用方看到 error 但服务仍在后台监听。
+      await stop();
+      rethrow;
+    }
   }
 
   /// 停止服务并清理本次会话的临时暂存目录。

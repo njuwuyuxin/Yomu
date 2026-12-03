@@ -139,6 +139,7 @@ void main() {
           overrides: testSourceOverrides(reader: repo),
           child: MaterialApp(
             home: ReaderPagedView(
+              sourceKey: kTestKomgaSourceKey,
               bookId: 'b1',
               pages: pages,
               spread: spread,

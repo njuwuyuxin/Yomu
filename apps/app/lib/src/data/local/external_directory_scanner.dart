@@ -24,7 +24,8 @@ export 'package:yomu/src/data/local/external_byte_source.dart'
         ExternalScanSummary,
         ScanCancellationToken,
         maxScanFailureDetails,
-        kIosFilesRootId;
+        kIosFilesRootId,
+        kFilesRootDisplayName;
 export 'package:yomu/src/data/local/external_scan_log.dart'
     show ExternalScanEvent, ExternalScanEventKind;
 
@@ -34,7 +35,7 @@ export 'package:yomu/src/data/local/external_scan_log.dart'
 /// → 边车封面与缺失清理 → 统计落库」流水线编排，共用 [ExternalScanRun] 单调推进进度：
 /// - 未变更文件直接跳过（零解包、零网络/磁盘 I/O）；
 /// - 新增/修改文件原位索引（保留已有 `bookId` 不丢阅读进度与书签）；
-/// - `listTree` 抛 [ExternalRootException]、枚举不完整或用户取消时，**绝不清理已有旧索引**；
+/// - `listTree` 抛 [ExternalRootException]、枚举不完整或用户取消时，**不清理已有旧索引**；
 /// - 远程挂载支持有界并发（默认 3）与逐本落库断点续扫。
 final class ExternalDirectoryScanner {
   ExternalDirectoryScanner({
@@ -67,7 +68,7 @@ final class ExternalDirectoryScanner {
   /// iOS `Files.app` 目录自发现：确保应用 `Documents` 目录存在挂载根并增量扫描。
   Future<ExternalScanSummary> discoverAndScanDocumentsDirectory(
     Directory documentsDir, {
-    String displayName = 'Files · Yomu',
+    String displayName = kFilesRootDisplayName,
     DateTime? nowOverride,
     void Function(ExternalScanProgress progress)? onProgress,
     void Function(ExternalScanEvent event)? onEvent,
@@ -167,7 +168,7 @@ final class ExternalDirectoryScanner {
         dirToSeriesIds: run.dirToSeriesIds,
       );
 
-      // 枚举不完整或因深度上限截断时**绝不**清理：没出现在列表里的书可能只是没被读到。
+      // 枚举不完整或因深度上限截断时**不**清理：没出现在列表里的书可能只是没被读到。
       if (!listing.isTruncated) {
         final removed = await purgeMissingMountedBooks(
           db: _db,

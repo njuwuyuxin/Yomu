@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 /// 不再靠"第几个 item 被 build 了"去猜——那个信号在快速滚动时完全不可靠。
 class ReaderVerticalView extends StatefulWidget {
   const ReaderVerticalView({
+    required this.sourceKey,
     required this.bookId,
     required this.pages,
     required this.initialPage,
@@ -28,6 +29,9 @@ class ReaderVerticalView extends StatefulWidget {
     this.autoScrollAllowed = true,
     super.key,
   });
+
+  /// 这本书所属的内容源；由阅读器显式下传，不再回退到当前激活源。
+  final String sourceKey;
 
   final String bookId;
   final List<PageInfo> pages;
@@ -232,6 +236,7 @@ class _ReaderVerticalViewState extends State<ReaderVerticalView>
                       width: double.infinity,
                       child: tile == null
                           ? ReaderPage(
+                              sourceKey: widget.sourceKey,
                               bookId: widget.bookId,
                               pageIndex: slot.pageIndex,
                               palette: widget.palette,
@@ -241,6 +246,7 @@ class _ReaderVerticalViewState extends State<ReaderVerticalView>
                                   : BoxFit.contain,
                             )
                           : ReaderTallPageTile(
+                              sourceKey: widget.sourceKey,
                               bookId: widget.bookId,
                               pageIndex: slot.pageIndex,
                               tile: tile,

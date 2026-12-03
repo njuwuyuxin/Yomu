@@ -164,8 +164,48 @@ void main() {
         expect(state.running, isFalse);
         expect(state.starting, isFalse);
         expect(state.error, isA<UnexpectedFailure>());
+        expect(server.isRunning, isFalse, reason: '启动后半段失败也必须回收已绑定端口');
       },
     );
+
+    test('start 途中收到 stop 时以 stop 为准，不残留监听或 running 状态', () async {
+      final tempDir = Directory.systemTemp.createTempSync('yomu_wifi_race_');
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      final server = WifiTransferServer(
+        importer: LocalComicImporter(
+          db: db,
+          storage: LocalComicsStorage(rootResolver: () async => tempDir),
+          coverEncoder: (
+            Uint8List raw, {
+            required ReadingDirection direction,
+          }) async => raw,
+        ),
+        lanAddressesResolver: () async => const <String>['127.0.0.1'],
+      );
+      addTearDown(() async {
+        await server.dispose();
+        await db.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final container = ProviderContainer(
+        overrides: <Override>[
+          wifiTransferServerProvider.overrideWithValue(server),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(wifiTransferProvider.notifier);
+      final startFuture = controller.start();
+      final stopFuture = controller.stop();
+      await Future.wait(<Future<void>>[startFuture, stopFuture]);
+
+      final state = container.read(wifiTransferProvider);
+      expect(state.running, isFalse);
+      expect(state.starting, isFalse);
+      expect(state.urls, isEmpty);
+      expect(server.isRunning, isFalse);
+    });
 
     test(
       'mapToShelfFailure redacts sensitive strings inside UnexpectedFailure',

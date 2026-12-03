@@ -169,8 +169,7 @@ class LocalLibraryScanController extends Notifier<LocalLibraryScanState> {
       final scanner = ref.read(externalDirectoryScannerProvider);
 
       if (Platform.isIOS) {
-        const filesRootName = 'Files · Yomu';
-        log.enterRoot(filesRootName);
+        log.enterRoot(kFilesRootDisplayName);
         try {
           final docs = await getApplicationDocumentsDirectory();
           totalSummary =

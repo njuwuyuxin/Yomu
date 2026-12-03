@@ -76,6 +76,19 @@ class WifiTransferController extends Notifier<WifiTransferState> {
   StreamSubscription<WifiTransferEvent>? _sub;
   final Random _rng = Random.secure();
 
+  /// start/stop 串行队列：后到的 stop 会等启动落定后再关闭，避免两个生命周期
+  /// 迁移交错导致旧 start 在 stop 之后把状态改回 running、或让端口/定时器悬挂。
+  Future<void> _transition = Future<void>.value();
+
+  Future<void> _enqueueTransition(Future<void> Function() action) {
+    final next = _transition.then(
+      (_) => action(),
+      onError: (Object _) => action(),
+    );
+    _transition = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
   @override
   WifiTransferState build() {
     ref.onDispose(() {
@@ -87,9 +100,14 @@ class WifiTransferController extends Notifier<WifiTransferState> {
 
   String _generatePin() => (100000 + _rng.nextInt(900000)).toString();
 
-  Future<void> start() async {
-    if (state.running || state.starting) return;
+  Future<void> start() {
+    if (state.running || state.starting) return Future<void>.value();
     state = state.copyWith(starting: true, clearError: true);
+    return _enqueueTransition(_runStart);
+  }
+
+  Future<void> _runStart() async {
+    if (!ref.mounted) return;
     final server = ref.read(wifiTransferServerProvider);
     try {
       await _sub?.cancel();
@@ -112,20 +130,27 @@ class WifiTransferController extends Notifier<WifiTransferState> {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _enqueueTransition(() async {
+    if (!ref.mounted) return;
     final server = ref.read(wifiTransferServerProvider);
     await _sub?.cancel();
     _sub = null;
-    if (ref.mounted) {
-      state = state.copyWith(
-        running: false,
-        starting: false,
-        urls: const <String>[],
-        clearActiveFile: true,
+    state = state.copyWith(
+      running: false,
+      starting: false,
+      urls: const <String>[],
+      clearActiveFile: true,
+    );
+    try {
+      await server.stop();
+    } on Exception catch (e) {
+      AppLogger.instance.warning(
+        'WifiTransferController',
+        'stop failed',
+        error: e,
       );
     }
-    await server.stop();
-  }
+  });
 
   void setPinEnabled(bool enabled) {
     final nextPin = state.pin.isEmpty ? _generatePin() : state.pin;

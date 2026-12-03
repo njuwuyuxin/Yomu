@@ -176,10 +176,10 @@ final class WebDavClient {
 
   /// 通过 `Depth: 1` 广度优先遍历整个挂载子树，输出与本地挂载完全一致的 [ExternalTreeEntry] 列表。
   ///
-  /// 子目录递归直接沿服务端返回的 `href` 前进（绝不拿可被改写或省略的 `displayname` 拼 URL），
+  /// 子目录递归直接沿服务端返回的 `href` 前进（不依赖可被改写或省略的 `displayname` 拼 URL），
   /// [maxDepth] 是安全上限（默认 64 层，覆盖常见 `作者/系列/卷/话/页` 深层结构）。
   /// 超过上限时**抛 [ExternalRootErrorKind.treeIncomplete]** 而不是静默截断：
-  /// 增量扫描会据此保留已有索引，绝不把没枚举到的书当成已删除。
+  /// 增量扫描会据此保留已有索引，不把没枚举到的书当成已删除。
   Future<List<ExternalTreeEntry>> listTree({
     required String baseUrl,
     required String remotePath,

@@ -5,12 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/data/tall_image_slice_cache.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/reader_chrome.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
-import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu_reader/yomu_reader.dart';
 
 export 'package:yomu/src/data/tall_image_slice_cache.dart';
@@ -18,6 +16,7 @@ export 'package:yomu/src/data/tall_image_slice_cache.dart';
 /// 渲染超高条漫长图中的单个纵向分片（LMB-02）。
 class ReaderTallPageTile extends ConsumerStatefulWidget {
   const ReaderTallPageTile({
+    required this.sourceKey,
     required this.bookId,
     required this.pageIndex,
     required this.tile,
@@ -27,6 +26,9 @@ class ReaderTallPageTile extends ConsumerStatefulWidget {
     required this.targetDecodeWidth,
     super.key,
   });
+
+  /// 这本书所属的内容源；由阅读器显式下传，不再回退到当前激活源。
+  final String sourceKey;
 
   final String bookId;
   final int pageIndex;
@@ -136,11 +138,12 @@ class _ReaderTallPageTileState extends ConsumerState<ReaderTallPageTile> {
   @override
   Widget build(BuildContext context) {
     final page = widget.pageIndex + 1;
-    final sourceKey =
-        ScopedSourceScope.maybeOf(context) ??
-        ref.watch(activeSourceProvider).sourceKey;
-    final request = (sourceKey: sourceKey, bookId: widget.bookId, page: page);
-    final repo = ref.watch(readerRepositoryForSourceProvider(sourceKey));
+    final request = (
+      sourceKey: widget.sourceKey,
+      bookId: widget.bookId,
+      page: page,
+    );
+    final repo = ref.watch(readerRepositoryForSourceProvider(widget.sourceKey));
     final async = ref.watch(readerPageImageProvider(request));
     final bytes = async.value ?? repo.cachedPageImage(widget.bookId, page);
     final error = async.error;

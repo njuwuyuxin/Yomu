@@ -17,6 +17,9 @@ export 'package:yomu/src/data/local/external_scan_summary.dart';
 /// iOS `Files.app`（App Documents 目录）自发现挂载根的固定 ID（LMB-09）。
 const String kIosFilesRootId = 'root_ios_files_documents';
 
+/// iOS `Files.app` 自发现挂载根在书架/扫描日志里显示的名称。
+const String kFilesRootDisplayName = 'Files · Yomu';
+
 /// 外部目录扫描取消令牌（供用户手动中止慢速网络挂载目录扫描，保留已扫描入库的断点进度）。
 final class ScanCancellationToken {
   bool _cancelled = false;

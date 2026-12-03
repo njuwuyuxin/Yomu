@@ -122,6 +122,7 @@ class ReaderTopBar extends ConsumerWidget {
         onOpenPages: () => unawaited(
           showPageNavigator(
             context,
+            sourceKey: sourceKey,
             bookId: bookId,
             total: total,
             currentPage: page,

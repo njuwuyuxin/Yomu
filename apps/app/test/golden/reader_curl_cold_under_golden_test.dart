@@ -46,6 +46,7 @@ void main() {
               color: ReaderPalette.dark.background,
               child: ReaderPagedView(
                 key: key,
+                sourceKey: kTestKomgaSourceKey,
                 bookId: 'b1',
                 pages: repository.info,
                 spread: const <int>[0],

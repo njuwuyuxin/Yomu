@@ -20,6 +20,20 @@ class ScopedSourceScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<ScopedSourceScope>()
       ?.sourceKey;
 
+  /// 读取最近的祖先作用域携带的 `sourceKey`；未包裹或为空时抛错。
+  ///
+  /// 阅读器内的页级读取不允许回退到当前激活源，调用方必须显式处于内容源作用域。
+  static String of(BuildContext context) {
+    final sourceKey = maybeOf(context);
+    if (sourceKey == null || sourceKey.isEmpty) {
+      throw FlutterError(
+        'ScopedSourceScope.of() requires an ancestor ScopedSourceScope with a '
+        'non-empty sourceKey. Pass sourceKey explicitly or wrap the subtree.',
+      );
+    }
+    return sourceKey;
+  }
+
   /// 读取不建立依赖关系的当前 `sourceKey`（用于 `initState` 或一次性事件回调）。
   static String? readOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<ScopedSourceScope>()?.sourceKey;

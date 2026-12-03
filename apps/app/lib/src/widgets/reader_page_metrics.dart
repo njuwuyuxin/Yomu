@@ -1,12 +1,9 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/reader_page.dart';
-import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_reader/yomu_reader.dart';
@@ -81,15 +78,15 @@ final class ReaderPageMetricsCache {
   );
 
   void probe({
-    required BuildContext context,
     required WidgetRef ref,
+    required String sourceKey,
     required String bookId,
     required List<PageInfo> pages,
     required Iterable<int> indices,
     required bool trimBorders,
   }) => probePageMetrics(
-    context: context,
     ref: ref,
+    sourceKey: sourceKey,
     bookId: bookId,
     pages: pages,
     indices: indices,
@@ -101,8 +98,8 @@ final class ReaderPageMetricsCache {
 
 /// 同步当前跨页缺失的原始宽高（字节头部嗅探）与去白边裁剪区。
 void probePageMetrics({
-  required BuildContext context,
   required WidgetRef ref,
+  required String sourceKey,
   required String bookId,
   required List<PageInfo> pages,
   required Iterable<int> indices,
@@ -110,30 +107,24 @@ void probePageMetrics({
   required Map<int, ({int width, int height})> sizeCache,
   required Map<int, BorderCrop> cropCache,
 }) {
-  String? sourceKey;
-  String resolveSourceKey() => sourceKey ??=
-      ScopedSourceScope.maybeOf(context) ??
-      ref.watch(activeSourceProvider).sourceKey;
-
   for (final index in indices) {
     if (index < 0 || index >= pages.length) continue;
     final page = index + 1;
     final info = pages[index];
     if (!sizeCache.containsKey(index) &&
         ((info.width ?? 0) <= 0 || (info.height ?? 0) <= 0)) {
-      final key = resolveSourceKey();
       final bytes =
           ref
               .watch(
                 readerPageImageProvider((
-                  sourceKey: key,
+                  sourceKey: sourceKey,
                   bookId: bookId,
                   page: page,
                 )),
               )
               .value ??
           ref
-              .read(readerRepositoryForSourceProvider(key))
+              .read(readerRepositoryForSourceProvider(sourceKey))
               .cachedPageImage(bookId, page);
       if (bytes != null) {
         final dims = sniffImageDimensions(bytes);
@@ -143,11 +134,10 @@ void probePageMetrics({
       }
     }
     if (trimBorders && !cropCache.containsKey(index)) {
-      final key = resolveSourceKey();
       final crop = ref
           .watch(
             pageBorderCropProvider((
-              sourceKey: key,
+              sourceKey: sourceKey,
               bookId: bookId,
               page: page,
             )),

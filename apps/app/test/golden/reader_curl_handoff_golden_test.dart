@@ -44,6 +44,7 @@ void main() {
                     color: const Color(0xFF000000),
                     child: ReaderPagedView(
                       key: key,
+                      sourceKey: kTestKomgaSourceKey,
                       bookId: 'b1',
                       pages: repository.info,
                       spread: spread,
@@ -144,6 +145,7 @@ void main() {
           textDirection: TextDirection.ltr,
           child: ReaderPagedView(
             key: key,
+            sourceKey: kTestKomgaSourceKey,
             bookId: 'b1',
             pages: repository.info,
             spread: const [2, 3],

@@ -221,6 +221,7 @@ class ReaderStage extends ConsumerWidget {
               onSharePage: () => unawaited(sharePage(page)),
             ),
             content: ReaderContentViewport(
+              sourceKey: sourceKey,
               bookId: bookId,
               isEink: isEink,
               pages: pages,

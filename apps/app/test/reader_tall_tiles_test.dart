@@ -162,6 +162,7 @@ void main() {
                   width: 200,
                   height: 200,
                   child: ReaderTallPageTile(
+                    sourceKey: kLocalSourceKey,
                     bookId: 'b1',
                     pageIndex: 0,
                     tile: _twoTiles[1],
@@ -229,6 +230,7 @@ void main() {
               width: 200,
               height: 200,
               child: ReaderTallPageTile(
+                sourceKey: kLocalSourceKey,
                 bookId: 'b1',
                 pageIndex: 0,
                 tile: _twoTiles[1],

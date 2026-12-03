@@ -122,6 +122,17 @@ class ReaderPalette {
 
   bool get isLight => background.computeLuminance() > 0.5;
 
+  /// 深色阅读区里"冷纸面"的提亮基色与幅度。
+  ///
+  /// 卷页纸背/冷面尚未解码时，直接铺纯白会刺眼；把底色向纸白混 12% 得到
+  /// 一块贴合的哑光深灰纸面。浅色阅读区不需要额外着色。
+  static const Color _coldPaperBase = Color(0xFFFFFFFF);
+  static const double _coldPaperTint = 0.12;
+
+  /// 卷页冷面（纸背/尚未解码的相邻页）在深色背景下的纸色；浅色背景返回 `null`。
+  Color? get coldPaperColor =>
+      isLight ? null : Color.lerp(background, _coldPaperBase, _coldPaperTint);
+
   /// 直接画在 [background] 上的文字色（错误页、加载态）。
   Color get onBackground =>
       isLight ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);

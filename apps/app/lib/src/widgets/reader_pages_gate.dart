@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/archive_password_provider.dart';
 import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
@@ -62,14 +61,12 @@ Future<bool> unlockEncryptedReaderBook({
     if (submission.saveToDictionary) {
       ref.invalidate(commonPasswordsProvider);
     }
-    final caps = ref.read(
-      sourceCapabilitiesForItemProvider((
-        scopedSourceKey: bookQuery.sourceKey,
-        entitySourceKey: ref.read(activeSourceProvider).sourceKey,
-      )),
-    );
-    if (caps.canMutateCatalog) {
-      ref.invalidate(seriesBooksProvider);
+    final sourceKey = bookQuery.sourceKey;
+    if (sourceKey != null) {
+      final caps = ref.read(sourceCapabilitiesForKeyProvider(sourceKey));
+      if (caps.canMutateCatalog) {
+        ref.invalidate(seriesBooksProvider);
+      }
     }
     return true;
   }

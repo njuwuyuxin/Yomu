@@ -68,13 +68,23 @@ Future<int> writeStreamToFileWithLimit(
     lease?.release();
     rethrow;
   } finally {
-    await sink.close();
-    if (failed) {
-      lease?.release();
-      try {
-        if (await dest.exists()) await dest.delete();
-      } on FileSystemException {
-        // 清理超限半截文件失败不影响响应 413。
+    try {
+      await sink.close();
+    } on Object catch (error) {
+      // 关流失败不能把后面的清理一起跳过，也不能覆盖原始异常。
+      AppLogger.instance.debug(
+        'WifiTransfer',
+        'sink close failed',
+        error: error,
+      );
+    } finally {
+      if (failed) {
+        lease?.release();
+        try {
+          if (await dest.exists()) await dest.delete();
+        } on FileSystemException {
+          // 清理超限半截文件失败不影响响应 413。
+        }
       }
     }
   }

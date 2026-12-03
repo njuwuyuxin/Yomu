@@ -18,21 +18,20 @@ typedef PageNavigatorChoice = ({int page, bool groupFrom});
 /// [onGroupFrom] 回传；不传时没有长按行为。
 Future<void> showPageNavigator(
   BuildContext context, {
+  required String sourceKey,
   required String bookId,
   required int total,
   required int currentPage,
   required ReaderPalette palette,
   required ValueChanged<int> onJump,
   ValueChanged<int>? onGroupFrom,
-  String? sourceKey,
 }) async {
-  final resolvedSource = sourceKey ?? ScopedSourceScope.readOf(context);
   final choice = await showModalBottomSheet<PageNavigatorChoice>(
     context: context,
     isScrollControlled: true,
     backgroundColor: palette.background,
     builder: (BuildContext context) => ScopedSourceScope(
-      sourceKey: resolvedSource,
+      sourceKey: sourceKey,
       child: FractionallySizedBox(
         heightFactor: 0.75,
         child: PageNavigatorSheet(

@@ -8,12 +8,14 @@ import 'package:yomu/src/widgets/reader_spread_frame.dart';
 /// 跨页画面的不可变视觉配置，供无状态渲染舞台与独立单测直接传入。
 final class ReaderSpreadAppearance {
   const ReaderSpreadAppearance({
+    required this.sourceKey,
     required this.bookId,
     required this.palette,
     required this.trimBorders,
     required this.rightToLeft,
   });
 
+  final String sourceKey;
   final String bookId;
   final ReaderPalette palette;
   final bool trimBorders;
@@ -80,6 +82,7 @@ class ReaderSpreadStage extends StatelessWidget {
         Expanded(
           flex: targetFrame.sizes[index]!,
           child: ReaderPage(
+            sourceKey: appearance.sourceKey,
             bookId: appearance.bookId,
             pageIndex: index,
             palette: appearance.palette,
@@ -112,12 +115,8 @@ class ReaderSpreadStage extends StatelessWidget {
             (backPage != null && (back == null || turn.backMix < 1)));
     // 深色背景下若相邻屏仍在网络加载中，纸背/冷面使用贴合阅读区底色的哑光深灰纸面，
     // 避免整块纯白刺眼并在落地或渐显时产生突兀闪变。
-    final paperColor = hasColdHingedFace && !appearance.palette.isLight
-        ? Color.lerp(
-            appearance.palette.background,
-            const Color(0xFFFFFFFF),
-            0.12,
-          )
+    final paperColor = hasColdHingedFace
+        ? appearance.palette.coldPaperColor
         : null;
     return Positioned.fill(
       child: IgnorePointer(
@@ -147,6 +146,7 @@ class ReaderSpreadStage extends StatelessWidget {
 
   Widget _underSlotWidget(HalfSheet slot) {
     final page = ReaderPage(
+      sourceKey: appearance.sourceKey,
       bookId: appearance.bookId,
       pageIndex: slot.page,
       palette: appearance.palette,

@@ -194,14 +194,14 @@ async function processBatch(entries) {
       else if (res.status === 429) row.setError('尝试过多，请稍后重试 / Too many attempts');
       else if (res.status === 413) row.setError('文件过大 / File too large');
       else if (res.status >= 200 && res.status < 300 && res.data.ok) {
-        row.setDone('已导入 ' + (res.data.importedCount || 1) + ' 册');
+        row.setDone('已导入 ' + (res.data.importedCount || 1) + ' 册 / Imported');
         const ids = Array.isArray(res.data.seriesIds) ? res.data.seriesIds : [];
         if (ids.length) {
           if (!dirSeriesIds.has(a.dirPath)) dirSeriesIds.set(a.dirPath, new Set());
           ids.forEach(id => dirSeriesIds.get(a.dirPath).add(id));
         }
       } else row.setError(res.data.error || ('HTTP ' + res.status));
-    } catch (e) { row.setError('上传失败'); }
+    } catch (e) { row.setError('上传失败 / Upload failed'); }
   }
   for (const [dirPath, cov] of seriesCovers.entries()) {
     const ids = Array.from(dirSeriesIds.get(dirPath) || []);
@@ -216,9 +216,9 @@ async function processBatch(entries) {
       else if (res.status === 429) row.setError('尝试过多，请稍后重试 / Too many attempts');
       else if (res.status === 413) row.setError('文件过大 / File too large');
       else if (res.status >= 200 && res.status < 300 && res.data.ok) {
-        row.setDone(res.data.applied ? '已设为系列封面' : '已跳过（保留现有封面）');
+        row.setDone(res.data.applied ? '已设为系列封面 / Set as series cover' : '已跳过（保留现有封面） / Skipped (kept existing cover)');
       } else row.setError(res.data.error || ('HTTP ' + res.status));
-    } catch (e) { row.setError('封面上传失败'); }
+    } catch (e) { row.setError('封面上传失败 / Cover upload failed'); }
   }
   for (const [folder, items] of imageFolders.entries()) {
     const row = createRow(folder + ' (' + items.length + ' files)');
@@ -234,12 +234,12 @@ async function processBatch(entries) {
       }
       if (!failed) {
         const res = await sendStream('/api/commit-folder?folder=' + encodeURIComponent(folder), new Blob());
-        if (res.status >= 200 && res.status < 300 && res.data.ok) row.setDone('已导入目录');
-        else row.setError(res.data.error || '导入失败');
+        if (res.status >= 200 && res.status < 300 && res.data.ok) row.setDone('已导入目录 / Imported folder');
+        else row.setError(res.data.error || '导入失败 / Import failed');
       } else {
         try { await sendStream('/api/abort-folder?folder=' + encodeURIComponent(folder), new Blob()); } catch (abortErr) { console.warn('abort-folder failed', abortErr); }
       }
-    } catch (e) { row.setError('上传失败'); }
+    } catch (e) { row.setError('上传失败 / Upload failed'); }
   }
 }
 </script>

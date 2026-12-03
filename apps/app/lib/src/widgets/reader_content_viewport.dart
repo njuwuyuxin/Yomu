@@ -12,6 +12,7 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// 阅读器正文视口：根据模式切换条漫纵向滚动与翻页绘制，并统一应用图像滤镜（P3-1）。
 class ReaderContentViewport extends StatelessWidget {
   const ReaderContentViewport({
+    required this.sourceKey,
     required this.bookId,
     required this.isEink,
     required this.pages,
@@ -28,6 +29,7 @@ class ReaderContentViewport extends StatelessWidget {
     super.key,
   });
 
+  final String sourceKey;
   final String bookId;
   final bool isEink;
   final List<PageInfo> pages;
@@ -48,6 +50,7 @@ class ReaderContentViewport extends StatelessWidget {
     final Widget content;
     if (mode == ReadingMode.verticalScroll) {
       content = ReaderVerticalView(
+        sourceKey: sourceKey,
         bookId: bookId,
         pages: pages,
         initialPage: layout.page,
@@ -63,6 +66,7 @@ class ReaderContentViewport extends StatelessWidget {
     } else {
       content = ReaderPagedView(
         key: pagedKey,
+        sourceKey: sourceKey,
         bookId: bookId,
         pages: pages,
         spread: layout.spread,

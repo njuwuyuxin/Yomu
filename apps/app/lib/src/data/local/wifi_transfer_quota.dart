@@ -69,8 +69,8 @@ final class WifiQuotaLease {
 /// Wi-Fi 传书会话级并发与流量额度管理器（P2-1）：
 /// - 限制同时进行的上传请求数，防止无限并发撑爆磁盘与文件句柄；
 /// - 原子预占（已知 `Content-Length`）+ 逐块实时扣减（`Transfer-Encoding: chunked`），
-///   保证并发上传永远无法绕过 [maxSessionBytes] 上限；
-/// - 每次 [reset] 递增会话代际号，确保快速重启时旧会话在途租约绝不扣减新会话额度。
+///   并发上传共享同一额度账本，无法通过并发绕过 [maxSessionBytes] 上限；
+/// - 每次 [reset] 递增会话代际号，快速重启时旧会话的在途租约不会扣减新会话额度。
 final class WifiSessionQuota {
   WifiSessionQuota({
     required this.maxSessionBytes,
@@ -158,7 +158,7 @@ final class WifiSessionQuota {
 
 /// 未提交暂存文件夹的生命周期与过期清理器（P2-1）：
 /// 防止客户端中途断连或放弃提交后，暂存图片在整个会话期间滞留磁盘，
-/// 同时保证单图上传（并发允许）与文件夹提交（独占互斥）绝不发生竞态。
+/// 并通过每文件夹的在途计数与提交互斥，避免单图上传与文件夹提交重叠。
 final class WifiStagedFolderTracker {
   WifiStagedFolderTracker({required this.ttl, required DateTime Function() now})
     : _now = now;

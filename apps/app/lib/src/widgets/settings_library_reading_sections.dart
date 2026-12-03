@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/data/app_settings.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu_reader/yomu_reader.dart' show TapZonePreset;
 import 'package:yomu/src/data/shelf_view_options.dart';
@@ -284,7 +283,3 @@ class SettingsLibrarySection extends ConsumerWidget {
         ShelfCoverSize.large => l10n.coverLarge,
       };
 }
-
-/// 让 `AppSettings` 在本文件里被引用（分段控件的持久化走 setter，不直接写它）。
-// ignore: unused_element
-typedef _SettingsSnapshot = AppSettings;

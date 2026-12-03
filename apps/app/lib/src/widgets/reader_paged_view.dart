@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/widgets/page_curl.dart';
 import 'package:yomu/src/widgets/reader_gesture_arbiter.dart';
@@ -15,7 +14,6 @@ import 'package:yomu/src/widgets/reader_spread_frame.dart';
 import 'package:yomu/src/widgets/reader_tap_dispatch.dart';
 import 'package:yomu/src/widgets/reader_turn_layers.dart';
 import 'package:yomu/src/widgets/reader_zoom_controller.dart';
-import 'package:yomu/src/widgets/scoped_source_scope.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_reader/yomu_reader.dart';
@@ -30,6 +28,7 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// - [ReaderSpreadStage]：无状态黑盒跨页与翻页舞台。
 class ReaderPagedView extends ConsumerStatefulWidget {
   const ReaderPagedView({
+    required this.sourceKey,
     required this.bookId,
     required this.pages,
     required this.spread,
@@ -51,6 +50,9 @@ class ReaderPagedView extends ConsumerStatefulWidget {
     this.doubleTapZoom = true,
     super.key,
   });
+
+  /// 这本书所属的内容源；由阅读器显式下传，不再回退到当前激活源。
+  final String sourceKey;
 
   final String bookId;
 
@@ -231,14 +233,9 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   // ---- 数据桥接与预解码 ----
 
-  String _resolveSourceKey() =>
-      ScopedSourceScope.readOf(context) ??
-      ref.read(activeSourceProvider).sourceKey;
-
   Uint8List? _lookupCachedPageBytes(int pageIndex) {
     if (!mounted) return null;
-    final sourceKey = _resolveSourceKey();
-    return ref.read(readerCachedPageLookupProvider(sourceKey))(
+    return ref.read(readerCachedPageLookupProvider(widget.sourceKey))(
       widget.bookId,
       pageIndex + 1,
     );
@@ -246,9 +243,8 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   Future<Uint8List?> _loadPageBytes(String bookId, int pageIndex) {
     if (!mounted) return Future<Uint8List?>.value();
-    final sourceKey = _resolveSourceKey();
     return loadReaderPageBytesOrNull(ref, (
-      sourceKey: sourceKey,
+      sourceKey: widget.sourceKey,
       bookId: bookId,
       page: pageIndex + 1,
     ));
@@ -371,8 +367,8 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         ? (_turnController.forward ? widget.nextSpread : widget.previousSpread)
         : null;
     _metricsCache.probe(
-      context: context,
       ref: ref,
+      sourceKey: widget.sourceKey,
       bookId: widget.bookId,
       pages: widget.pages,
       indices: <int>[...widget.spread, ...?neighbour],
@@ -414,6 +410,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
             onScaleEnd: _onScaleEnd,
             child: ReaderSpreadStage(
               appearance: ReaderSpreadAppearance(
+                sourceKey: widget.sourceKey,
                 bookId: widget.bookId,
                 palette: widget.palette,
                 trimBorders: widget.trimBorders,

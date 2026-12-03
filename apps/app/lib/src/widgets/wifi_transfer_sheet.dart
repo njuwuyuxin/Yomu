@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/l10n/failure_text.dart';
+import 'package:yomu/src/providers/clipboard_provider.dart';
 import 'package:yomu/src/providers/wifi_transfer_provider.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
@@ -327,14 +327,14 @@ class _NoPinWarningBanner extends StatelessWidget {
   }
 }
 
-class _AddressCard extends StatelessWidget {
+class _AddressCard extends ConsumerWidget {
   const _AddressCard({required this.state, required this.l10n});
 
   final WifiTransferState state;
   final AppLocalizations l10n;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final typography = AppTypography.of(context);
     final primaryUrl = state.urls.isNotEmpty ? state.urls.first : null;
@@ -389,7 +389,7 @@ class _AddressCard extends StatelessWidget {
                     icon: const Icon(Icons.copy_outlined),
                     onPressed: () {
                       unawaited(
-                        Clipboard.setData(ClipboardData(text: primaryUrl)),
+                        ref.read(appClipboardProvider).writeText(primaryUrl),
                       );
                       ScaffoldMessenger.maybeOf(context)
                         ?..hideCurrentSnackBar()

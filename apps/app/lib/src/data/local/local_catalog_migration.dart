@@ -73,7 +73,7 @@ Future<void> markLegacyCatalogMigrationCompleted(LocalCatalogDatabase db) {
 /// 安全保证：
 /// - 持久化完成标记（`local_catalog_meta_rows`）：仅在旧库文件实际存在且已初始化、
 ///   并经 `ATTACH` 完成检查/拷贝的同一 SQLite 事务内原子落标；路径暂不可用或旧库尚未懒创建时
-///   绝不提前写完成标记，避免误跳过迁移导致书目 ID 变化、进度与书签失联；
+///   在旧库未就绪前不写完成标记，避免误跳过迁移导致书目 ID 变化、进度与书签失联；
 /// - 显式等待 `ProgressDatabase` 完成升级与 `VACUUM`（`waitForLegacyDbReady`），
 ///   配合 `PRAGMA busy_timeout` 与 `SQLITE_BUSY` 退避重试，避免并发打开撞锁导致静默跳过；
 /// - 若本次迁移因锁争用或临时异常失败则不落标，下次冷启动仍可用 `INSERT OR IGNORE` 无损补迁且不覆盖用户新建数据。
@@ -141,7 +141,7 @@ Future<void> _attachAndCopyAtomically(
   await db.customStatement("ATTACH DATABASE '$escapedPath' AS legacy_user");
   try {
     final legacyTables = await _listAttachedTables(db, 'legacy_user');
-    // 若旧库文件刚被创建尚无任何表（未完成建表/恢复），绝不提前落完成标记。
+    // 若旧库文件刚被创建尚无任何表（未完成建表/恢复），不要提前落完成标记。
     if (legacyTables.isEmpty) return;
     final copySpecs = <({String table, String colList})>[];
     for (final table in _migratedTables) {

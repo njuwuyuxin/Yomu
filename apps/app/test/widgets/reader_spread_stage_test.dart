@@ -47,6 +47,7 @@ void main() {
       half: PageHalf.full,
     );
     const appearance = ReaderSpreadAppearance(
+      sourceKey: kTestKomgaSourceKey,
       bookId: 'b1',
       palette: ReaderPalette.dark,
       trimBorders: false,

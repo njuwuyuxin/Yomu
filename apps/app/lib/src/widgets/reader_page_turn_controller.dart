@@ -11,7 +11,7 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// 一次翻页所处的阶段。
 enum PageTurnPhase { idle, dragging, settling }
 
-/// 供视图层渲染的不可变翻页单帧快照（彻底隔离 [ReaderPageTurnController] 可变状态）。
+/// 供视图层渲染的不可变翻页单帧快照（只读，与 [ReaderPageTurnController] 的可变状态解耦）。
 final class PageTurnFrameState {
   const PageTurnFrameState({
     required this.isTurning,
