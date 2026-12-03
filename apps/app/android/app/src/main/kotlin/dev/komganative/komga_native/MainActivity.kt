@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -220,6 +221,10 @@ class MainActivity : FlutterActivity() {
                     }
                 } ?: return@execute
                 val payload = mapOf("path" to destFile.absolutePath, "name" to displayName)
+                Log.i(
+                    TAG,
+                    "Staged incoming file (notify=$notifyImmediately, consumed=$dartConsumedInitial)",
+                )
                 runOnUiThread {
                     val ch = incomingFilesChannel
                     if (notifyImmediately && dartConsumedInitial && ch != null) {
@@ -228,8 +233,10 @@ class MainActivity : FlutterActivity() {
                         pendingIncomingFiles.add(payload)
                     }
                 }
-            } catch (_: Exception) {
-                // 外部无效 URI 静默忽略，不导致主 Activity 崩溃。
+            } catch (error: Exception) {
+                // 外部 URI 无效时不能崩，但也不能完全静默：留一条日志方便排查
+                // 「用 Yomu 打开没反应」是权限被拒、URI 过期还是文件读不出来。
+                Log.w(TAG, "Failed to stage incoming file (${uri.scheme})", error)
             }
         }
     }
@@ -405,6 +412,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private const val TAG = "YomuIncoming"
         private const val CHANNEL = "komganative/device"
         private const val INCOMING_FILES_CHANNEL = "yomu/incoming_files"
         private const val REQUEST_WRITE_STORAGE = 1042

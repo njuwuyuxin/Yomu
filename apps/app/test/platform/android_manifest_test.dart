@@ -45,6 +45,17 @@ void main() {
     );
   });
 
+  test('src/main 关闭 Flutter 引擎级深链，VIEW 意图的文件 URI 不会被当成路由', () {
+    final pattern = RegExp(
+      r'android:name="flutter_deeplinking_enabled"\s+android:value="false"',
+    );
+    expect(
+      pattern.hasMatch(manifest),
+      isTrue,
+      reason: '开启时「用 Yomu 打开」会把 content:// 文件 URI 推给 go_router，落到 404 页',
+    );
+  });
+
   test('src/main 绝不声明 REQUEST_INSTALL_PACKAGES，防止 Google Play 分发包携带自更新权限', () {
     expect(
       manifest,

@@ -33,6 +33,15 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- 本应用不消费 URL 深链。Flutter 默认会把 VIEW 意图的 data（例如
+                 content://com.android.externalstorage.documents/.../vol01.cbr）
+                 当成路由推给 go_router，导致「用 Yomu 打开」直接落到 404 页；
+                 关闭引擎级深链后，文件统一交给 MainActivity 的
+                 captureIncomingIntent 复制入库（LMA-12）。 -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
