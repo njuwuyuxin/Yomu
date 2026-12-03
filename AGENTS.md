@@ -152,8 +152,10 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
   `paths-ignore`，只触发 `site.yml`。
 - 站内链接一律**根绝对路径**（`/assets/…`、`/en/`）：站点在域名根上，而 404 页会在任意深路径下渲染。
 - 零 JS、不注册 service worker、不引第三方脚本——这是设计约束，不是偷懒。
-- `__VERSION__` / `__SITE_ORIGIN__` 只在 CI 替换（版本读 `apps/app/pubspec.yaml`，域名读 `site.yml` 的
-  `SITE_ORIGIN`）；**不要在 HTML 里手写版本号或域名**。
+- `__VERSION__` / `__SITE_ORIGIN__` / `__ANDROID_ARM64_APK_URL__` 只在构建时替换（版本读
+  `apps/app/pubspec.yaml`，域名读 `site.yml` 的 `SITE_ORIGIN`，APK 直链读 `site/release-assets.json`）；
+  **不要在 HTML 里手写版本号、域名或 Release 链接**。主下载按钮必须是 APK 直链，`release.yml` 的
+  `sync-site` 会在每次正式发版后自动更新 `site/release-assets.json` 并重新发布站点（见 `docs/ci.md` §6.4）。
 - 图片派生件由 `python tool/site_assets.py` 从 `docs/assets/` 生成，原图只存 `docs/assets/`（README 在用）。
 - 详细约定见 `site/README.md`。
 

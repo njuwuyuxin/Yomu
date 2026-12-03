@@ -43,7 +43,7 @@
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Android, iOS",
         "url": "__SITE_ORIGIN__/en/",
-        "downloadUrl": "https://github.com/njuwuyuxin/Yomu/releases/latest",
+        "downloadUrl": "__ANDROID_ARM64_APK_URL__",
         "license": "https://opensource.org/licenses/MIT",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
@@ -80,7 +80,12 @@
               tablets, and E-Ink.
             </p>
             <div class="cta-row">
-              <a class="btn btn--ink" href="#install">Download for Android</a>
+              <a class="btn btn--ink" href="__ANDROID_ARM64_APK_URL__">
+                Download for Android
+              </a>
+              <a class="btn btn--card" href="https://github.com/njuwuyuxin/Yomu/releases">
+                More versions
+              </a>
               <a class="btn btn--card" href="https://github.com/njuwuyuxin/Yomu">
                 View source on GitHub
               </a>
@@ -346,13 +351,13 @@
             <div>
               <div class="section-head">
                 <h2>Install Yomu</h2>
-                <p>Signed Android APKs are published on GitHub Releases, split per CPU architecture alongside a SHA-256 checksum file.</p>
+                <p>Signed Android APKs are published on GitHub Releases alongside a SHA-256 checksum file. The main button starts downloading the latest stable arm64-v8a build right away; other ABIs and older versions live under More versions.</p>
               </div>
               <ol class="steps">
                 <li>
-                  <strong>Download an APK.</strong> Open
-                  <a href="https://github.com/njuwuyuxin/Yomu/releases/latest">GitHub Releases</a>
-                  and pick the matching ABI on the right, or choose <code>universal</code> if unsure.
+                  <strong>Download an APK.</strong> Tapping a download button starts the download of the latest stable arm64-v8a build, which covers most modern Android phones, tablets, and E-Ink readers. For 32-bit ARM, x86_64, or the universal package, open
+                  <a href="https://github.com/njuwuyuxin/Yomu/releases">More versions</a>
+                  and pick from the table on the right.
                 </li>
                 <li>
                   <strong>Start reading immediately.</strong> Allow unknown sources on first install, then import local files, mount external folders, or run Wi-Fi transfer with no account.
@@ -382,7 +387,7 @@
                   <tbody>
                     <tr>
                       <td>arm64-v8a</td>
-                      <td>Most modern Android phones, tablets, and E-Ink readers (recommended)</td>
+                      <td>Most modern Android phones, tablets, and E-Ink readers (recommended; the main button downloads this package)</td>
                     </tr>
                     <tr>
                       <td>armeabi-v7a</td>
@@ -402,9 +407,15 @@
               <div class="spec-actions">
                 <a
                   class="btn btn--ink"
-                  href="https://github.com/njuwuyuxin/Yomu/releases/latest"
+                  href="__ANDROID_ARM64_APK_URL__"
                 >
-                  Open GitHub Releases
+                  Download arm64-v8a
+                </a>
+                <a
+                  class="btn btn--card"
+                  href="https://github.com/njuwuyuxin/Yomu/releases"
+                >
+                  More versions and ABIs
                 </a>
                 <a
                   class="btn btn--card"

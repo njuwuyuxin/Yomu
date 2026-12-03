@@ -73,7 +73,7 @@
 
 ### 1. 获取安装包
 
-- **正式发布包（推荐）**：前往 [GitHub Releases](https://github.com/njuwuyuxin/Yomu/releases) 下载正式签名的 Android APK（含 `arm64-v8a`、`armeabi-v7a`、`x86_64` 与 `universal` 及 `SHA256SUMS.txt`）。
+- **正式发布包（推荐）**：前往 [GitHub Releases](https://github.com/njuwuyuxin/Yomu/releases) 下载正式签名的 Android APK（含 `arm64-v8a`、`armeabi-v7a`、`x86_64` 与 `universal` 及 `SHA256SUMS.txt`）。官网 <https://yomu.yasai.site> 的主下载按钮直接下载最新正式版的 `arm64-v8a` 包，不需要在 Release 页面里挑文件；历史版本与其它架构走「更多版本」。
 - **日常开发构建**：也可通过 [GitHub Actions](https://github.com/njuwuyuxin/Yomu/actions) 获取每次提交的构建产物（Artifact 保留 14 天，下载需登录 GitHub 账号）：
 
 | 平台 | 流水线 | 产物说明 |

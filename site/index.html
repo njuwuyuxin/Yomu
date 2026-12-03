@@ -43,7 +43,7 @@
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Android, iOS",
         "url": "__SITE_ORIGIN__/",
-        "downloadUrl": "https://github.com/njuwuyuxin/Yomu/releases/latest",
+        "downloadUrl": "__ANDROID_ARM64_APK_URL__",
         "license": "https://opensource.org/licenses/MIT",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
       }
@@ -79,7 +79,12 @@
               服务器。支持单页、双页与条漫排版，适配手机、平板与电子墨水屏。
             </p>
             <div class="cta-row">
-              <a class="btn btn--ink" href="#install">下载 Android 安装包</a>
+              <a class="btn btn--ink" href="__ANDROID_ARM64_APK_URL__">
+                下载 Android 安装包
+              </a>
+              <a class="btn btn--card" href="https://github.com/njuwuyuxin/Yomu/releases">
+                更多版本
+              </a>
               <a class="btn btn--card" href="https://github.com/njuwuyuxin/Yomu">
                 查看 GitHub 源码
               </a>
@@ -345,12 +350,15 @@
             <div>
               <div class="section-head">
                 <h2>获取并安装 Yomu</h2>
-                <p>正式签名的 Android 安装包发布在 GitHub Releases，按 CPU 架构拆分并附带 SHA-256 校验清单。</p>
+                <p>正式签名的 Android 安装包发布在 GitHub Releases，附带 SHA-256 校验清单。主按钮直接下载 arm64-v8a 最新正式版，浏览器随即开始下载；其他架构与历史版本见「更多版本」。</p>
               </div>
               <ol class="steps">
                 <li>
-                  <strong>下载安装包。</strong>前往
-                  <a href="https://github.com/njuwuyuxin/Yomu/releases/latest">GitHub Releases</a>，按右侧表格选择对应架构；不确定设备架构时选 <code>universal</code>。
+                  <strong>下载安装包。</strong>点击「下载 Android 安装包」，浏览器会直接开始下载
+                  arm64-v8a 最新正式版，适用于绝大多数现代 Android 手机、平板与墨水屏；需要
+                  32 位、x86_64 或通用包时，打开
+                  <a href="https://github.com/njuwuyuxin/Yomu/releases">更多版本</a>
+                  按右侧表格选择。
                 </li>
                 <li>
                   <strong>直接开始阅读。</strong>首次安装允许未知来源即可启动，无需登录即可导入本地文件、挂载外部目录或开启 Wi-Fi 传书。
@@ -380,7 +388,7 @@
                   <tbody>
                     <tr>
                       <td>arm64-v8a</td>
-                      <td>绝大多数现代 Android 手机、平板与墨水屏（推荐）</td>
+                      <td>绝大多数现代 Android 手机、平板与墨水屏（推荐，上方主按钮下载此包）</td>
                     </tr>
                     <tr>
                       <td>armeabi-v7a</td>
@@ -400,9 +408,15 @@
               <div class="spec-actions">
                 <a
                   class="btn btn--ink"
-                  href="https://github.com/njuwuyuxin/Yomu/releases/latest"
+                  href="__ANDROID_ARM64_APK_URL__"
                 >
-                  前往 Releases 下载
+                  直接下载 arm64-v8a
+                </a>
+                <a
+                  class="btn btn--card"
+                  href="https://github.com/njuwuyuxin/Yomu/releases"
+                >
+                  更多版本与全部架构
                 </a>
                 <a
                   class="btn btn--card"

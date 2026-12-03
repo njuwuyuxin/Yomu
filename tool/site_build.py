@@ -5,7 +5,10 @@
 2. 把可发布文件拷贝到干净的输出目录，自动排除 `README.md`、`DESIGN.md` 等仓库说明文档，
    不会原位污染 `site/`，也不会把仓库文档误发到线上域名；
 3. 发布前静态校验：版本号/域名占位符清零、CNAME 与 origin 一致、站内根绝对路径存在、
-   零 JS 与零第三方资源请求、JSON-LD 与 sitemap.xml 合法性。
+   零 JS 与零第三方资源请求、JSON-LD 与 sitemap.xml 合法性；
+4. 主下载按钮必须指向最新正式版 APK：地址从 `site/release-assets.json` 读取，
+   该文件由 `tool/sync_site_release.py` 在每次正式发版后从 Release manifest 生成，
+   发布钩子见 `docs/ci.md` §6.4。
 
 用法（仓库根目录）：
     python tool/site_build.py --out build/site --origin https://yomu.yasai.site --check
@@ -31,15 +34,24 @@ from html.parser import HTMLParser
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE_SRC = ROOT / "site"
 PUBSPEC = ROOT / "apps" / "app" / "pubspec.yaml"
+RELEASE_ASSETS = SITE_SRC / "release-assets.json"
 
-# 这些仓库内文档只供开发者阅读，不打包进 GitHub Pages 产物。
-EXCLUDED_TOP_FILES = frozenset({"README.md", "DESIGN.md"})
+# 主下载按钮用的架构：绝大多数现代 Android 手机、平板与墨水屏。
+PRIMARY_ABI = "arm64-v8a"
+
+# 这些仓库内文档/构建输入只供开发者阅读，不打包进 GitHub Pages 产物。
+EXCLUDED_TOP_FILES = frozenset({"README.md", "DESIGN.md", "release-assets.json"})
 EXCLUDED_PREFIXES = ("DESIGN.md.bak-",)
 
 # 允许执行占位符替换的文本后缀
 TEXT_EXTENSIONS = frozenset({".html", ".xml", ".txt", ".json", ".webmanifest"})
 
-PLACEHOLDERS = ("__SITE_ORIGIN__", "__VERSION__", "__LASTMOD__")
+PLACEHOLDERS = (
+    "__SITE_ORIGIN__",
+    "__VERSION__",
+    "__LASTMOD__",
+    "__ANDROID_ARM64_APK_URL__",
+)
 
 
 def read_version() -> str:
@@ -76,6 +88,43 @@ def read_lastmod() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
 
 
+def read_download_url() -> str:
+    """读取最新正式版的 arm64-v8a APK 直链（由 tool/sync_site_release.py 生成）。"""
+    rel = RELEASE_ASSETS.relative_to(ROOT).as_posix()
+    if not RELEASE_ASSETS.is_file():
+        raise RuntimeError(
+            f"找不到 {rel}：先跑 python tool/sync_site_release.py --manifest <update-manifest.json>"
+        )
+    try:
+        data = json.loads(RELEASE_ASSETS.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{rel} 不是合法 JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{rel} 顶层必须是 JSON 对象")
+
+    android = data.get("android")
+    url = data.get("downloadUrl")
+    if not isinstance(url, str):
+        url = android.get(PRIMARY_ABI) if isinstance(android, dict) else None
+    if not isinstance(url, str) or not url.strip():
+        raise RuntimeError(f"{rel} 缺少 downloadUrl / android.{PRIMARY_ABI}")
+    url = url.strip()
+
+    tag = data.get("tag")
+    expected_suffix = f"-android-{PRIMARY_ABI}.apk"
+    if not url.startswith("https://github.com/"):
+        raise RuntimeError(f"{rel} 的下载地址必须指向 github.com: {url}")
+    if not url.endswith(expected_suffix):
+        raise RuntimeError(f"{rel} 的下载地址必须以 {expected_suffix} 结尾: {url}")
+    if (
+        isinstance(tag, str)
+        and tag.strip()
+        and f"/releases/download/{tag.strip()}/" not in url
+    ):
+        raise RuntimeError(f"{rel} 的下载地址不属于 tag {tag}: {url}")
+    return url
+
+
 def _should_exclude(rel: pathlib.PurePosixPath) -> bool:
     if len(rel.parts) == 1:
         name = rel.parts[0]
@@ -89,7 +138,13 @@ def _should_exclude(rel: pathlib.PurePosixPath) -> bool:
     return False
 
 
-def build_site(out_dir: pathlib.Path, origin: str, version: str, lastmod: str) -> list[pathlib.Path]:
+def build_site(
+    out_dir: pathlib.Path,
+    origin: str,
+    version: str,
+    lastmod: str,
+    download_url: str,
+) -> list[pathlib.Path]:
     """将 site/ 拷贝到 out_dir，并替换占位符。"""
     clean_origin = origin.rstrip("/")
     if out_dir.exists():
@@ -112,6 +167,7 @@ def build_site(out_dir: pathlib.Path, origin: str, version: str, lastmod: str) -
                 content.replace("__SITE_ORIGIN__", clean_origin)
                 .replace("__VERSION__", version)
                 .replace("__LASTMOD__", lastmod)
+                .replace("__ANDROID_ARM64_APK_URL__", download_url)
             )
             dst_path.write_text(content, encoding="utf-8", newline="\n")
         else:
@@ -200,10 +256,17 @@ def _resolve_root_path(out_dir: pathlib.Path, url_path: str) -> bool:
     return False
 
 
-def check_site(out_dir: pathlib.Path, origin: str, *, check_cname: bool) -> list[str]:
+def check_site(
+    out_dir: pathlib.Path,
+    origin: str,
+    *,
+    check_cname: bool,
+    download_url: str,
+) -> list[str]:
     """对构建产物执行完整发布前门禁，返回错误列表。"""
     errors: list[str] = []
     parsed_origin = urllib.parse.urlparse(origin)
+    download_pages = frozenset({"index.html", "en/index.html"})
 
     # 1. 必备文件检查
     for required in (
@@ -218,10 +281,10 @@ def check_site(out_dir: pathlib.Path, origin: str, *, check_cname: bool) -> list
         if not (out_dir / required).is_file():
             errors.append(f"缺少必备发布文件: {required}")
 
-    # 2. 不得泄露仓库说明文档
-    for forbidden in ("README.md", "DESIGN.md"):
+    # 2. 不得泄露仓库说明文档与构建输入
+    for forbidden in ("README.md", "DESIGN.md", "release-assets.json"):
         if (out_dir / forbidden).exists():
-            errors.append(f"不应把仓库文档发布到线上产物: {forbidden}")
+            errors.append(f"不应把仓库文档/构建输入发布到线上产物: {forbidden}")
 
     # 3. CNAME 与 origin 域名一致（本地 localhost 预览跳过）
     cname_path = out_dir / "CNAME"
@@ -287,6 +350,18 @@ def check_site(out_dir: pathlib.Path, origin: str, *, check_cname: bool) -> list
                 continue
             if not _resolve_root_path(out_dir, val):
                 errors.append(f"{rel}: 断链 <{tag} {attr}={val!r}> 在输出目录中不存在")
+
+        # 主下载按钮必须直连最新正式版 APK（不是 Release 页面，也不能是别的架构）
+        if rel in download_pages:
+            anchors = {
+                val
+                for tag, attr, val in inspector.refs
+                if tag == "a" and attr == "href"
+            }
+            if download_url not in anchors:
+                errors.append(
+                    f"{rel}: 主下载按钮没有直连最新正式版 APK，缺少 <a href={download_url!r}>"
+                )
 
     # 6. CSS 禁止外部 @import / url(http...)
     for css_path in sorted(out_dir.rglob("*.css")):
@@ -354,7 +429,7 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="构建后执行完整校验（断链、占位符、CNAME、零 JS/第三方请求、XML/JSON-LD）",
+        help="构建后执行完整校验（断链、占位符、CNAME、零 JS/第三方请求、XML/JSON-LD、主下载直链）",
     )
     parser.add_argument(
         "--serve",
@@ -366,16 +441,29 @@ def main() -> int:
 
     version = read_version()
     lastmod = read_lastmod()
+    download_url = read_download_url()
     origin = f"http://127.0.0.1:{args.serve}" if args.serve else args.origin
 
-    files = build_site(args.out, origin=origin, version=version, lastmod=lastmod)
+    files = build_site(
+        args.out,
+        origin=origin,
+        version=version,
+        lastmod=lastmod,
+        download_url=download_url,
+    )
     print(
         f"built {len(files)} files -> {args.out} "
         f"(version={version}, origin={origin}, lastmod={lastmod})"
     )
+    print(f"download: {download_url}")
 
     if args.check or args.serve:
-        errors = check_site(args.out, origin=origin, check_cname=(args.serve == 0))
+        errors = check_site(
+            args.out,
+            origin=origin,
+            check_cname=(args.serve == 0),
+            download_url=download_url,
+        )
         if errors:
             for err in errors:
                 print(f"::error::{err}", file=sys.stderr)

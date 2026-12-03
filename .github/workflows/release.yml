@@ -3,6 +3,8 @@ name: Release
 # 推送 v* 标签时自动构建正式签名的 Android APK 并发布到 GitHub Releases：
 # - 稳定版标签（如 v0.1.0、v1.0.0）自动设为 Latest release；
 # - 预发布标签（含 "-"，如 v0.2.0-rc.1、v0.2.0-beta.1）自动标记为 Pre-release。
+# 发布成功后 `sync-site` job 会把官网主下载按钮指向这个正式版（见文件末尾），
+# 让 yomu.yasai.site 的下载按钮永远直连最新正式版 APK，不需要人工改站点。
 on:
   push:
     tags:
@@ -437,3 +439,116 @@ jobs:
         shell: bash
         run: |
           rm -f apps/app/android/release-keystore.jks apps/app/android/key.properties release-body.md release-changelog.md
+
+  sync-site:
+    name: Sync site download link
+    # 官网是零 JS 静态站，无法在运行期查询「最新正式版是哪个」，下载地址只能在构建期写死。
+    # 所以每次正式发布后由这里把 Release 自带的 update-manifest.json 固化成
+    # site/release-assets.json 并提交回 main，再触发 site.yml 重新发布 Pages。
+    # 用 GITHUB_TOKEN 推送的提交不会触发其他 workflow，因此必须显式 dispatch 并等它跑完；
+    # 任何一步失败都会开（或复用）一个 issue 提醒人工接管，站点不会因此断链（只会停在上一版）。
+    needs: [release-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Download release manifest
+        run: |
+          set -euo pipefail
+          rm -rf release-sync
+          mkdir -p release-sync
+          gh release download "${RELEASE_TAG}" \
+            --pattern update-manifest.json \
+            --dir release-sync
+
+      - name: Sync site release assets
+        run: |
+          set -euo pipefail
+          python3 tool/sync_site_release.py \
+            --manifest release-sync/update-manifest.json \
+            --out site/release-assets.json
+
+      - name: Commit and push
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain -- site/release-assets.json)" ]; then
+            echo "官网下载链接已是最新，无需提交（预发布版本会走到这里）。" >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git add site/release-assets.json
+          git commit -m "chore(site): point download button to ${RELEASE_TAG}"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "push 失败（第 ${attempt} 次），拉取最新 main 后重试…"
+            sleep 5
+            git pull --rebase origin main
+          done
+          echo "::error::无法把官网下载链接提交到 main（${RELEASE_TAG}）"
+          exit 1
+
+      - name: Deploy site
+        if: steps.commit.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          previous="$(gh run list --workflow=site.yml --event=workflow_dispatch --limit=1 --json databaseId --jq '.[0].databaseId // empty')"
+          gh workflow run site.yml --ref main
+          run_id=""
+          for attempt in $(seq 1 36); do
+            sleep 5
+            latest="$(gh run list --workflow=site.yml --event=workflow_dispatch --limit=1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "${latest}" ] && [ "${latest}" != "${previous}" ]; then
+              run_id="${latest}"
+              break
+            fi
+          done
+          if [ -z "${run_id}" ]; then
+            echo "::error::未能在 3 分钟内找到新触发的 site.yml 运行"
+            exit 1
+          fi
+          echo "等待 site.yml run ${run_id} 完成…"
+          gh run watch "${run_id}" --exit-status
+
+      - name: Notify on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="官网下载链接同步失败"
+          existing="$(gh issue list --state open --search "${title} in:title" --json number --jq '.[0].number // empty')"
+          body=$(cat <<EOF
+          \`${RELEASE_TAG}\` 已发布，但官网主下载按钮没有同步到该版本。站点仍指向上一个正式版：链接有效，只是版本落后。
+
+          运行记录：${RUN_URL}
+
+          手动补救：
+          1. 确认 Release 页上 \`${RELEASE_TAG}\` 是 Latest（预发布不会也不该更新官网）；
+          2. 本地跑 \`python tool/sync_site_release.py --manifest <下载到的 update-manifest.json>\` 并提交 \`site/release-assets.json\`；
+          3. 在 Actions 里手动触发 Site workflow，或推送任意 \`site/**\` 改动。
+          EOF
+          )
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --body "${body}"
+          else
+            gh issue create --title "${title}" --body "${body}"
+          fi
+
