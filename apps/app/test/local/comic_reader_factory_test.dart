@@ -5,13 +5,17 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
+import 'package:yomu/src/data/local/external_byte_source.dart';
 import 'package:yomu/src/data/local/local_catalog_write_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
+import 'package:yomu/src/data/local/local_external_directory_import.dart';
 import 'package:yomu/src/data/local/local_library_repository.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_local_archive/yomu_local_archive.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+
+import '../support/mobi_fixture.dart';
 
 /// P1-6：LocalStorageKind 枚举解析 + ComicReaderFactory 统一分派（阅读与封面共用）。
 void main() {
@@ -24,6 +28,17 @@ void main() {
     expect(LocalStorageKind.extPdf.isPdf, isTrue);
     expect(LocalStorageKind.safPdf.isPdf, isTrue);
     expect(LocalStorageKind.cb7.isPdf, isFalse);
+    expect(LocalStorageKind.remoteMobi.isRemote, isTrue);
+    expect(LocalStorageKind.safMobi.isSaf, isTrue);
+  });
+
+  test('MOBI / AZW / PRC 纳入本地导入与外部挂载扫描格式清单', () {
+    expect(isSupportedLocalArchiveName('Vol.01.mobi'), isTrue);
+    expect(isSupportedLocalArchiveName('Vol.01.AZW'), isTrue);
+    expect(isSupportedLocalArchiveName('Vol.01.prc'), isTrue);
+    expect(isExternalScannableComicFile('manga/Vol.01.mobi'), isTrue);
+    expect(isMobiComicPath('manga/Vol.01.mobi'), isTrue);
+    expect(isMobiComicPath('manga/Vol.01.cbz'), isFalse);
   });
 
   test(
@@ -108,6 +123,33 @@ void main() {
       expect(await libraryRepo.bookCover('b-cb7'), cb7Bytes);
       expect(fakeArchive.lastPassword, 'cb7-secret');
       expect(await readerRepo.pageImage('b-cb7', 1), cb7Bytes);
+
+      // 2.1) MOBI：纯 Dart 读取器，书架封面与阅读器读页共用同一分派。
+      final mobiPage1 = minimalMobiPng(800, 1200);
+      final mobiPage2 = minimalMobiPng(1000, 1400);
+      final mobiBytes = buildMinimalMobi(<Uint8List>[
+        mobiPage1,
+        mobiPage2,
+      ], fullName: 'Mobi Series Vol.01');
+      final mobiFile = await storage.resolveFile('books/b-mobi/vol.mobi');
+      await mobiFile.parent.create(recursive: true);
+      await mobiFile.writeAsBytes(mobiBytes);
+      await db.insertImportedLocalBook(
+        LocalBookImportDraft(
+          bookId: 'b-mobi',
+          seriesTitle: 'Mobi Series',
+          bookName: 'Vol 1',
+          number: '1',
+          numberSort: 1,
+          storageKind: LocalStorageKind.mobi.wireValue,
+          relativePath: 'books/b-mobi/vol.mobi',
+          sizeBytes: mobiBytes.length,
+          pages: const <ArchivePageEntry>[],
+        ),
+        generateSeriesId: () => 's-mobi',
+      );
+      expect(await libraryRepo.bookCover('b-mobi'), mobiPage1);
+      expect(await readerRepo.pageImage('b-mobi', 2), mobiPage2);
 
       // 3) 外部挂载目录图片文件夹：无需复制，经 ComicReaderFactory 直接读取。
       final extDir = Directory('${tempDir.path}/ext_comic');

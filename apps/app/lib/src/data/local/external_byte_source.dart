@@ -195,6 +195,7 @@ LocalStorageKind lazyStorageKindForExternalEntry(
       return LocalStorageKind.remoteCbr;
     }
     if (lower.endsWith('.epub')) return LocalStorageKind.remoteEpub;
+    if (isMobiComicPath(entry.name)) return LocalStorageKind.remoteMobi;
     if (lower.endsWith('.cbt') || lower.endsWith('.tar')) {
       return LocalStorageKind.remoteTar;
     }
@@ -211,6 +212,9 @@ LocalStorageKind lazyStorageKindForExternalEntry(
   }
   if (lower.endsWith('.epub')) {
     return useBridge ? LocalStorageKind.safEpub : LocalStorageKind.extEpub;
+  }
+  if (isMobiComicPath(entry.name)) {
+    return useBridge ? LocalStorageKind.safMobi : LocalStorageKind.extMobi;
   }
   if (lower.endsWith('.cbt') || lower.endsWith('.tar')) {
     return useBridge ? LocalStorageKind.safTar : LocalStorageKind.extTar;

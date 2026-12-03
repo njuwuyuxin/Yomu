@@ -44,6 +44,9 @@ const Set<String> _knownComicExts = <String>{
   'rar',
   'cb7',
   '7z',
+  'mobi',
+  'azw',
+  'prc',
 };
 
 const Set<String> _genericFolderNames = <String>{
@@ -64,6 +67,10 @@ const Set<String> _genericFolderNames = <String>{
   'cb7',
   'pdf',
   'pdfs',
+  'mobi',
+  'azw',
+  'azw3',
+  'prc',
   'file',
   'files',
   'document',

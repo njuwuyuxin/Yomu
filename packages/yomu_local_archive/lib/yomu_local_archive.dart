@@ -23,6 +23,7 @@ export 'src/epub_toc_parser.dart';
 export 'src/folder_page_reader.dart';
 export 'src/image_dimensions.dart';
 export 'src/legacy_charset.dart';
+export 'src/mobi_page_reader.dart';
 export 'src/natural_sort.dart';
 export 'src/nested_archive_inspector.dart';
 export 'src/password_hint_extractor.dart';

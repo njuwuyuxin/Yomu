@@ -42,7 +42,7 @@ String buildWifiTransferHtml({required bool pinRequired}) {
 <body>
 <div class="wrap">
   <h1>Yomu · Wi-Fi 传书</h1>
-  <p class="sub">支持拖拽 CBZ / ZIP / 漫画 EPUB / CBT / TAR 压缩包、合集包或整个漫画图片文件夹。</p>
+  <p class="sub">支持拖拽 CBZ / ZIP / 漫画 EPUB / MOBI / CBT / TAR 压缩包、合集包或整个漫画图片文件夹。</p>
   <div class="card">
     <div class="pin-box" id="pinBox">
       <label for="pinInput">PIN 校验码 / Transfer PIN</label>
@@ -50,12 +50,12 @@ String buildWifiTransferHtml({required bool pinRequired}) {
     </div>
     <div class="drop" id="dropZone">
       <div class="drop-title">拖拽文件或文件夹到这里</div>
-      <div class="drop-hint">Drop CBZ / ZIP / EPUB / CBT / TAR files or comic folders here</div>
+      <div class="drop-hint">Drop CBZ / ZIP / EPUB / MOBI / CBT / TAR files or comic folders here</div>
       <div class="btns">
         <button type="button" id="pickFilesBtn">选择压缩包 / Files</button>
         <button type="button" class="secondary" id="pickFolderBtn">选择文件夹 / Folder</button>
       </div>
-      <input id="fileInput" type="file" multiple accept=".cbz,.zip,.epub,.cbt,.tar,.pdf,.cbr,.rar,.cb7,.7z" hidden>
+      <input id="fileInput" type="file" multiple accept=".cbz,.zip,.epub,.mobi,.azw,.prc,.cbt,.tar,.pdf,.cbr,.rar,.cb7,.7z" hidden>
       <input id="folderInput" type="file" webkitdirectory multiple hidden>
     </div>
   </div>
@@ -64,7 +64,7 @@ String buildWifiTransferHtml({required bool pinRequired}) {
   </div>
 </div>
 <script>
-const ARCHIVE_RE = /\\.(cbz|zip|epub|cbt|tar|pdf|cbr|rar|cb7|7z)\$/i;
+const ARCHIVE_RE = /\\.(cbz|zip|epub|mobi|azw|prc|cbt|tar|pdf|cbr|rar|cb7|7z)\$/i;
 const IMAGE_RE = /\\.(jpe?g|png|webp|gif|bmp|avif|heic|jxl)\$/i;
 const SIDECAR_COVER_PRIO = { cover: 0, folder: 1, poster: 2 };
 const dropZone = document.getElementById('dropZone');

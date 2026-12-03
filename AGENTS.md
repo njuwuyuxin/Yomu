@@ -34,7 +34,7 @@ apps/app                     Flutter 应用 `yomu`（唯一可执行目标：and
 packages/yomu_domain         纯 Dart：通用漫画领域模型（零依赖）
 packages/yomu_reader         纯 Dart：分页/双页/缩放/卷页几何计算
 packages/yomu_sync           纯 Dart：进度 outbox + 多设备对账
-packages/yomu_local_archive  纯 Dart：本地 CBZ/ZIP 随机访问、文件夹扫描、宽高嗅探与 ComicInfo.xml 解析
+packages/yomu_local_archive  纯 Dart：本地 CBZ/ZIP/MOBI/EPUB/TAR 随机访问、文件夹扫描、宽高嗅探与 ComicInfo.xml 解析
 packages/komga_api           Komga 服务器专属 REST 传输层、错误模型、URL 构造
 packages/yomu_design_system  Yomu 设计 token、三套主题、基础组件
 packages/yomu_platform       平台能力抽象（设备形态、墨水屏探测、按键、相册存储与外部文件打开）
@@ -162,7 +162,7 @@ Komga 的真实行为记录在 `docs/komga-api-verification.md`，已知与 Open
 ## 当前阶段
 
 核心功能、架构治理（`ARC-01` ~ `ARC-12`）、本地/多源双栖（`LMA-01` ~ `LMA-12`）、网盘远程挂载（`RM-00` ~ `RM-10`、`ERR-01`）、Wi-Fi 局域网传书、诊断日志脱敏与分发合规自更新已完成：
-- **本地优先免登录与多源双栖架构（ADR 0008 / 0009 / 0010）**：取消开屏强制登录墙，冷启动免登录直达主界面；通过 `SourceRegistry`（`sourceKey` 插件注册表）实现「编目按源清晰分组（单源时隐藏分组栏）+ 首页正在读/阅读器/历史热力图跨源无感汇聚（云端项配低调小云标）」，支持 `CBZ/ZIP/CBR/CB7/PDF/EPUB/CBT` 与散图文件夹流式入库及原位外部目录挂载（Android SAF / iOS Bookmark）、本地收藏集/阅读列表、本地系列合并/拆分/智能整理/元数据编辑/自定义封面以及系统外部文件「用 Yomu 打开」。
+- **本地优先免登录与多源双栖架构（ADR 0008 / 0009 / 0010）**：取消开屏强制登录墙，冷启动免登录直达主界面；通过 `SourceRegistry`（`sourceKey` 插件注册表）实现「编目按源清晰分组（单源时隐藏分组栏）+ 首页正在读/阅读器/历史热力图跨源无感汇聚（云端项配低调小云标）」，支持 `CBZ/ZIP/CBR/CB7/PDF/EPUB/MOBI/AZW/CBT` 与散图文件夹流式入库及原位外部目录挂载（Android SAF / iOS Bookmark）、本地收藏集/阅读列表、本地系列合并/拆分/智能整理/元数据编辑/自定义封面以及系统外部文件「用 Yomu 打开」。
 - **网盘与局域网外部目录挂载（WebDAV & SMB，ADR 0012，见 `docs/remote-mount.md`）**：`apps/app/lib/src/data/remote_mount/` 将 WebDAV（纯 Dart：`PROPFIND Depth: 1` BFS、Basic/Digest、302 跨源剥离 `Authorization`、206 防爆、TOFU 证书固定、主备双地址自动切换）与 SMBv2/v3（`yomu/smb` 平台通道，Android 端为纯 JVM `smbj`）统一接入 `CompositeExternalRootsBridge`；配合 `BufferedRangeByteSource`（128 KB 块对齐 LRU）、`RemotePageDiskCache`（复用 `komga_cache.sqlite`）与 `RemoteStagingCache`（`PDF/CBR/CB7` 512 MB LRU 按需暂存）实现流式阅读与按需转存本机离线；凭据隔离在系统钥匙串（`MountCredentialStore`，ADR 0014），断网或枚举不完整时绝不误删已有索引（见 `docs/local-error-handling.md`）。
 - **Wi-Fi 局域网传书**：`apps/app/lib/src/data/local/wifi_transfer_server.dart` / `wifi_transfer_security.dart` / `providers/wifi_transfer_provider.dart` 提供内嵌局域网 HTTP 上传服务、PIN 保护与错误尝试锁定、流式接收自动入库与实时传输日志。
 - **诊断日志与隐私脱敏**：`apps/app/lib/src/data/logging/`（`AppLogger`、`RollingFileLogSink` 4×256 KB 环形落盘、`LogSanitizer`、`DiagnosticReportService`）提供结构化日志与脱敏 `.txt` 诊断报告分享/复制；业务代码统一经 `AppLogger.instance` 写入，在源头通过 `LogSanitizer.redactPath` / `redactLabel` / `describeError` 剥离本地路径、挂载根名称、凭据与主机地址，并在导出时对 Komga 服务器与已挂载外部根做二次动态擦除。

@@ -49,7 +49,7 @@ LocalReaderRepository    ──→ BufferedRangeByteSource / RemotePageDiskCache
 
 | 漫画格式 | 扫描期网络开销 | 阅读期读取方式 | 本地缓存策略 |
 |---|---|---|---|
-| `CBZ / ZIP / EPUB / CBT / TAR` | 仅读元数据与封面（Range 按需） | `RandomAccessByteSource` + `BufferedRangeByteSource`（128 KB 块对齐 LRU + 连续读合并）零整包下载直开 | 页图写入 `RemotePageDiskCache`（复用 `komga_cache.sqlite` 256 MB 被动 LRU，`scope = remote_mount:<rootId>`） |
+| `CBZ / ZIP / EPUB / MOBI / CBT / TAR` | 仅读元数据与封面（Range 按需） | `RandomAccessByteSource` + `BufferedRangeByteSource`（128 KB 块对齐 LRU + 连续读合并）零整包下载直开 | 页图写入 `RemotePageDiskCache`（复用 `komga_cache.sqlite` 256 MB 被动 LRU，`scope = remote_mount:<rootId>`） |
 | 散图文件夹 | 仅枚举目录与首张封面 | `ExternalFolderComicReader` 逐页按需拉取 | 同上，`RemotePageDiskCache` 按根隔离 |
 | `PDF / CBR / CB7` | 轻量建索引（**零文件下载**） | 首次打开时流式暂存至 `RemoteStagingCache`（`<ApplicationCache>/remote_staging/`，默认 512 MB LRU）并回填页数与封面 | 复用暂存文件 + 设置页「清空离线内容」与卸载挂载根同步释放 |
 

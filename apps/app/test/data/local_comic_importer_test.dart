@@ -12,6 +12,8 @@ import 'package:yomu/src/data/local/local_reader_repository.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
+import '../support/mobi_fixture.dart';
+
 Uint8List _buildCbz({
   required Map<String, List<int>> entries,
   bool encrypted = false,
@@ -262,6 +264,42 @@ void main() {
       expect(series.readingDirection, ReadingDirection.rightToLeft);
 
       final bookId = result.importedBookIds.single;
+      final readerRepo = LocalReaderRepository(
+        db,
+        LocalComicsStorage(rootResolver: () async => sandboxTemp),
+      );
+      addTearDown(readerRepo.dispose);
+      final pages = await readerRepo.pages(bookId);
+      expect(pages, hasLength(2));
+      expect(await readerRepo.pageImage(bookId, 1), png1);
+      expect(await readerRepo.pageImage(bookId, 2), png2);
+    });
+
+    test('支持导入漫画型 MOBI（纯 Dart 随机读页 + 文件名归卷 + 不落盘页表）', () async {
+      final png1 = _fakePng(800, 1200);
+      final png2 = _fakePng(1000, 1400);
+      final mobiBytes = buildMinimalMobi(<Uint8List>[
+        png1,
+        png2,
+      ], fullName: 'Mobi Manga Vol.3');
+      final mobiFile = File('${srcTemp.path}/Mobi Manga Vol.3.mobi')
+        ..writeAsBytesSync(mobiBytes);
+
+      final result = await importer.importArchiveFiles(<PickedComicFile>[
+        PickedComicFile.fromFile(mobiFile, name: 'Mobi Manga Vol.3.mobi'),
+      ]);
+      expect(result.importedCount, 1);
+      expect(result.failures, isEmpty);
+
+      final series = (await db.queryLocalSeries()).items.single;
+      expect(series.title, 'Mobi Manga');
+
+      final bookId = result.importedBookIds.single;
+      final bookRow = await db.localBookRowById(bookId);
+      expect(bookRow?.storageKind, 'mobi');
+      expect(bookRow?.pagesCount, 2);
+      expect(await db.localPagesForBook(bookId), isEmpty);
+
       final readerRepo = LocalReaderRepository(
         db,
         LocalComicsStorage(rootResolver: () async => sandboxTemp),

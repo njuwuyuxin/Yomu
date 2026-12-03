@@ -552,7 +552,7 @@
   "failureCorruptFileTitle": "File is damaged",
   "failureCorruptFileHint": "It is incomplete or scrambled. Re-download it or use another copy.",
   "failureUnsupportedFormatTitle": "Unsupported format",
-  "failureUnsupportedFormatHint": "Yomu reads CBZ, ZIP, EPUB, CBT, PDF, CBR and 7z. Convert this book to CBZ first.",
+  "failureUnsupportedFormatHint": "Yomu reads CBZ, ZIP, EPUB, MOBI, CBT, PDF, CBR, CB7 and 7z. Convert this book to CBZ first.",
   "failureNoImagesTitle": "No comic pages found",
   "failureNoImagesHint": "There are no readable image pages (JPG, PNG, WebP, AVIF) in this file or folder.",
   "failureEmptyFileTitle": "File is empty",
@@ -749,18 +749,18 @@
   "localLibrary": "On Device",
   "localLibraryFull": "Local library",
   "importComics": "Import comics",
-  "importArchiveFiles": "Import CBZ / ZIP / EPUB",
+  "importArchiveFiles": "Import CBZ / ZIP / EPUB / MOBI",
   "importComicFolder": "Import comic folder",
   "importOptionsTitle": "Choose how to import",
   "importOptionsSubtitle": "Import files or a whole folder from this device, or send comics from a computer browser.",
   "importOptionsLocalHeader": "From this device",
   "importOptionsAdvancedHeader": "More options",
-  "importArchiveFilesHint": "CBZ / ZIP / EPUB / PDF — multiple files at once",
+  "importArchiveFilesHint": "CBZ / ZIP / EPUB / MOBI / PDF — multiple files at once",
   "importComicFolderHint": "Import a whole folder as one series, subfolders included",
   "importOptionsLocalCenterHint": "Mount an SD card or network folder and read in place",
   "wifiTransferMenu": "Wi-Fi Transfer",
   "wifiTransferTitle": "Wi-Fi Transfer",
-  "wifiTransferHint": "Open the address below in a browser on the same Wi-Fi network, then drag and drop CBZ/ZIP/EPUB/CBT files or comic folders.",
+  "wifiTransferHint": "Open the address below in a browser on the same Wi-Fi network, then drag and drop CBZ/ZIP/EPUB/MOBI/CBT files or comic folders.",
   "wifiTransferTrustedNetworkNotice": "Transfers and PIN use unencrypted HTTP — use only on trusted local networks.",
   "wifiTransferUrlLabel": "Browser address",
   "wifiTransferCopyUrl": "Copy address",
@@ -949,7 +949,7 @@
       "count": {"type": "int"}
     }
   },
-  "importFailedUnsupported": "{name} is in an unsupported format (Yomu reads CBZ, ZIP, EPUB, PDF, CBR and 7z)",
+  "importFailedUnsupported": "{name} is in an unsupported format (Yomu reads CBZ, ZIP, EPUB, MOBI, PDF, CBR, CB7 and 7z)",
   "@importFailedUnsupported": {
     "placeholders": {
       "name": {"type": "String"}
@@ -1052,7 +1052,7 @@
     }
   },
   "localEmptyShelfTitle": "Your shelf is ready",
-  "localEmptyShelfHint": "Import CBZ / ZIP / EPUB / PDF files or a whole comic folder, or send comics from your computer over Wi-Fi.",
+  "localEmptyShelfHint": "Import CBZ / ZIP / EPUB / MOBI / PDF files or a whole comic folder, or send comics from your computer over Wi-Fi.",
   "connectKomgaOptional": "Connect Komga server",
   "useLocalLibraryInstead": "Continue with local library",
   "cloudSyncHeader": "Cloud library & sync",

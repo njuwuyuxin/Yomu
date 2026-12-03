@@ -59,7 +59,8 @@ Future<List<ZipEntryInfo>> readZipCentralDirectory(
     );
   }
 
-  final head = await source.readRange(0, 16);
+  // 至少 80 字节：PalmDB 的 BOOKMOBI 签名位于偏移 60，必须覆盖后才能准确报“不支持的容器”。
+  final head = await source.readRange(0, 80);
   _checkMagicNotOtherFormat(head);
 
   final tailSize = totalLength < _maxEocdSearchWindow
@@ -122,7 +123,8 @@ void _checkMagicNotOtherFormat(Uint8List head) {
     case ContainerMagic.rar4 ||
         ContainerMagic.rar5 ||
         ContainerMagic.sevenZip ||
-        ContainerMagic.pdf:
+        ContainerMagic.pdf ||
+        ContainerMagic.mobi:
       throw ArchiveException.unsupportedContainer(magic);
     case ContainerMagic.zip || ContainerMagic.tar || ContainerMagic.unknown:
       return;

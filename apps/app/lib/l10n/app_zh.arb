@@ -405,7 +405,7 @@
   "failureCorruptFileTitle": "文件已损坏",
   "failureCorruptFileHint": "文件不完整或内容错乱，请重新下载，或换一份来源。",
   "failureUnsupportedFormatTitle": "格式不支持",
-  "failureUnsupportedFormatHint": "Yomu 支持 CBZ、ZIP、EPUB、CBT、PDF、CBR 与 7z，可以先把这本转成 CBZ。",
+  "failureUnsupportedFormatHint": "Yomu 支持 CBZ、ZIP、EPUB、MOBI、CBT、PDF、CBR、CB7 与 7z，可以先把这本转成 CBZ。",
   "failureNoImagesTitle": "没找到漫画图片",
   "failureNoImagesHint": "这个文件或文件夹里没有可读的图片页（JPG、PNG、WebP、AVIF）。",
   "failureEmptyFileTitle": "文件是空的",
@@ -583,18 +583,18 @@
   "localLibrary": "本机",
   "localLibraryFull": "本机书库",
   "importComics": "导入漫画",
-  "importArchiveFiles": "导入 CBZ / ZIP / 漫画 EPUB",
+  "importArchiveFiles": "导入 CBZ / ZIP / 漫画 EPUB / MOBI",
   "importComicFolder": "导入漫画文件夹",
   "importOptionsTitle": "选择导入方式",
   "importOptionsSubtitle": "可导入本机文件或整个文件夹，也能从电脑浏览器传书。",
   "importOptionsLocalHeader": "从本机导入",
   "importOptionsAdvancedHeader": "更多方式",
-  "importArchiveFilesHint": "CBZ / ZIP / EPUB / PDF，可一次多选",
+  "importArchiveFilesHint": "CBZ / ZIP / EPUB / MOBI / PDF，可一次多选",
   "importComicFolderHint": "整个文件夹作为一个系列导入，含子文件夹",
   "importOptionsLocalCenterHint": "挂载 SD 卡 / 网络目录，原位读取不占双倍空间",
   "wifiTransferMenu": "Wi-Fi 传书",
   "wifiTransferTitle": "局域网 Wi-Fi 传书",
-  "wifiTransferHint": "在同一 Wi-Fi 下的电脑或平板浏览器中打开下方地址，即可拖拽上传 CBZ / ZIP / EPUB / CBT 压缩包或整本漫画文件夹。",
+  "wifiTransferHint": "在同一 Wi-Fi 下的电脑或平板浏览器中打开下方地址，即可拖拽上传 CBZ / ZIP / EPUB / MOBI / CBT 压缩包或整本漫画文件夹。",
   "wifiTransferTrustedNetworkNotice": "传书与 PIN 均走明文 HTTP，请仅在可信局域网中使用。",
   "wifiTransferUrlLabel": "浏览器访问地址",
   "wifiTransferCopyUrl": "复制地址",
@@ -783,7 +783,7 @@
       "count": {"type": "int"}
     }
   },
-  "importFailedUnsupported": "《{name}》的格式不受支持（Yomu 支持 CBZ / ZIP / EPUB / PDF / CBR / 7z）",
+  "importFailedUnsupported": "《{name}》的格式不受支持（Yomu 支持 CBZ / ZIP / EPUB / MOBI / PDF / CBR / CB7 / 7z）",
   "@importFailedUnsupported": {
     "placeholders": {
       "name": {"type": "String"}
@@ -886,7 +886,7 @@
     }
   },
   "localEmptyShelfTitle": "书架已就绪",
-  "localEmptyShelfHint": "可导入 CBZ / ZIP / EPUB / PDF 文件或整个漫画文件夹，也能用 Wi-Fi 从电脑传书。",
+  "localEmptyShelfHint": "可导入 CBZ / ZIP / EPUB / MOBI / PDF 文件或整个漫画文件夹，也能用 Wi-Fi 从电脑传书。",
   "connectKomgaOptional": "连接 Komga 服务器",
   "useLocalLibraryInstead": "先使用本机书库",
   "cloudSyncHeader": "云端书库与同步",

@@ -48,6 +48,12 @@ Future<LocalImportBatchResult> importArchiveOrCollectionStream({
       ? 'pdf'
       : lower.endsWith('.epub')
       ? 'epub'
+      : lower.endsWith('.mobi')
+      ? 'mobi'
+      : lower.endsWith('.azw')
+      ? 'azw'
+      : lower.endsWith('.prc')
+      ? 'prc'
       : (lower.endsWith('.cbt') || lower.endsWith('.tar'))
       ? 'cbt'
       : (lower.endsWith('.cb7') || lower.endsWith('.7z'))
@@ -69,7 +75,8 @@ Future<LocalImportBatchResult> importArchiveOrCollectionStream({
       throw const ArchiveException(ArchiveErrorKind.emptyFile);
     }
 
-    final head = await _peekFileHead(destFile, 16);
+    // 80 字节：MOBI / PalmDB 的 BOOKMOBI 签名在偏移 60，16 字节 peek 会漏判。
+    final head = await _peekFileHead(destFile, 80);
     final magic = sniffContainerMagic(head);
     final isPdf = magic == ContainerMagic.pdf || lower.endsWith('.pdf');
     final isNativeArchive =

@@ -3,7 +3,7 @@ import 'package:yomu_local_archive/src/byte_source.dart';
 import 'package:yomu_local_archive/src/natural_sort.dart';
 import 'package:yomu_local_archive/src/zip_directory.dart';
 
-/// 判断归档内路径是否属于受支持的漫画子归档文件（`.cbz/.zip/.epub/.cbt/.tar`）。
+/// 判断归档内路径是否属于受支持的漫画子归档文件（`.cbz/.zip/.epub/.cbt/.tar/.mobi/.azw/.prc`）。
 bool isNestedComicArchivePath(String rawPath) {
   final norm = rawPath.replaceAll(r'\', '/');
   if (norm.isEmpty || norm.endsWith('/')) return false;
@@ -17,7 +17,10 @@ bool isNestedComicArchivePath(String rawPath) {
       lower.endsWith('.zip') ||
       lower.endsWith('.epub') ||
       lower.endsWith('.cbt') ||
-      lower.endsWith('.tar');
+      lower.endsWith('.tar') ||
+      lower.endsWith('.mobi') ||
+      lower.endsWith('.azw') ||
+      lower.endsWith('.prc');
 }
 
 /// 检测给定 ZIP 是否为「嵌套合集包」（内部不含直接漫画图片页，但包含多个子漫画归档，LMB-06）。

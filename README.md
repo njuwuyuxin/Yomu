@@ -42,8 +42,8 @@
 - **多样化操控与工具**：支持五种点击区预设与方向反转、Android 音量键翻页、键盘/蓝牙翻页器、顶栏 `AA` 快捷设置、按系列独立记住设置、可复用的阅读预设、系列目录与页级书签、缩略图滑条、无痕阅读、单页分享以及一键保存原图（双页自动左右拼接保存）。
 
 ### 本地书库、网盘挂载与 Wi-Fi 传书
-- **免登录本地书库**：支持 `CBZ / ZIP / CBR / CB7 / PDF / EPUB / CBT` 与散图文件夹流式入库、系统外部文件「用 Yomu 打开」、Android SAF / iOS Bookmark 外部目录原位挂载、本地系列合并/拆分/智能整理、元数据与 `ComicInfo.xml` 解析、自定义封面及本地收藏集/阅读列表。
-- **WebDAV & SMB 远程目录原位挂载**：将 NAS / Alist / OpenList / Nextcloud / Windows 共享目录直接挂载为外部目录，严格只读；支持 `CBZ/ZIP/EPUB/CBT/TAR` 与散图零整包下载按需流式直读、`PDF/CBR/CB7` 打开期按需暂存、主备双地址自动切换、WebDAV Basic/Digest 与自签名 HTTPS TOFU 固定、Android 原生 SMBv2/v3（禁用 SMBv1）及单册一键转存本机离线。详见 [docs/remote-mount.md](docs/remote-mount.md)。
+- **免登录本地书库**：支持 `CBZ / ZIP / CBR / CB7 / PDF / EPUB / MOBI / AZW / CBT` 与散图文件夹流式入库、系统外部文件「用 Yomu 打开」、Android SAF / iOS Bookmark 外部目录原位挂载、本地系列合并/拆分/智能整理、元数据与 `ComicInfo.xml` 解析、自定义封面及本地收藏集/阅读列表。
+- **WebDAV & SMB 远程目录原位挂载**：将 NAS / Alist / OpenList / Nextcloud / Windows 共享目录直接挂载为外部目录，严格只读；支持 `CBZ/ZIP/EPUB/MOBI/CBT/TAR` 与散图零整包下载按需流式直读、`PDF/CBR/CB7` 打开期按需暂存、主备双地址自动切换、WebDAV Basic/Digest 与自签名 HTTPS TOFU 固定、Android 原生 SMBv2/v3（禁用 SMBv1）及单册一键转存本机离线。详见 [docs/remote-mount.md](docs/remote-mount.md)。
 - **Wi-Fi 局域网传书**：内置局域网 HTTP 上传服务与 PIN 保护，电脑/平板浏览器扫码或输入地址即可批量传书并自动入库。
 
 ### 墨水屏与多形态适配
@@ -163,7 +163,7 @@ Yomu/
 │   ├── yomu_domain               # 纯 Dart 领域模型（零外部依赖）
 │   ├── yomu_reader               # 纯 Dart 阅读器几何引擎（单双页分组、条漫分片、缩放、点击区、自动滚动、提色）
 │   ├── yomu_sync                 # 纯 Dart 进度 Outbox 与多设备对账引擎
-│   ├── yomu_local_archive        # 纯 Dart 本地/远程归档随机访问（CBZ/ZIP/EPUB/TAR、块缓存、ComicInfo.xml）
+│   ├── yomu_local_archive        # 纯 Dart 本地/远程归档随机访问（CBZ/ZIP/EPUB/MOBI/TAR、块缓存、ComicInfo.xml）
 │   ├── komga_api                 # Komga REST 传输层、错误模型、URL 契约与离线缓存接口
 │   ├── yomu_design_system        # 设计 Token、Light / Dark / E-Ink 三主题与玻璃控件库
 │   └── yomu_platform             # 平台能力抽象（断点形态、墨水屏探测、硬件键、SMB/外部目录与归档原生通道）

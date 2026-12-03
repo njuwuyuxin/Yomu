@@ -4,8 +4,9 @@ import 'dart:typed_data';
 /// 通过文件头魔数（Magic Bytes）识别出的真实容器格式。
 ///
 /// 民间漫画资源常出现伪后缀（例如把 ZIP 压缩包命名为 `.cbr`），
-/// 读取前先嗅探前 16 字节以真实二进制签名判定。
-enum ContainerMagic { zip, tar, rar4, rar5, sevenZip, pdf, unknown }
+/// 读取前先嗅探文件头以真实二进制签名判定。ZIP/RAR/7z/PDF 只需前 8 字节，
+/// TAR 需要 262 字节，MOBI 的 `BOOKMOBI` 位于偏移 60，因此调用方建议传 ≥ 80 字节。
+enum ContainerMagic { zip, tar, rar4, rar5, sevenZip, pdf, mobi, unknown }
 
 /// 本地归档解析失败的结构化原因。
 enum ArchiveErrorKind {
@@ -148,6 +149,20 @@ ContainerMagic sniffContainerMagic(Uint8List header) {
       header[260] == 0x61 &&
       header[261] == 0x72) {
     return ContainerMagic.tar;
+  }
+
+  // PalmDB 头中偏移 60 / 64 的 type + creator 为 "BOOK" + "MOBI"。
+  // 这两个字段不在文件最前 16 字节内，调用方必须至少传入 68 字节（建议 80）。
+  if (header.length >= 68 &&
+      header[60] == 0x42 &&
+      header[61] == 0x4F &&
+      header[62] == 0x4F &&
+      header[63] == 0x4B &&
+      header[64] == 0x4D &&
+      header[65] == 0x4F &&
+      header[66] == 0x42 &&
+      header[67] == 0x49) {
+    return ContainerMagic.mobi;
   }
 
   return ContainerMagic.unknown;

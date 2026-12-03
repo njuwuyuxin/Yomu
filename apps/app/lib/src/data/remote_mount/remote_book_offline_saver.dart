@@ -225,6 +225,7 @@ final class RemoteBookOfflineSaver {
 LocalStorageKind _managedKindOf(LocalStorageKind remoteKind) =>
     switch (remoteKind) {
       LocalStorageKind.remoteEpub => LocalStorageKind.epub,
+      LocalStorageKind.remoteMobi => LocalStorageKind.mobi,
       LocalStorageKind.remoteTar => LocalStorageKind.tar,
       LocalStorageKind.remotePdf => LocalStorageKind.pdf,
       LocalStorageKind.remoteCb7 => LocalStorageKind.cb7,
@@ -244,6 +245,7 @@ String _extensionFor(LocalStorageKind kind, String rawPath) {
   }
   return switch (kind) {
     LocalStorageKind.remoteEpub => 'epub',
+    LocalStorageKind.remoteMobi => 'mobi',
     LocalStorageKind.remoteTar => 'cbt',
     LocalStorageKind.remotePdf => 'pdf',
     LocalStorageKind.remoteCb7 => 'cb7',

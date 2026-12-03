@@ -187,7 +187,7 @@ final class UnsupportedFormatFailure extends ShelfFailure {
   const UnsupportedFormatFailure()
     : super(
         'Unsupported format',
-        hint: 'Yomu reads CBZ, ZIP, EPUB, CBT, PDF, CBR and 7z.',
+        hint: 'Yomu reads CBZ, ZIP, EPUB, MOBI, CBT, PDF, CBR, CB7 and 7z.',
       );
 }
 

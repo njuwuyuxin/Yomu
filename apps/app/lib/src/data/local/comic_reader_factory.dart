@@ -134,6 +134,15 @@ final class ComicReaderFactory {
           sniffFirstCoverDimensions: sniffDimensions,
         );
 
+      case LocalStorageKind.mobi:
+      case LocalStorageKind.extMobi:
+      case LocalStorageKind.safMobi:
+      case LocalStorageKind.remoteMobi:
+        final source = await FileByteSource.open(
+          await _storage.resolveFile(row.relativePath),
+        );
+        return openComicArchive(source, sniffDimensions: sniffDimensions);
+
       case LocalStorageKind.tar:
       case LocalStorageKind.extTar:
       case LocalStorageKind.safTar:
@@ -236,6 +245,17 @@ final class ComicReaderFactory {
           sniffDimensions: sniffDimensions,
           allowDictionaryFallback: allowDictionaryFallback,
         );
+
+      case LocalStorageKind.mobi:
+      case LocalStorageKind.extMobi:
+      case LocalStorageKind.safMobi:
+      case LocalStorageKind.remoteMobi:
+        final source = await _openExternalByteSource(
+          row,
+          kind: kind,
+          root: root,
+        );
+        return openComicArchive(source, sniffDimensions: sniffDimensions);
 
       case LocalStorageKind.tar:
       case LocalStorageKind.extTar:

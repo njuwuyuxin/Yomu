@@ -42,8 +42,8 @@ Reading-First Experience · Android / iOS / Android E-Ink
 - **Flexible Controls & Reader Tools**: Five customizable tap-zone presets with direction inversion, Android volume-key page turning, keyboard & Bluetooth page turner support, quick `AA` settings sheet, per-series setting overrides, reusable reading presets, chapter/volume TOC & page bookmarks, thumbnail scrubber, incognito mode, page sharing, and one-tap image saving (with automatic left/right stitching for double-page spreads).
 
 ### Local Library, WebDAV / SMB Mounts & Wi-Fi Transfer
-- **Login-Free Local Library**: Import `CBZ / ZIP / CBR / CB7 / PDF / EPUB / CBT` archives and image folders, open external files with "Open in Yomu", mount external directories in-place (Android SAF / iOS Bookmark), parse `ComicInfo.xml`, merge/split/auto-organize local series, customize covers, and manage local collections & read lists.
-- **WebDAV & SMB Remote Directory Mounting**: Mount NAS, Alist/OpenList, Nextcloud, or Windows/Samba folders read-only in-place; stream `CBZ/ZIP/EPUB/CBT/TAR` and image folders on demand without full downloads, stage `PDF/CBR/CB7` into an LRU cache on open, auto-failover between primary/fallback URLs, support WebDAV Basic/Digest + HTTPS TOFU pinning, Android native SMBv2/v3 (SMBv1 disabled), and save individual books locally for offline reading. See [docs/remote-mount.md](docs/remote-mount.md).
+- **Login-Free Local Library**: Import `CBZ / ZIP / CBR / CB7 / PDF / EPUB / MOBI / AZW / CBT` archives and image folders, open external files with "Open in Yomu", mount external directories in-place (Android SAF / iOS Bookmark), parse `ComicInfo.xml`, merge/split/auto-organize local series, customize covers, and manage local collections & read lists.
+- **WebDAV & SMB Remote Directory Mounting**: Mount NAS, Alist/OpenList, Nextcloud, or Windows/Samba folders read-only in-place; stream `CBZ/ZIP/EPUB/MOBI/CBT/TAR` and image folders on demand without full downloads, stage `PDF/CBR/CB7` into an LRU cache on open, auto-failover between primary/fallback URLs, support WebDAV Basic/Digest + HTTPS TOFU pinning, Android native SMBv2/v3 (SMBv1 disabled), and save individual books locally for offline reading. See [docs/remote-mount.md](docs/remote-mount.md).
 - **Wi-Fi LAN Transfer**: Built-in LAN HTTP upload server with PIN protection to batch-transfer comics from any desktop or tablet browser straight into the local library.
 
 ### E-Ink & Adaptive Layouts
@@ -163,7 +163,7 @@ Yomu/
 │   ├── yomu_domain               # Pure Dart domain models (zero dependencies)
 │   ├── yomu_reader               # Pure Dart reader geometry (spreads, tall tiles, zoom, tap zones, auto-scroll, edge color)
 │   ├── yomu_sync                 # Pure Dart progress outbox & multi-device reconciliation
-│   ├── yomu_local_archive        # Pure Dart local/remote archive random access (CBZ/ZIP/EPUB/TAR, range cache, ComicInfo.xml)
+│   ├── yomu_local_archive        # Pure Dart local/remote archive random access (CBZ/ZIP/EPUB/MOBI/TAR, range cache, ComicInfo.xml)
 │   ├── komga_api                 # Komga REST transport, error model, URL contract & cache interface
 │   ├── yomu_design_system        # Design tokens, Light / Dark / E-Ink themes & glass components
 │   └── yomu_platform             # Platform abstractions (size class, E-Ink probe, hardware keys, SMB/external roots & native archives)
