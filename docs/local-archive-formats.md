@@ -34,6 +34,14 @@
 5. **Android 版本**：junrar 8 的 `FileHeader` 使用 `java.nio.file.attribute.FileTime`（API 26+），
    因此 Android `minSdk = 26`（Android 8.0）。iOS 端 `yomu/native_archive` 通道仍返回 `UNSUPPORTED`。
 
+### iOS 端（未接入）
+
+- `SceneDelegate.swift` 里的 `NativeArchiveBridgePlugin` 仍是占位实现，`.cbr` / `.cb7` 在 iOS 上导入即失败；
+- 方案对比与分阶段实施步骤见 [ADR 0017](adr/0017-ios-native-archive-strategy.md)：推荐自建静态
+  `libarchive.xcframework`（BSD-2，libarchive 3.4.0 起支持 RAR5 读取），需 macOS 构建与验证；
+- 在补齐之前，iOS 的「格式不支持」文案已单独改为「iOS 版暂不支持 CBR / CB7，请转成 CBZ」，
+  不再照抄 Android 的支持列表（`failureUnsupportedFormatIosHint` / `importFailedUnsupportedIos`）。
+
 ## MOBI / AZW 解析约定
 
 实现位置：`packages/yomu_local_archive/lib/src/mobi_page_reader.dart`。

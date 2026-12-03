@@ -553,6 +553,7 @@
   "failureCorruptFileHint": "It is incomplete or scrambled. Re-download it or use another copy.",
   "failureUnsupportedFormatTitle": "Unsupported format",
   "failureUnsupportedFormatHint": "Yomu reads CBZ, ZIP, EPUB, MOBI, CBT, PDF, CBR, CB7 and 7z. Convert this book to CBZ first.",
+  "failureUnsupportedFormatIosHint": "The iOS build cannot open CBR or CB7 archives yet. Convert this book to CBZ first; if it is already a CBZ/ZIP, it may use an unsupported encryption such as AES-256.",
   "failureNoImagesTitle": "No comic pages found",
   "failureNoImagesHint": "There are no readable image pages (JPG, PNG, WebP, AVIF) in this file or folder.",
   "failureEmptyFileTitle": "File is empty",
@@ -951,6 +952,12 @@
   },
   "importFailedUnsupported": "{name} is in an unsupported format (Yomu reads CBZ, ZIP, EPUB, MOBI, PDF, CBR, CB7 and 7z)",
   "@importFailedUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnsupportedIos": "{name} is not supported by the iOS build (CBR / CB7, or AES-256 encrypted archives). Convert it to CBZ or ZIP and try again.",
+  "@importFailedUnsupportedIos": {
     "placeholders": {
       "name": {"type": "String"}
     }

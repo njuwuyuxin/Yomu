@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/data/shelf_failure.dart';
 
@@ -6,6 +7,11 @@ import 'package:yomu/src/data/shelf_failure.dart';
 /// 仅维护一份针对 `sealed class ShelfFailure` 的单一穷尽 `switch`，
 /// 同时产出 `(title, hint)`：新增任何 `ShelfFailure` 子类时编译器强制在此补齐文案。
 extension ShelfFailureText on AppLocalizations {
+  /// iOS 版尚未接入原生 CBR/CB7 解码桥（见 ADR 0016），
+  /// 因此通用的「支持 CBR/CB7」文案在 iOS 上会误导用户，必须换成如实提示。
+  bool get _iosNativeArchiveUnavailable =>
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   ({String title, String hint}) _failureCopy(ShelfFailure failure) =>
       switch (failure) {
         AuthFailure() => (title: failureAuthTitle, hint: failureAuthHint),
@@ -64,7 +70,9 @@ extension ShelfFailureText on AppLocalizations {
         ),
         UnsupportedFormatFailure() => (
           title: failureUnsupportedFormatTitle,
-          hint: failureUnsupportedFormatHint,
+          hint: _iosNativeArchiveUnavailable
+              ? failureUnsupportedFormatIosHint
+              : failureUnsupportedFormatHint,
         ),
         NoImagesFailure() => (
           title: failureNoImagesTitle,

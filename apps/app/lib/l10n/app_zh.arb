@@ -406,6 +406,7 @@
   "failureCorruptFileHint": "文件不完整或内容错乱，请重新下载，或换一份来源。",
   "failureUnsupportedFormatTitle": "格式不支持",
   "failureUnsupportedFormatHint": "Yomu 支持 CBZ、ZIP、EPUB、MOBI、CBT、PDF、CBR、CB7 与 7z，可以先把这本转成 CBZ。",
+  "failureUnsupportedFormatIosHint": "iOS 版暂不支持 CBR / CB7 压缩包。请先转成 CBZ 再导入；如果这本来就是 CBZ / ZIP，可能是用了 AES-256 等不支持的加密方式。",
   "failureNoImagesTitle": "没找到漫画图片",
   "failureNoImagesHint": "这个文件或文件夹里没有可读的图片页（JPG、PNG、WebP、AVIF）。",
   "failureEmptyFileTitle": "文件是空的",
@@ -785,6 +786,12 @@
   },
   "importFailedUnsupported": "《{name}》的格式不受支持（Yomu 支持 CBZ / ZIP / EPUB / MOBI / PDF / CBR / CB7 / 7z）",
   "@importFailedUnsupported": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "importFailedUnsupportedIos": "《{name}》在 iOS 版暂不支持（CBR / CB7，或 AES-256 等加密压缩包）。请转成 CBZ / ZIP 后再导入。",
+  "@importFailedUnsupportedIos": {
     "placeholders": {
       "name": {"type": "String"}
     }
