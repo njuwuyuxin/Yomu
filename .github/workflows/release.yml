@@ -241,6 +241,11 @@ jobs:
           (android_dir / "key.properties").write_text(props, encoding="utf-8")
           PY
 
+      - name: Prepare Android NDK
+        # 与 build-android.yml 共用同一入口：Flutter 自带的 NDK 供给是一次性下载、
+        # 无重试，网络抖动会让 release 构建整条失败。
+        run: dart run tool/prepare_android_ndk.dart
+
       - name: Build split-per-ABI release APKs
         working-directory: apps/app
         run: flutter build apk --release --split-per-abi --dart-define=YOMU_ENABLE_SELF_UPDATE=true

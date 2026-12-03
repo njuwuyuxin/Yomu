@@ -65,10 +65,12 @@
 | 文件 | 触发 | 机器 | 做什么 |
 |---|---|---|---|
 | `ci.yml` | push to main、PR（忽略 `docs/**` / `site/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 严格分析 `--fatal-infos --fatal-warnings` + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
-| `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build apk --release` → 上传 debug 签名 APK artifact |
+| `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → 带重试预装 NDK（`tool/prepare_android_ndk.dart`）→ `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
-| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
+| `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 带重试预装 NDK（`tool/prepare_android_ndk.dart`）→ 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases |
 | `site.yml` | push to main、PR（`site/**`、`apps/app/pubspec.yaml`、`tool/site_build.py`、自身）、手动 | `ubuntu-latest` | 调用 `python3 tool/site_build.py --out build/site --origin "$SITE_ORIGIN" --check`：从 `pubspec.yaml` 注入版本、从 git 注入 `lastmod`、过滤仓库文档（`README.md` / `DESIGN.md`）并强校验占位符清零、`CNAME` 一致、站内无断链、零 JS/第三方请求与 XML/JSON-LD 合法；非 PR 场景打包 `build/site` 并 `deploy-pages` 发布到 <https://yomu.yasai.site> |
+
+**为什么 Android 构建要先预装 NDK**：`jni` / `jni_flutter` 插件会真正编译 NDK 原生代码，所以 NDK 必须存在；而 Flutter 3.50 在 Gradle 配置阶段发现 `android.ndkVersion` 缺失时，只会一次性执行 `sdkmanager --install "ndk;<version>"`，既不重试也不校验下载完整性。一次解压损坏就让整条构建以 exit 1 结束（2026-12-02 run 46889150730：`Error reading Zip content from a SeekableByteChannel`）。因此两个 Android 构建流水线都先跑 `dart run tool/prepare_android_ndk.dart`：版本从 Flutter SDK 的 `FlutterExtension.ndkVersion` 读取（不手写常量），失败时清掉残留目录再重试 3 次；本地全新机器遇到同类下载失败也可以手动跑这条命令。
 
 **为什么黄金图单独留在 Windows、其余门禁放到 Ubuntu**：黄金图基线以 Windows 为唯一平台（`AGENTS.md` 的约定），在 Linux/macOS 上跑会因字体光栅化差异失配；但 Windows runner 的 Flutter 环境恢复与全量单测显著慢于 Ubuntu，因此把非黄金门禁与全量测试拆到 `ubuntu-latest` 与 `windows-latest` 并行执行，大幅缩短单次 CI 墙钟时间。两端都走同一个 `tool/ci.dart`（`check --no-goldens` 与 `check-golden`），本地仍只需跑 `dart run tool/ci.dart check`。
 

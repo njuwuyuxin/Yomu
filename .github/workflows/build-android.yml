@@ -89,6 +89,12 @@ jobs:
         # 与门禁共用同一条命令，避免本地/CI 双轨。
         run: dart run tool/ci.dart codegen
 
+      - name: Prepare Android NDK
+        # Flutter 3.50 在 Gradle 配置阶段一次性、无重试地调用 sdkmanager 下载 NDK；
+        # 下载/解压一旦损坏，`flutter build apk` 会直接以 exit 1 失败
+        # （2026-12-02 run 46889150730）。这里先带重试预装，Flutter 随后直接跳过下载。
+        run: dart run tool/prepare_android_ndk.dart
+
       - name: Build APK
         working-directory: apps/app
         run: flutter build apk --release

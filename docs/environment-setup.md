@@ -285,7 +285,7 @@ Remove-Item D:\DevTools -Recurse -Force
 |---|---|
 | `flutter pub get` 加插件**不需要**开发者模式 | 已用 `path_provider` 冒烟验证 |
 | `flutter build apk --debug` **不需要**开发者模式也能成功 | Flutter 3.50 下实测通过；但本机 `New-Item -ItemType SymbolicLink` 确实失败，个别插件/工具仍可能用到，**仍建议开启** |
-| 不需要手动装 NDK | 首次构建由 AGP 自动补装 NDK + CMake（约 2.5GB），这也是首次构建慢的主因 |
+| 不需要手动装 NDK | 首次构建由 AGP 自动补装 NDK + CMake（约 2.5GB），这也是首次构建慢的主因；若自动下载失败（`Error reading Zip content`），先跑 `dart run tool/prepare_android_ndk.dart` 带重试预装（CI 的 Android 流水线已默认执行） |
 | 长路径问题会真的发生 | 构建产物 `build\jni\.transforms\...` 超过 260 字符，导致**连删除都失败**，必须用 `\\?\` 前缀或 robocopy 清理；这正是要开 `LongPathsEnabled` 的原因 |
 
 ### 10.2 踩坑记录（第二台机器可能复现）
