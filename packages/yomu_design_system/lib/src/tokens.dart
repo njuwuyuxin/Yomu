@@ -48,8 +48,19 @@ abstract final class AppSizes {
 
   static const double iconLg = 24;
 
+  /// 品牌标：启动页 112、连接页 56。
+  ///
+  /// 112 与原生启动屏（Android `launch_logo` / iOS `LaunchImage`）同尺寸，
+  /// 冷启动从原生窗口切到 Flutter 时标不会跳变；改这里要同步重跑
+  /// `python tool/brand_assets.py`。
+  static const double brandMarkLg = 112;
+  static const double brandMarkMd = 56;
+
   /// 进度条粗细。
   static const double progressBar = 3;
+
+  /// 启动页小转圈线宽（比进度条细一档）。
+  static const double spinnerStroke = 2;
 
   /// 最小触控尺寸（与 Material / HIG 一致）。
   static const double minTouch = 48;

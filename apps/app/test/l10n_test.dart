@@ -18,6 +18,7 @@ import 'package:yomu/src/screens/splash_screen.dart';
 import 'package:yomu/src/session/connection_service.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
+import 'package:yomu/src/widgets/brand_mark.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_library.dart';
@@ -139,7 +140,7 @@ void main() {
     expect(appLanguageFromCode('zh'), AppLanguage.zh);
   });
 
-  testWidgets('客户端品牌名称统一显示为 Yomu（启动过渡页、开源许可页、API Key 标签）', (
+  testWidgets('客户端品牌标识统一为 Yomu（启动过渡页品牌标、开源许可页、API Key 标签）', (
     WidgetTester tester,
   ) async {
     expect(LiveConnectionService().deviceLabel, 'Yomu');
@@ -147,7 +148,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light(), home: const SplashScreen()),
     );
-    expect(find.text('Yomu'), findsOneWidget);
+    // 启动页以品牌标（Book + Y 章）识牌，不再重复文字。
+    expect(find.byType(BrandMark), findsOneWidget);
 
     final db = HttpCacheDatabase(NativeDatabase.memory());
     addTearDown(db.close);

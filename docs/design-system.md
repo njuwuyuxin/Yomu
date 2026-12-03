@@ -17,7 +17,7 @@
 |---|---|---|---|
 | `AppSpacing` | `tokens.dart` | xxs 2 / xs 4 / sm 8 / md 16 / lg 24 / xl 32 / xxl 48 | — |
 | `AppRadii` | `tokens.dart` | xs 6（封面）/ sm 8 / md 12 / lg 20 / xl 28（面板顶角） | 主题与 `AppShapes` 压成 0 |
-| `AppSizes` | `tokens.dart` | 分隔线、图标 16/18/20/24、进度条、最小触控 48、拖动条、货架封面 96×136、阅读器缩略图 36×52 / 放大 72×104 与滑条高 68 / 放大 124、卡片行小封面 44×62、悬浮导航条高 64 / 底部留白 112、顶部玻璃标题栏高 56 / 占位 72、玻璃圆球 52、玻璃搜索框 44、玻璃分段条 48 / 内缩 4 | — |
+| `AppSizes` | `tokens.dart` | 分隔线、图标 16/18/20/24、进度条、小转圈线宽 2、最小触控 48、拖动条、货架封面 96×136、阅读器缩略图 36×52 / 放大 72×104 与滑条高 68 / 放大 124、卡片行小封面 44×62、悬浮导航条高 64 / 底部留白 112、顶部玻璃标题栏高 56 / 占位 72、玻璃圆球 52、玻璃搜索框 44、玻璃分段条 48 / 内缩 4、品牌标 56（连接页）/ 112（启动页） | — |
 | `AppMotion` | `motion.dart` | 时长 quick 150 / standard 300 / emphasized 450 ms；曲线 standard（easeOutCubic）、emphasized（轻微过冲）、exit；弹簧 snappy / gentle | 时长 0、曲线线性、`enabled = false`（调用方直接跳终值） |
 | `AppMaterial` | `materials.dart` | `chrome`（阅读器，深色强模糊，不跟随深浅色）/ `bar`（液态玻璃：更透 + 提饱和 + `GlassOptics`）/ `sheet`，各有深浅两档 | 不模糊、不透明纸色底 + 1px 墨色描边 |
 | `GlassOptics` | `glass_optics.dart` | 液态玻璃光学参数：饱和度、外缘折射（拉进距离 / 环带宽）、内缘聚光、8 方向镜面高光、轮廓、选中嵌入胶囊底色；`light` / `dark` 两档 | 墨水屏为 null |
@@ -26,6 +26,15 @@
 | `AppTypography` | `typography.dart` | largeTitle / title / headline / body / caption / label / pageNumber（等宽数字） | —（字号跟随系统缩放） |
 
 `AppDurations` 已删除：它在 app 里没有任何引用，由 `AppMotion` 取代（只保留一个出口）。
+
+### 品牌标（启动页 / 连接页）
+
+`BrandMark`（`apps/app/lib/src/widgets/brand_mark.dart`）在 Flutter 侧只有一张 512 派生图
+`apps/app/assets/branding/brand_mark.png`，由 `python tool/brand_assets.py` 从
+`docs/assets/app_icon.png` 生成，不要手改。启动页用 `AppSizes.brandMarkLg`（112dp），
+与 Android `launch_logo` / iOS `LaunchImage` 同尺寸同位置；连接页用
+`AppSizes.brandMarkMd`（56dp）放在标题左侧。改尺寸或换图标后重跑脚本，三处一起变。
+墨水屏主题会把标转灰阶（`AppTheme.isEink`），不留朱红品牌色。
 
 ### 为什么连续圆角要乘系数
 

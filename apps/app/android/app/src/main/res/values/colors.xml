@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动窗口底色：与 Flutter 浅色主题的 surface 一致，硬件首帧切进 Flutter 时不闪色。 -->
+<resources>
+    <color name="launch_background">#FBF8FF</color>
+</resources>

@@ -50,6 +50,7 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
+    - assets/branding/
     - assets/fonts/
   shaders:
     # 翻页卷曲：圆柱卷页模型，逆映射逐像素合成。见 docs/reader.md「翻页动画」。

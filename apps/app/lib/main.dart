@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/app.dart';
 import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/logging/rolling_file_log_sink.dart';
+import 'package:yomu/src/widgets/brand_mark.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 
 Future<void> main() async {
@@ -19,5 +20,7 @@ Future<void> main() async {
       error: error,
     ),
   );
+  // 原生启动屏与 Flutter 启动页是同一枚标：先解码好，切过来不闪。
+  await BrandMark.precache();
   runApp(const ProviderScope(child: KomgaApp()));
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
@@ -100,6 +101,11 @@ Future<void> pumpGoldenScreen(
   bool settle = true,
   List<Uint8List> precacheImages = const <Uint8List>[],
 
+  /// 需要 `Image.asset` 的页面：测试的假时钟推不动资源加载，必须先在真实
+  /// 事件循环里把资源流跑完（解码结果会落到 `ImageCache` 的正确 key 上）。
+  /// 路径相对 `apps/app`（与 `flutter test` 的工作目录一致）。
+  List<String> precacheAssets = const <String>[],
+
   /// act 结束后再放一小段**真实时间**给异步解码（`Image.memory(cacheWidth:)` 的
   /// ResizeImage 走真实解码，测试的假时钟推不动它，会截到黑块）。
   bool settleAfterActWithRealTime = false,
@@ -126,6 +132,31 @@ Future<void> pumpGoldenScreen(
             SynchronousFuture<ImageInfo>(ImageInfo(image: image)),
           ),
         );
+      }
+    });
+  }
+
+  if (precacheAssets.isNotEmpty) {
+    await tester.runAsync(() async {
+      // `ImageCache` 是按 `obtainKey` 解析后的 AssetBundleImageKey 存的，直接
+      // putIfAbsent(AssetImage) 不会命中；必须真跑一遍资源流，让解码结果落到
+      // 正确的 key 上。否则第一张 `Image.asset` 在测试里永远是空图。
+      for (final asset in precacheAssets) {
+        final stream = AssetImage(asset).resolve(ImageConfiguration.empty);
+        final completer = Completer<void>();
+        late ImageStreamListener listener;
+        listener = ImageStreamListener(
+          (ImageInfo info, bool synchronousCall) {
+            stream.removeListener(listener);
+            if (!completer.isCompleted) completer.complete();
+          },
+          onError: (Object error, StackTrace? stack) {
+            stream.removeListener(listener);
+            if (!completer.isCompleted) completer.completeError(error, stack);
+          },
+        );
+        stream.addListener(listener);
+        await completer.future;
       }
     });
   }
@@ -173,6 +204,10 @@ Future<void> pumpGoldenScreen(
       await tester.pumpAndSettle();
     }
   }
+
+  // `Image.asset` 的 ImageInfo 可能在 pumpAndSettle 结束后才交给 RawImage；
+  // 不补这一帧，基线里品牌标会是空的（pump 只画一帧、不推进时间，动画不受影响）。
+  await tester.pump();
 }
 
 /// 与基线比对。基线在 `test/golden/goldens/` 下，命名约定：

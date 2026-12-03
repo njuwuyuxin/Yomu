@@ -7,6 +7,7 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/src/l10n/connection_failure_text.dart';
 import 'package:yomu/src/session/server_store.dart';
 import 'package:yomu/src/session/session_controller.dart';
+import 'package:yomu/src/widgets/brand_mark.dart';
 import 'package:yomu/src/widgets/certificate_panel.dart';
 import 'package:yomu/src/widgets/connection_credentials_section.dart';
 import 'package:yomu/src/widgets/saved_servers_card.dart';
@@ -98,13 +99,29 @@ class _ConnectionScreenState extends ConsumerState<ConnectionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Text('Yomu', style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.connectSubtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: <Widget>[
+                          const BrandMark(size: AppSizes.brandMarkMd),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Yomu',
+                                  style: theme.textTheme.headlineMedium,
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  l10n.connectSubtitle,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       GlassSurface(

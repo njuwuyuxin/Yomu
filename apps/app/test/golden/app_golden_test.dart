@@ -31,6 +31,9 @@ import '../support/fakes.dart';
 import '../support/test_source_overrides.dart';
 import 'golden_harness.dart';
 
+/// 品牌标资源。golden 必须预解码，见 `pumpGoldenScreen.precacheAssets`。
+const List<String> _brandAssets = <String>['assets/branding/brand_mark.png'];
+
 /// 通用页面 UI 基线矩阵（正在读、下载、阅读统计、设置、连接、启动页、证书面板）。
 ///
 /// 其余域已按模块拆分至 `shelf_golden_test.dart`、`catalog_golden_test.dart`
@@ -364,6 +367,7 @@ void main() {
       size: GoldenSizes.phone,
       theme: AppTheme.light(),
       overrides: memorySession(),
+      precacheAssets: _brandAssets,
     );
     await expectGolden(tester, 'connection@phone_light');
   });
@@ -377,6 +381,7 @@ void main() {
       theme: AppTheme.light(),
       locale: const Locale('zh'),
       overrides: memorySession(),
+      precacheAssets: _brandAssets,
     );
     await expectGolden(tester, 'connection@phone_light_zh');
   });
@@ -388,6 +393,7 @@ void main() {
       size: GoldenSizes.tablet,
       theme: AppTheme.dark(),
       overrides: memorySession(),
+      precacheAssets: _brandAssets,
     );
     await expectGolden(tester, 'connection@tablet_dark');
   });
@@ -399,6 +405,7 @@ void main() {
       size: GoldenSizes.eink,
       theme: AppTheme.eink(),
       overrides: memorySession(),
+      precacheAssets: _brandAssets,
     );
     await expectGolden(tester, 'connection@eink');
   });
@@ -410,8 +417,33 @@ void main() {
       size: GoldenSizes.phone,
       theme: AppTheme.light(),
       settle: false,
+      precacheAssets: _brandAssets,
     );
     await expectGolden(tester, 'splash@phone_light');
+  });
+
+  testWidgets('splash@tablet_dark', (WidgetTester tester) async {
+    await pumpGoldenScreen(
+      tester,
+      screen: const SplashScreen(),
+      size: GoldenSizes.tablet,
+      theme: AppTheme.dark(),
+      settle: false,
+      precacheAssets: _brandAssets,
+    );
+    await expectGolden(tester, 'splash@tablet_dark');
+  });
+
+  testWidgets('splash@eink', (WidgetTester tester) async {
+    await pumpGoldenScreen(
+      tester,
+      screen: const SplashScreen(),
+      size: GoldenSizes.eink,
+      theme: AppTheme.eink(),
+      settle: false,
+      precacheAssets: _brandAssets,
+    );
+    await expectGolden(tester, 'splash@eink');
   });
 
   /// 证书面板：三形态各一张。这是用户唯一能核对指纹的地方，
