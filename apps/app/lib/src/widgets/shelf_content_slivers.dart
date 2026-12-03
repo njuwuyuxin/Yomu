@@ -12,10 +12,10 @@ import 'package:yomu/src/providers/pinned_series_provider.dart';
 import 'package:yomu/src/providers/shelf_selection_provider.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:yomu/src/widgets/local_folder_tree_sliver.dart';
+import 'package:yomu/src/widgets/local_import_options_sheet.dart';
 import 'package:yomu/src/widgets/phase_fade.dart';
 import 'package:yomu/src/widgets/series_shelf_tile.dart';
 import 'package:yomu/src/widgets/shelf_views.dart';
-import 'package:yomu/src/widgets/source_group_bar.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 
@@ -195,7 +195,7 @@ class ShelfContentSection extends ConsumerWidget {
                     message: l10n.localEmptyShelfHint,
                     actionLabel: l10n.importComics,
                     onAction: () =>
-                        unawaited(runLocalArchiveImport(context, ref)),
+                        unawaited(showLocalImportOptionsSheet(context, ref)),
                   ),
                   if (GoRouter.maybeOf(context) != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),

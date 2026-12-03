@@ -79,6 +79,57 @@ void main() {
       expect(find.text('Import comics'), findsOneWidget);
     });
 
+    testWidgets('空书架主导入按钮先打开导入方式面板：文件夹与 Wi-Fi 入口都可见', (
+      WidgetTester tester,
+    ) async {
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await db.close();
+        await cacheDb.close();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            localCatalogDatabaseProvider.overrideWithValue(db),
+            httpCacheDatabaseProvider.overrideWithValue(cacheDb),
+            localComicsStorageProvider.overrideWithValue(
+              LocalComicsStorage(rootResolver: () async => tempDir),
+            ),
+            serverStoreProvider.overrideWithValue(InMemoryServerStore()),
+            settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light(),
+            home: const LibraryScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 主导入按钮不再直奔文件选择器，而是先展示全部导入渠道。
+      await tester.tap(find.text('Import comics'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('local-import-options-sheet')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('import-option-files')), findsOneWidget);
+      expect(find.byKey(const Key('import-option-folder')), findsOneWidget);
+      expect(find.byKey(const Key('import-option-wifi')), findsOneWidget);
+      expect(
+        find.byKey(const Key('import-option-local-center')),
+        findsOneWidget,
+      );
+      expect(find.text('Import comic folder'), findsOneWidget);
+      expect(find.text('Wi-Fi Transfer'), findsOneWidget);
+    });
+
     testWidgets('同时存在本机与 Komga 服务器时：展示源分组胶囊并按分组切换，云端系列显示小云标', (
       WidgetTester tester,
     ) async {

@@ -117,6 +117,39 @@ void main() {
     }
   });
 
+  group('空书架导入方式选择面板黄金图（三种导入渠道 + 管理中心入口）', () {
+    for (final (String suffix, Size size, ThemeData theme)
+        in <(String, Size, ThemeData)>[
+          ('phone_light', GoldenSizes.phone, AppTheme.light()),
+          ('tablet_dark', GoldenSizes.tablet, AppTheme.dark()),
+          ('eink', GoldenSizes.eink, AppTheme.eink()),
+        ]) {
+      testWidgets('library_local_import_options@$suffix', (
+        WidgetTester tester,
+      ) async {
+        final db = ProgressDatabase(NativeDatabase.memory());
+        final cacheDb = HttpCacheDatabase(NativeDatabase.memory());
+        addTearDown(() async {
+          await db.close();
+          await cacheDb.close();
+        });
+
+        await pumpGoldenScreen(
+          tester,
+          screen: const LibraryScreen(),
+          size: size,
+          theme: theme,
+          overrides: buildEmptyLocalOverrides(db: db, cacheDb: cacheDb),
+          act: (WidgetTester t) async {
+            await t.tap(find.text('Import comics'));
+            await t.pumpAndSettle();
+          },
+        );
+        await expectGolden(tester, 'library_local_import_options@$suffix');
+      });
+    }
+  });
+
   group('多源分组切换栏与云端系列微标黄金图', () {
     for (final (String suffix, Size size, ThemeData theme)
         in <(String, Size, ThemeData)>[

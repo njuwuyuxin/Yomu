@@ -169,7 +169,7 @@ packages/
 - **需求**：
   1. `UserDatabase` 升级 `schemaVersion`，创建 `LocalRoots`、`LocalSeriesRows`、`LocalBookRows`、`LocalBookPagesMeta`、`LocalCollections`、`LocalReadLists` 等表，编写无损迁移测试。
   2. 实现 `LocalLibraryRepository`、`LocalCollectionsRepository`、`LocalReadStatusRepository`、`LocalReaderRepository`，在 `activeSourceProvider` 为 `LocalContentSource` 时自动注入给既有 UI Provider。
-  3. 本地空书架展示专属空态引导卡片：**「导入文件 / 挂载漫画文件夹 / Wi-Fi 无线传书」** 三大快捷入口。
+  3. 本地空书架展示专属空态引导卡片，主导入按钮先打开「选择导入方式」面板（导入文件 / 导入漫画文件夹 / Wi-Fi 传书），并给出本地书库管理中心入口（挂载外部目录），避免首次使用者误以为只能选单个文件。
 - **验收**：Drift 迁移单测覆盖旧库升级；本地模式下四个 Repository 的分页、空值、404 返回 `null` 契约与 `Komga*Repository` 100% 一致；补齐本地书架空态黄金图（phone/tablet/eink）。
 - **估时**：M（2.5 天）。
 

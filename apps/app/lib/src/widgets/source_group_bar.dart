@@ -4,12 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/l10n/import_failure_text.dart';
 import 'package:yomu/src/providers/active_source_provider.dart';
 import 'package:yomu/src/providers/local_folder_tree_provider.dart';
 import 'package:yomu/src/providers/local_import_provider.dart';
-import 'package:yomu/src/widgets/archive_password_dialog.dart';
 import 'package:yomu/src/widgets/local_auto_organize_sheet.dart';
+import 'package:yomu/src/widgets/local_import_actions.dart';
 import 'package:yomu/src/widgets/wifi_transfer_sheet.dart';
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu_domain/yomu_domain.dart';
@@ -243,80 +242,4 @@ class LocalImportProgressBanner extends ConsumerWidget {
       ),
     );
   }
-}
-
-Future<void> runLocalArchiveImport(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final l10n = AppLocalizations.of(context);
-  final result = await ref
-      .read(localImportProvider.notifier)
-      .pickAndImportArchives(
-        onPasswordPrompt: (String fileName, {bool wrongAttempt = false}) async {
-          if (!context.mounted) return null;
-          final sub = await showArchivePasswordDialog(
-            context,
-            fileName: fileName,
-            wrongAttempt: wrongAttempt,
-          );
-          if (sub == null) return null;
-          return (
-            password: sub.password,
-            saveToDictionary: sub.saveToDictionary,
-          );
-        },
-      );
-  if (result == null) return;
-  _showImportOutcome(messenger, l10n, result);
-}
-
-Future<void> runLocalFolderImport(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final l10n = AppLocalizations.of(context);
-  final result = await ref
-      .read(localImportProvider.notifier)
-      .pickAndImportDirectory(
-        onPasswordPrompt: (String fileName, {bool wrongAttempt = false}) async {
-          if (!context.mounted) return null;
-          final sub = await showArchivePasswordDialog(
-            context,
-            fileName: fileName,
-            wrongAttempt: wrongAttempt,
-          );
-          if (sub == null) return null;
-          return (
-            password: sub.password,
-            saveToDictionary: sub.saveToDictionary,
-          );
-        },
-      );
-  if (result == null) return;
-  _showImportOutcome(messenger, l10n, result);
-}
-
-void _showImportOutcome(
-  ScaffoldMessengerState? messenger,
-  AppLocalizations l10n,
-  LocalImportBatchResult result,
-) {
-  if (messenger == null) return;
-  final String text;
-  if (result.importedCount > 0 && !result.hasFailures) {
-    text = l10n.importSucceeded(result.importedCount);
-  } else if (result.importedCount > 0 && result.hasFailures) {
-    text = l10n.importPartialResult(
-      result.importedCount,
-      result.failures.length,
-    );
-  } else if (result.hasFailures) {
-    // 只说**第一本**的真实原因，再补一句还有几个，绝不把多种原因混成一句。
-    final first = result.failures.first;
-    final more = result.failures.length - 1;
-    final head = l10n.importFailureItemText(first);
-    text = more > 0 ? '$head ${l10n.importFailedMore(more)}' : head;
-  } else {
-    return;
-  }
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
 }
