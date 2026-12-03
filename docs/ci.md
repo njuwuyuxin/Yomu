@@ -64,7 +64,7 @@
 
 | 文件 | 触发 | 机器 | 做什么 |
 |---|---|---|---|
-| `ci.yml` | push to main、PR（忽略 `docs/**` / `site/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 严格分析 `--fatal-infos --fatal-warnings` + 分层 + 全量非黄金测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
+| `ci.yml` | push to main、PR（忽略 `docs/**` / `site/**` / `*.md`）、手动 | `ubuntu-latest` + `windows-latest`（并行） | `gate`（Ubuntu）：`dart run tool/ci.dart check --no-goldens`（格式 + 严格分析 `--fatal-infos --fatal-warnings` + 分层 + 全量非黄金测试）+ `python3 -m unittest discover -s tool/tests`（发版钩子 `tool/sync_site_release.py` 的回归测试）；`goldens`（Windows）：`dart run tool/ci.dart check-golden`（仅跑黄金图基线比对）；两端均按 Drift 表源码精确哈希缓存 `*.g.dart`，并按 `pubspec.lock` 缓存 + 预拉取 `sqlite3` 原生库 |
 | `build-android.yml` | push to main（代码路径变化）、手动 | `ubuntu-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → 带重试预装 NDK（`tool/prepare_android_ndk.dart`）→ `flutter build apk --release` → 上传 debug 签名 APK artifact |
 | `build-ios.yml` | push / PR / `v*` tag / 手动 | `macos-latest` | `flutter pub get` → Drift codegen 与 `sqlite3` 原生库缓存/预拉取 → `flutter build ios --release --no-codesign` → 上传 `.app.zip` |
 | `release.yml` | push `v*` tag | `ubuntu-latest` + `windows-latest`（并行门禁）→ `ubuntu-latest` | 并行跑完 `gate` + `goldens` → 校验 tag 与 `pubspec.yaml` 版本一致 → 还原正式 keystore → 缓存/预拉取 `sqlite3` 原生库 → 带重试预装 NDK（`tool/prepare_android_ndk.dart`）→ 构建分架构与通用 release APK（开启应用内自更新） → `apksigner` 验签 → 按 `CHANGELOG.md` 对应版本段落生成中文更新说明、`SHA256SUMS.txt` 与静态 `update-manifest.json` → 自动发布到 GitHub Releases → `sync-site`：把官网主下载按钮指向该正式版并触发 Pages 重新发布（见 §6.4） |
@@ -261,6 +261,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
 手动补救（issue 正文里也写了）：确认 Release 页上是 Latest → 本地跑
 `python tool/sync_site_release.py --manifest <update-manifest.json>` 并提交
 `site/release-assets.json` → 在 Actions 里手动触发 Site workflow。
+
+钩子脚本的回归测试在 `tool/tests/`（`python3 -m unittest discover -s tool/tests -p "test_*.py"`），
+`ci.yml` 与 `release.yml` 的 gate 都会跑。v0.2.7 的首发就栽在这里：`sync-site` 用**相对路径**
+`--out site/release-assets.json` 调用脚本，脚本写完文件后打印日志时对相对路径调用
+`relative_to(ROOT)` 抛 `ValueError`，job 变红、文件没提交，官网停在 v0.2.6。
 
 `site/release-assets.json` 是**生成物，不要手改**；它不发布到线上域名，只作为
 `tool/site_build.py` 的构建输入（替换 `__ANDROID_ARM64_APK_URL__` 占位符）。`v0.2.6` 是最后一个

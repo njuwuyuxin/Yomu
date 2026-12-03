@@ -91,6 +91,20 @@ def render_payload(payload: dict[str, object]) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
+def _display_path(path: pathlib.Path) -> str:
+    """打印用路径：落在仓库内就显示相对路径，否则原样显示。
+
+    `--out` 既可以是默认的绝对路径，也可以是 CI 里传的相对路径
+    （`site/release-assets.json`）。对相对路径直接调用 `relative_to(ROOT)`
+    会抛 `ValueError`——v0.2.7 的发版钩子就是这么挂的：文件已经写好，
+    进程却在打印成功日志时崩掉，导致后面的提交与发布步骤整段跳过。
+    """
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except (OSError, ValueError):
+        return path.as_posix()
+
+
 def _parse_version(text: object) -> tuple[int, ...] | None:
     """把 `0.2.6` 解析成可比较的元组；非纯数字版本返回 `None`。"""
     if not isinstance(text, str) or not re.fullmatch(r"\d+(?:\.\d+)*", text.strip()):
@@ -131,7 +145,7 @@ def sync(
     if payload is None:
         print(
             f"skip: {manifest.get('tag', '?')} 是预发布版本，"
-            f"官网主下载按钮继续指向最新正式版 {out_path.relative_to(ROOT).as_posix()}"
+            f"官网主下载按钮继续指向最新正式版 {_display_path(out_path)}"
         )
         return 0
 
@@ -142,7 +156,7 @@ def sync(
             raise SyncError(f"{out_path} 不存在，先不带 --check 跑一次生成")
         if out_path.read_text(encoding="utf-8") != text:
             raise SyncError(f"{out_path} 与 {tag} 的 Release 不一致，先同步再提交")
-        print(f"in sync: {out_path.relative_to(ROOT).as_posix()} -> {tag}")
+        print(f"in sync: {_display_path(out_path)} -> {tag}")
         return 0
 
     # 重跑旧 tag 的 Release 不能把官网下载按钮拉回旧版本。
@@ -158,12 +172,12 @@ def sync(
         return 0
 
     if out_path.is_file() and out_path.read_text(encoding="utf-8") == text:
-        print(f"unchanged: {out_path.relative_to(ROOT).as_posix()} 已指向 {tag}")
+        print(f"unchanged: {_display_path(out_path)} 已指向 {tag}")
         return 0
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(text, encoding="utf-8", newline="\n")
-    print(f"updated: {out_path.relative_to(ROOT).as_posix()} -> {payload['downloadUrl']}")
+    print(f"updated: {_display_path(out_path)} -> {payload['downloadUrl']}")
     return 0
 
 

@@ -32,6 +32,10 @@ apps/app/ios/Flutter/Flutter.podspec
 secrets/
 *.log
 
+# Python 工具脚本（tool/tests）的字节码缓存
+__pycache__/
+*.pyc
+
 # 本地 Komga 站点（tool/komga.dart 的默认站点目录）
 .komga/
 tmp-verify/

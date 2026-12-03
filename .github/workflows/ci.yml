@@ -70,6 +70,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: dart run tool/prefetch_sqlite3.dart linux-x64
 
+      - name: Tooling unit tests (release hook)
+        # tool/sync_site_release.py 只在 release.yml 的 sync-site job 里被调用，
+        # 这里跑它的回归测试：v0.2.7 就因为它对相对 --out 打印路径崩掉而发布失败。
+        run: python3 -m unittest discover -s tool/tests -p "test_*.py" -v
+
       - name: Gate (non-golden)
         # 与本地共用 tool/ci.dart，避免"CI 能过本地不能"的双轨问题。
         run: dart run tool/ci.dart check --no-goldens

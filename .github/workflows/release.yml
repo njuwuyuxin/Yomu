@@ -58,6 +58,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: dart run tool/prefetch_sqlite3.dart linux-x64
 
+      - name: Tooling unit tests (release hook)
+        # 与 ci.yml 的 gate 保持一致：sync-site 用到的脚本必须先有自己的测试。
+        run: python3 -m unittest discover -s tool/tests -p "test_*.py" -v
+
       - name: Gate (non-golden)
         run: dart run tool/ci.dart check --no-goldens
 
