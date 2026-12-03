@@ -12,11 +12,27 @@
 | `.mobi` / `.azw` / `.prc`（`BOOKMOBI`） | `MobiComicReader` | PalmDB 记录表 + MOBI 头 + EXTH | 不落盘 |
 | `.cbt` / `.tar`（ustar/GNU） | `TarComicReader` | 顺序扫描 512B 头，记录载荷偏移 | 不落盘 |
 | `.pdf` | `NativePdfComicReader` | 平台 PDF 引擎按页光栅化 | 仅超长条 PDF 切页后落盘 |
-| `.cbr` / `.rar` / `.cb7` / `.7z` | `NativeArchiveComicReader` | Android 原生桥 | 不落盘 |
+| `.cbr` / `.rar`（RAR4 / RAR5） / `.cb7` / `.7z` | `NativeArchiveComicReader` | Android 原生桥（junrar 8.x / commons-compress） | 不落盘 |
 | 散图文件夹 | `FolderComicReader` / `ExternalFolderComicReader` | 目录枚举或外部页表 | 仅 SAF/远程散图目录落盘 |
 
 统一入口是 `openComicArchive`：先按真实魔数嗅探容器（`sniffContainerMagic`），再分派具体读取器，
 所以伪后缀（`.cbr` 实为 ZIP、`.cbz` 实为 MOBI）不会被扩展名误导。
+
+## CBR / CB7 原生桥约定（Android）
+
+实现位置：`apps/app/android/.../NativeArchiveHandler.kt`，桥协议见 `packages/yomu_platform/lib/src/native_archive.dart`。
+
+1. **RAR4 / RAR5**：junrar `8.1.2`（ADR 0016）。RAR5 与 RAR4 共用同一套 `Archive` / `extractFile` API；
+   junrar 8 的 `extractFile` 内部会按序 `skipFile` 并回放固实流，因此窗口批量解压（第 N 页窗口）仍正确。
+2. **密码**：头部加密（`-hp`）在 `Archive(...)` 构造期就抛 `WrongPasswordException`；
+   数据加密（`-p`）在 `extractFile` 时抛。两者都映射为 `INVALID_PASSWORD` → Dart 侧密码弹窗，
+   `listEntries` 成功但加密的包会在读页时才要求解锁（与 RAR4 行为一致）。
+3. **格式回传**：`listEntries` 回传 `format: rar4 | rar5 | sevenZip`；RAR5 的主头是 `Rar5MainHeader`，
+   `mainHeader` 为 null，固实判定只依赖 per-file `isSolid` 标志。
+4. **不支持的 RAR 变体**：junrar 明确抛 `UnsupportedRarVersionException` /
+   `UnsupportedRarMethodException` / `UnsupportedDictionarySizeException`，统一映射为 `UNSUPPORTED`。
+5. **Android 版本**：junrar 8 的 `FileHeader` 使用 `java.nio.file.attribute.FileTime`（API 26+），
+   因此 Android `minSdk = 26`（Android 8.0）。iOS 端 `yomu/native_archive` 通道仍返回 `UNSUPPORTED`。
 
 ## MOBI / AZW 解析约定
 

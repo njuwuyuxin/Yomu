@@ -61,7 +61,10 @@ android {
 
     defaultConfig {
         applicationId = "dev.yomu.app"
-        minSdk = flutter.minSdkVersion
+        // ADR 0016：junrar 8.x（RAR5 支持）在 FileHeader 里使用 java.nio.file.attribute.FileTime
+        // （API 26+），因此最低系统版本从 Flutter 默认的 24 提升到 26（Android 8.0）。
+        // 替代方案（预编译 libarchive AAR）会带来约 2.4 MB/ABI 的 .so 体积，故未采用。
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -128,10 +131,10 @@ dependencies {
     if (enableSelfUpdate) {
         implementation(project(":self_update_permission"))
     }
-    // ADR 0010: Android 原生 CB7 (7z/LZMA2) 与 CBR (RAR4) 解码依赖（零 NDK ABI 体积膨胀）。
+    // ADR 0010 / 0016: Android 原生 CB7 (7z/LZMA2) 与 CBR (RAR4/RAR5) 解码依赖（零 NDK ABI 体积膨胀）。
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
-    implementation("com.github.junrar:junrar:7.5.5")
+    implementation("com.github.junrar:junrar:8.1.2")
     // ADR 0012: Android 原生 SMB (v2/v3) 客户端（纯 JVM 字节码，零 NDK .so 增量）。
     implementation("com.hierynomus:smbj:0.13.0")
 }

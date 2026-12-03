@@ -2,10 +2,14 @@ package dev.komganative.komga_native
 
 import android.app.Activity
 import com.github.junrar.Archive
+import com.github.junrar.RarFormat
 import com.github.junrar.exception.CrcErrorException
 import com.github.junrar.exception.InitDeciphererFailedException
+import com.github.junrar.exception.UnsupportedDictionarySizeException
 import com.github.junrar.exception.UnsupportedRarEncryptedException
-import com.github.junrar.exception.UnsupportedRarV5Exception
+import com.github.junrar.exception.UnsupportedRarMethodException
+import com.github.junrar.exception.UnsupportedRarVersionException
+import com.github.junrar.exception.WrongPasswordException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.apache.commons.compress.PasswordRequiredException
@@ -16,10 +20,11 @@ import java.io.FileNotFoundException
 import java.util.concurrent.ExecutorService
 
 /**
- * Android 原生 CB7 (7z/LZMA2) 与 CBR (RAR4) 解码处理器（LMB-12，ADR 0010）。
+ * Android 原生 CB7 (7z/LZMA2) 与 CBR (RAR4/RAR5) 解码处理器（LMB-12，ADR 0010 / 0016）。
  *
  * - 7z / CB7：基于 Apache Commons Compress + Tukaani XZ，支持 LZMA/LZMA2、固实块与密码解密；
- * - RAR4 / CBR：基于 Junrar，支持单趟窗口解压与加密识别；
+ * - RAR4 / RAR5：基于 Junrar 8.x，支持单趟窗口解压、固实包跳读（`extractFile` 内部按序
+ *   `skipFile` + 回放）与头部/数据加密识别；
  * - 单趟 `extractWindow` 一次顺序遍历抽出多页，消除固实包 O(N^2) 解压退化。
  */
 class NativeArchiveHandler(
@@ -70,12 +75,17 @@ class NativeArchiveHandler(
                 activity.runOnUiThread {
                     result.error("INVALID_PASSWORD", e.message ?: "Password required", null)
                 }
+            } catch (e: WrongPasswordException) {
+                // RAR5：头部加密缺失/错误密码，或数据加密用错密码时由此抛出（junrar 8.x）。
+                activity.runOnUiThread {
+                    result.error("INVALID_PASSWORD", e.message ?: "Wrong archive password", null)
+                }
             } catch (e: UnsupportedRarEncryptedException) {
                 activity.runOnUiThread {
                     result.error("INVALID_PASSWORD", e.message ?: "Encrypted RAR", null)
                 }
             } catch (e: InitDeciphererFailedException) {
-                // RAR 加密头/数据用错了密码时，junrar 在这里就失败；它只可能出现在解密路径上。
+                // RAR4 加密头/数据用错了密码时，junrar 在这里就失败；它只可能出现在解密路径上。
                 activity.runOnUiThread {
                     result.error("INVALID_PASSWORD", e.message ?: "Wrong archive password", null)
                 }
@@ -84,9 +94,17 @@ class NativeArchiveHandler(
                 activity.runOnUiThread {
                     result.error("CORRUPTED", e.message ?: "CRC error", null)
                 }
-            } catch (e: UnsupportedRarV5Exception) {
+            } catch (e: UnsupportedRarVersionException) {
                 activity.runOnUiThread {
-                    result.error("UNSUPPORTED", "RAR5 compressed stream is not yet supported by junrar", null)
+                    result.error("UNSUPPORTED", e.message ?: "Unsupported RAR version", null)
+                }
+            } catch (e: UnsupportedRarMethodException) {
+                activity.runOnUiThread {
+                    result.error("UNSUPPORTED", e.message ?: "Unsupported RAR compression method", null)
+                }
+            } catch (e: UnsupportedDictionarySizeException) {
+                activity.runOnUiThread {
+                    result.error("UNSUPPORTED", e.message ?: "Unsupported RAR dictionary size", null)
                 }
             } catch (e: SecurityException) {
                 activity.runOnUiThread {
@@ -165,7 +183,10 @@ class NativeArchiveHandler(
                     ),
                 )
             }
-            return mapOf("format" to "rar4", "isSolid" to solid, "entries" to list)
+            // RAR5 的头部是 Rar5MainHeader，`mainHeader` 为 null（solid 只能靠 per-file 标志判定），
+            // 这里回传真实格式族，供 Dart 侧区分展示/日志。
+            val format = if (rar.format == RarFormat.RAR50) "rar5" else "rar4"
+            return mapOf("format" to format, "isSolid" to solid, "entries" to list)
         }
     }
 
