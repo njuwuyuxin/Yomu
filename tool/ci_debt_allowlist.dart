@@ -56,11 +56,10 @@ const Set<String> kProviderMaterialAllowlist = <String>{
 /// 存量 `providers/` 中误引 `material_ui` 的文件（已全部清零）。
 const Set<String> kLegacyProviderMaterialAllowlist = <String>{};
 
-/// 存量 `screens/` 与 `widgets/` 中捕获底层 `on Exception` / `on FileSystemException` 的文件。
-const Set<String> kLegacyUiRawExceptionAllowlist = <String>{
-  'apps/app/lib/src/screens/settings_screen.dart',
-  'apps/app/lib/src/widgets/curl_sheets.dart',
-  'apps/app/lib/src/widgets/page_curl.dart',
-  'apps/app/lib/src/widgets/reader_tall_page_tile.dart',
-  'apps/app/lib/src/widgets/remote_directory_picker_sheet.dart',
+/// 存量 `screens/` 与 `widgets/` 中捕获底层 `on Exception` / `on FileSystemException` 的按处计数棘轮表：
+/// 键为规范化路径，值为该文件当前允许的最大裸异常捕获处数（只减不增；清零后必须删除条目，禁止借文件豁免新增捕获）。
+const Map<String, int> kLegacyUiRawExceptionCaps = <String, int>{
+  'apps/app/lib/src/widgets/curl_sheets.dart': 1,
+  'apps/app/lib/src/widgets/page_curl.dart': 1,
+  'apps/app/lib/src/widgets/remote_directory_picker_sheet.dart': 1,
 };

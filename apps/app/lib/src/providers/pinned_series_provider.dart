@@ -15,10 +15,10 @@ final pinnedSeriesIdsForSourceProvider =
       if (sourceKey.isEmpty) {
         return Future<List<String>>.value(const <String>[]);
       }
-      final db = ref.watch(progressDatabaseProvider);
-      final sub = db.pinnedSeriesUpdates().listen((_) => ref.invalidateSelf());
+      final repo = ref.watch(pinnedSeriesRepositoryProvider);
+      final sub = repo.watchUpdates().listen((_) => ref.invalidateSelf());
       ref.onDispose(sub.cancel);
-      return db.pinnedSeries(sourceKey);
+      return repo.listIds(sourceKey);
     });
 
 /// 当前激活内容源下置顶的系列 id。
@@ -73,7 +73,7 @@ class PinnedSeriesController {
   Future<List<String>> currentIds({String? sourceKey}) async {
     final serverKey = _resolveKey(sourceKey);
     if (serverKey.isEmpty) return const <String>[];
-    return _ref.read(progressDatabaseProvider).pinnedSeries(serverKey);
+    return _ref.read(pinnedSeriesRepositoryProvider).listIds(serverKey);
   }
 
   Future<void> toggle(
@@ -84,7 +84,7 @@ class PinnedSeriesController {
     final serverKey = _resolveKey(sourceKey);
     if (serverKey.isEmpty) return;
     await _ref
-        .read(progressDatabaseProvider)
+        .read(pinnedSeriesRepositoryProvider)
         .setPinned(serverId: serverKey, seriesId: seriesId, pinned: pinned);
   }
 
@@ -92,7 +92,7 @@ class PinnedSeriesController {
     final serverKey = _resolveKey(sourceKey);
     if (serverKey.isEmpty) return;
     await _ref
-        .read(progressDatabaseProvider)
-        .replacePinnedSeries(serverKey, seriesIds);
+        .read(pinnedSeriesRepositoryProvider)
+        .replaceAll(serverKey, seriesIds);
   }
 }

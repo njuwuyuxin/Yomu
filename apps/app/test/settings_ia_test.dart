@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +9,10 @@ import 'package:yomu/l10n/app_localizations.dart';
 import 'package:yomu/l10n/l10n.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/data/reader_prefs_store.dart';
+import 'package:yomu/src/data/remote_mount/remote_staging_cache.dart';
 import 'package:yomu/src/data/settings_store.dart';
+import 'package:yomu/src/providers/cache_providers.dart';
+import 'package:yomu/src/providers/local_storage_provider.dart';
 import 'package:yomu/src/providers/reader_prefs_provider.dart';
 import 'package:yomu/src/providers/settings_provider.dart';
 import 'package:yomu/src/screens/settings_screen.dart';
@@ -175,5 +180,26 @@ void main() {
     await tester.tap(insightsTile);
     await tester.pumpAndSettle();
     expect(find.text('insights-page'), findsOneWidget);
+  });
+
+  test('clearOfflineCacheActionProvider 统一清理 HTTP 缓存与远程暂存区', () async {
+    final tempDir = Directory.systemTemp.createTempSync('yomu_clear_cache_');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final stagedFile = File('${tempDir.path}/root__book.pdf')
+      ..writeAsBytesSync(<int>[1, 2, 3, 4]);
+    final stagingCache = RemoteStagingCache(
+      directoryResolver: () async => tempDir,
+    );
+
+    final container = ProviderContainer(
+      overrides: <Override>[
+        remoteStagingCacheProvider.overrideWithValue(stagingCache),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    expect(stagedFile.existsSync(), isTrue);
+    await container.read(clearOfflineCacheActionProvider)();
+    expect(stagedFile.existsSync(), isFalse);
   });
 }

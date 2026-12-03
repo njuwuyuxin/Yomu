@@ -157,7 +157,8 @@ final class WifiSessionQuota {
 }
 
 /// 未提交暂存文件夹的生命周期与过期清理器（P2-1）：
-/// 防止客户端中途断连或放弃提交后，暂存图片在整个会话期间滞留磁盘。
+/// 防止客户端中途断连或放弃提交后，暂存图片在整个会话期间滞留磁盘，
+/// 同时保证单图上传（并发允许）与文件夹提交（独占互斥）绝不发生竞态。
 final class WifiStagedFolderTracker {
   WifiStagedFolderTracker({required this.ttl, required DateTime Function() now})
     : _now = now;
@@ -166,28 +167,48 @@ final class WifiStagedFolderTracker {
   final DateTime Function() _now;
   final Map<String, DateTime> _lastTouched = <String, DateTime>{};
   final Map<String, int> _inFlight = <String, int>{};
+  final Set<String> _committing = <String>{};
 
-  void enter(String folder) {
+  bool _isBusy(String folder) =>
+      (_inFlight[folder] ?? 0) > 0 || _committing.contains(folder);
+
+  /// 尝试进入单图上传阶段；若该文件夹正在提交导入中则返回 `false`。
+  bool tryEnterUpload(String folder) {
+    if (_committing.contains(folder)) return false;
     _inFlight[folder] = (_inFlight[folder] ?? 0) + 1;
     _lastTouched[folder] = _now();
+    return true;
   }
 
-  void leave(String folder, {bool committed = false}) {
+  /// 结束单图上传阶段。
+  void leaveUpload(String folder) {
     final next = (_inFlight[folder] ?? 1) - 1;
     if (next <= 0) {
       _inFlight.remove(folder);
     } else {
       _inFlight[folder] = next;
     }
-    if (committed) {
-      _lastTouched.remove(folder);
-    } else {
+    if (!_committing.contains(folder)) {
       _lastTouched[folder] = _now();
     }
   }
 
+  /// 尝试独占进入文件夹提交阶段；若仍有在途图片上传或重复提交正在进行，返回 `false`。
+  bool tryBeginCommit(String folder) {
+    if (_isBusy(folder)) return false;
+    _committing.add(folder);
+    _lastTouched[folder] = _now();
+    return true;
+  }
+
+  /// 结束文件夹提交阶段并移除该文件夹的暂存跟踪记录。
+  void endCommit(String folder) {
+    _committing.remove(folder);
+    _lastTouched.remove(folder);
+  }
+
   Future<bool> abort(Directory? staging, String folder) async {
-    if ((_inFlight[folder] ?? 0) > 0) return false;
+    if (_isBusy(folder)) return false;
     _lastTouched.remove(folder);
     if (staging == null) return false;
     final dir = Directory('${staging.path}/folders/$folder');
@@ -201,13 +222,12 @@ final class WifiStagedFolderTracker {
     final now = _now();
     final expired = <String>[
       for (final entry in _lastTouched.entries)
-        if ((_inFlight[entry.key] ?? 0) == 0 &&
-            now.difference(entry.value) >= ttl)
+        if (!_isBusy(entry.key) && now.difference(entry.value) >= ttl)
           entry.key,
     ];
     var removed = 0;
     for (final folder in expired) {
-      if ((_inFlight[folder] ?? 0) > 0) continue;
+      if (_isBusy(folder)) continue;
       _lastTouched.remove(folder);
       final dir = Directory('${staging.path}/folders/$folder');
       if (await dir.exists()) {
@@ -221,5 +241,6 @@ final class WifiStagedFolderTracker {
   void reset() {
     _lastTouched.clear();
     _inFlight.clear();
+    _committing.clear();
   }
 }

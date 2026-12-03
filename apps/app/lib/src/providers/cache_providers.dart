@@ -14,9 +14,6 @@ import 'package:yomu/src/data/sqlite_maintenance.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
-export 'package:yomu/src/data/cache/http_cache_database.dart'
-    show HttpCacheDownloadsDao;
-
 /// 内容缓存库（Drift，独立于进度库）。
 final Provider<HttpCacheDatabase> httpCacheDatabaseProvider =
     Provider<HttpCacheDatabase>((Ref ref) {

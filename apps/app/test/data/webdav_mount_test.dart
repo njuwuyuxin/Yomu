@@ -684,6 +684,120 @@ void main() {
         ),
       );
     });
+
+    test('parseWebDavContentRange 严格解析 Content-Range 边界与非法头', () {
+      expect(parseWebDavContentRange('bytes 0-99/1000'), (
+        start: 0,
+        end: 99,
+        total: 1000,
+      ));
+      expect(parseWebDavContentRange('BYTES 10-19/*'), (
+        start: 10,
+        end: 19,
+        total: null,
+      ));
+      expect(parseWebDavContentRange('bytes */1000'), isNull);
+      expect(parseWebDavContentRange('bytes 50-40/100'), isNull);
+      expect(parseWebDavContentRange('bytes 0-100/100'), isNull);
+      expect(parseWebDavContentRange('items 0-9/10'), isNull);
+    });
+
+    test('HTTP 206 校验 Content-Range：错位区间/缺失头/截断响应体均拒绝，合法 EOF 截断放行', () async {
+      final payload = Uint8List.fromList(List<int>.generate(100, (i) => i));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((HttpRequest req) async {
+        final path = req.uri.path;
+        if (path == '/wrong-offset') {
+          req.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-9/100')
+            ..add(payload.sublist(0, 10));
+          await req.response.close();
+          return;
+        }
+        if (path == '/missing-header') {
+          req.response
+            ..statusCode = HttpStatus.partialContent
+            ..add(payload.sublist(0, 10));
+          await req.response.close();
+          return;
+        }
+        if (path == '/truncated-range') {
+          req.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-4/100')
+            ..add(payload.sublist(0, 5));
+          await req.response.close();
+          return;
+        }
+        if (path == '/short-body') {
+          req.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-9/100')
+            ..add(payload.sublist(0, 5));
+          await req.response.close();
+          return;
+        }
+        if (path == '/eof-clamp') {
+          req.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 90-99/100')
+            ..add(payload.sublist(90, 100));
+          await req.response.close();
+          return;
+        }
+        req.response.statusCode = HttpStatus.notFound;
+        await req.response.close();
+      });
+
+      final bridge = WebDavMountBridge(
+        credentials: MountCredentialStore.inMemory(),
+      );
+      final cfg = WebDavMountConfig(
+        primaryUrl: 'http://127.0.0.1:${server.port}',
+      );
+      final root = MountedExternalRoot(
+        id: 'root_206_check',
+        displayName: 'ProxyTest',
+        uriOrBookmark: cfg.toCanonicalUri(),
+        kind: ExternalRootKind.webdav,
+        configJson: cfg.toJsonString(),
+      );
+
+      for (final (path, offset, len) in <(String, int, int)>[
+        ('/wrong-offset', 10, 10),
+        ('/missing-header', 0, 10),
+        ('/truncated-range', 0, 10),
+        ('/short-body', 0, 10),
+      ]) {
+        await expectLater(
+          bridge.readFileRange(
+            'http://127.0.0.1:${server.port}$path',
+            offset,
+            len,
+            root: root,
+          ),
+          throwsA(
+            isA<ExternalRootException>().having(
+              (e) => e.kind,
+              'kind',
+              ExternalRootErrorKind.ioError,
+            ),
+          ),
+          reason: 'Expected $path to reject invalid 206 Content-Range',
+        );
+      }
+
+      // 请求越过文件尾时，服务端合法将 end 裁剪至 total - 1 并返回完整末尾字节。
+      final tail = await bridge.readFileRange(
+        'http://127.0.0.1:${server.port}/eof-clamp',
+        90,
+        100,
+        root: root,
+      );
+      expect(tail, payload.sublist(90, 100));
+    });
   });
 }
 

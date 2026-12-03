@@ -16,6 +16,26 @@ ExternalRootErrorKind mapWebDavHttpStatus(int code) => switch (code) {
   _ => ExternalRootErrorKind.ioError,
 };
 
+final RegExp _webDavContentRangePattern = RegExp(
+  r'^bytes\s+(\d+)-(\d+)/(\d+|\*)$',
+  caseSensitive: false,
+);
+
+/// 解析 RFC 9110 `Content-Range: bytes <start>-<end>/<total|*>` 响应头。
+///
+/// 遇到缺失、格式非法、`end < start` 或 `total <= end` 时一律返回 `null`。
+({int start, int end, int? total})? parseWebDavContentRange(String header) {
+  final match = _webDavContentRangePattern.firstMatch(header.trim());
+  if (match == null) return null;
+  final start = int.tryParse(match.group(1)!);
+  final end = int.tryParse(match.group(2)!);
+  final totalRaw = match.group(3)!;
+  final total = totalRaw == '*' ? null : int.tryParse(totalRaw);
+  if (start == null || end == null || start < 0 || end < start) return null;
+  if (totalRaw != '*' && (total == null || total <= end)) return null;
+  return (start: start, end: end, total: total);
+}
+
 int? parseWebDavContentRangeTotal(String header) {
   final slash = header.lastIndexOf('/');
   if (slash < 0 || slash + 1 >= header.length) return null;

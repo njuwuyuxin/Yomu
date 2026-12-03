@@ -788,6 +788,63 @@ void main() {
       expect(await dbB.mountedRootById('root-v7'), isNotNull);
     });
 
+    test('旧库尚未存在、路径返回 null 或为空白占位文件时绝不提前落标，旧库就绪后自动补迁保留原书 ID', () async {
+      final legacyFile = File('${tempDir.path}/delayed_legacy.sqlite');
+      final catalogFile = File('${tempDir.path}/delayed_catalog.sqlite');
+
+      // 1) 路径解析暂时返回 null -> 不落完成标记
+      final openNull = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => null,
+      );
+      expect(
+        await openNull.select(openNull.localCatalogMetaRows).get(),
+        isEmpty,
+      );
+      await openNull.close();
+
+      // 2) 旧库文件尚未懒创建（!existsSync）-> 不落完成标记
+      expect(legacyFile.existsSync(), isFalse);
+      final openMissing = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => legacyFile.path,
+      );
+      expect(
+        await openMissing.select(openMissing.localCatalogMetaRows).get(),
+        isEmpty,
+      );
+      await openMissing.close();
+
+      // 3) 旧库文件刚被创建尚无任何表（0 字节占位）-> 不落完成标记
+      legacyFile.createSync();
+      final openEmptyFile = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => legacyFile.path,
+      );
+      expect(
+        await openEmptyFile.select(openEmptyFile.localCatalogMetaRows).get(),
+        isEmpty,
+      );
+      await openEmptyFile.close();
+
+      // 4) 旧库就绪后再次冷启动 -> 正常迁移全部旧书与挂载根，并原子写入完成标记
+      _seedV7(legacyFile);
+      final openReady = LocalCatalogDatabase(
+        NativeDatabase(catalogFile),
+        legacyProgressDbPath: () => legacyFile.path,
+      );
+      addTearDown(openReady.close);
+      expect(await openReady.localBookRowById('local:b-v4'), isNotNull);
+      expect(await openReady.mountedRootById('root-v7'), isNotNull);
+      final meta = await openReady.select(openReady.localCatalogMetaRows).get();
+      expect(
+        meta.any(
+          (r) => r.key == kLegacyProgressMigratedMetaKey && r.value == '1',
+        ),
+        isTrue,
+      );
+    });
+
     test('Drift schema dump 快照（ProgressDatabase v9 / LocalCatalogDatabase v2 / HttpCacheDatabase v9）与运行时一致', () async {
       void verifySnapshot(
         String path,

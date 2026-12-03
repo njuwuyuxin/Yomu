@@ -173,7 +173,12 @@ Future<void> _tryTruncateWal(DatabaseConnectionUser db) async {
     if (mode == 'wal') {
       await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
     }
-  } on Exception {
+  } on Exception catch (error) {
     // 非 WAL 模式或被短暂占用时安全忽略。
+    AppLogger.instance.debug(
+      'SqliteMaintenance',
+      'wal checkpoint truncate skipped',
+      error: error,
+    );
   }
 }

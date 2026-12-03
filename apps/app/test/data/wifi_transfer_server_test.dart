@@ -656,5 +656,91 @@ void main() {
       quota.leaveUpload(generation: quota.generation);
       expect(quota.activeUploads, 0);
     });
+
+    test('图片正在流式上传时并发 commit-folder 返回 409 且不删目录，待上传完成后可完整提交', () async {
+      final urls = await server.start(
+        bindAddress: InternetAddress.loopbackIPv4,
+        preferredPort: 0,
+      );
+      final base = Uri.parse(urls.single);
+
+      // 1) 先传完第 1 页
+      final p1Req = await client.postUrl(
+        base.resolve('/api/upload-image?folder=RaceCommit&name=01.png'),
+      );
+      p1Req.add(_fakePng(800, 1200));
+      final p1Res = await p1Req.close();
+      await p1Res.drain<void>();
+      expect(p1Res.statusCode, HttpStatus.ok);
+
+      // 2) 启动第 2 页流式上传但只发一半，保持连接在途
+      final p2Bytes = _fakePng(800, 1200);
+      final p2Req = await client.postUrl(
+        base.resolve('/api/upload-image?folder=RaceCommit&name=02.png'),
+      );
+      p2Req.contentLength = p2Bytes.length;
+      p2Req.add(p2Bytes.sublist(0, 12));
+      await p2Req.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      // 3) 此时抢先发 commit-folder：必须被 409 folder_busy 拦截，不能导入半截页也不能删目录
+      final earlyCommitReq = await client.postUrl(
+        base.resolve('/api/commit-folder?folder=RaceCommit'),
+      );
+      final earlyCommitRes = await earlyCommitReq.close();
+      final earlyJson = jsonDecode(
+        await utf8.decodeStream(earlyCommitRes),
+      ) as Map<String, Object?>;
+      expect(earlyCommitRes.statusCode, HttpStatus.conflict);
+      expect(earlyJson['error'], 'folder_busy');
+      expect((await db.queryLocalSeries()).items, isEmpty);
+
+      // 4) 补齐第 2 页剩余字节并完成上传
+      p2Req.add(p2Bytes.sublist(12));
+      final p2Res = await p2Req.close();
+      await p2Res.drain<void>();
+      expect(p2Res.statusCode, HttpStatus.ok);
+
+      // 5) 所有图片上传完成后再 commit-folder：2 页完整入库
+      final okCommitReq = await client.postUrl(
+        base.resolve('/api/commit-folder?folder=RaceCommit'),
+      );
+      final okCommitRes = await okCommitReq.close();
+      final okJson = jsonDecode(
+        await utf8.decodeStream(okCommitRes),
+      ) as Map<String, Object?>;
+      expect(okCommitRes.statusCode, HttpStatus.ok);
+      expect(okJson['ok'], isTrue);
+      expect(okJson['importedCount'], 1);
+
+      final series = (await db.queryLocalSeries()).items.single;
+      final books = await db.queryLocalSeriesBooks(series.id);
+      expect(books.items.single.pagesCount, 2);
+    });
+
+    test('WifiStagedFolderTracker 提交期间独占互斥，拒绝并发上传、重复提交、中止与过期清理', () async {
+      var clock = DateTime.utc(2026, 12, 3, 10);
+      final tracker = WifiStagedFolderTracker(
+        ttl: const Duration(minutes: 5),
+        now: () => clock,
+      );
+
+      expect(tracker.tryEnterUpload('Vol1'), isTrue);
+      expect(tracker.tryBeginCommit('Vol1'), isFalse);
+      expect(await tracker.abort(sandboxTemp, 'Vol1'), isFalse);
+
+      tracker.leaveUpload('Vol1');
+      expect(tracker.tryBeginCommit('Vol1'), isTrue);
+      expect(tracker.tryBeginCommit('Vol1'), isFalse);
+      expect(tracker.tryEnterUpload('Vol1'), isFalse);
+      expect(await tracker.abort(sandboxTemp, 'Vol1'), isFalse);
+
+      clock = clock.add(const Duration(minutes: 10));
+      expect(await tracker.sweepExpired(sandboxTemp), 0);
+
+      tracker.endCommit('Vol1');
+      expect(tracker.tryEnterUpload('Vol1'), isTrue);
+      tracker.leaveUpload('Vol1');
+    });
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:komga_api/komga_api.dart' show ServerCertificate, TlsTrust;
@@ -288,7 +289,14 @@ final class WebDavClient {
       expectPartialContent: true,
       maxBodyBytes: length + 64 * 1024,
     );
-    if (resp.statusCode == 206) return resp.body;
+    if (resp.statusCode == 206) {
+      return _verifyPartialContentResponse(
+        resp: resp,
+        fileUri: fileUri,
+        requestedStart: offset,
+        requestedEnd: endByte,
+      );
+    }
     if (resp.statusCode == 416) return Uint8List(0);
     if (resp.statusCode == 200) {
       if (offset >= resp.body.length) return Uint8List(0);
@@ -301,5 +309,53 @@ final class WebDavClient {
       mapWebDavHttpStatus(resp.statusCode),
       'Range GET ${fileUri.path} failed with HTTP ${resp.statusCode}',
     );
+  }
+
+  Uint8List _verifyPartialContentResponse({
+    required WebDavHttpResponse resp,
+    required Uri fileUri,
+    required int requestedStart,
+    required int requestedEnd,
+  }) {
+    final rawHeader = resp.headers.value(HttpHeaders.contentRangeHeader);
+    if (rawHeader == null || rawHeader.trim().isEmpty) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.ioError,
+        'HTTP 206 for ${fileUri.path} missing Content-Range header',
+      );
+    }
+    final parsed = parseWebDavContentRange(rawHeader);
+    if (parsed == null) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.ioError,
+        'HTTP 206 for ${fileUri.path} returned invalid Content-Range: $rawHeader',
+      );
+    }
+    if (parsed.start != requestedStart || parsed.end > requestedEnd) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.ioError,
+        'HTTP 206 Content-Range mismatch for ${fileUri.path}: '
+        'requested $requestedStart-$requestedEnd, got ${parsed.start}-${parsed.end}',
+      );
+    }
+    if (parsed.total != null) {
+      final expectedEnd = math.min(requestedEnd, parsed.total! - 1);
+      if (parsed.end != expectedEnd) {
+        throw ExternalRootException(
+          ExternalRootErrorKind.ioError,
+          'HTTP 206 Content-Range truncated for ${fileUri.path}: '
+          'expected end $expectedEnd, got ${parsed.end}/${parsed.total}',
+        );
+      }
+    }
+    final expectedBytes = parsed.end - parsed.start + 1;
+    if (resp.body.length != expectedBytes) {
+      throw ExternalRootException(
+        ExternalRootErrorKind.ioError,
+        'HTTP 206 body length mismatch for ${fileUri.path}: '
+        'expected $expectedBytes bytes, got ${resp.body.length}',
+      );
+    }
+    return resp.body;
   }
 }

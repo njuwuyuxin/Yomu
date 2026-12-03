@@ -95,14 +95,20 @@ final class RemoteStagingCache {
     final totalLen = (knownSizeBytes != null && knownSizeBytes > 0)
         ? knownSizeBytes
         : await bridge.fileLength(remoteUri, root: root);
+    if (totalLen == null || totalLen <= 0) {
+      throw ArchiveException(
+        ArchiveErrorKind.ioError,
+        'Unable to determine remote file length: $remoteUri',
+      );
+    }
 
     final part = File('${target.path}.part');
     final sink = part.openWrite();
+    var sinkClosed = false;
     try {
       var offset = 0;
-      while (true) {
-        if (totalLen != null && offset >= totalLen) break;
-        final remaining = totalLen != null ? (totalLen - offset) : chunkBytes;
+      while (offset < totalLen) {
+        final remaining = totalLen - offset;
         final toRead = remaining < chunkBytes ? remaining : chunkBytes;
         final chunk = await bridge.readFileRange(
           remoteUri,
@@ -110,23 +116,38 @@ final class RemoteStagingCache {
           toRead,
           root: root,
         );
-        if (chunk == null) {
+        if (chunk == null || chunk.isEmpty) {
           throw ArchiveException(
             ArchiveErrorKind.ioError,
-            'Failed to stream remote file: $remoteUri',
+            'Incomplete remote staging ($offset/$totalLen bytes): $remoteUri',
           );
         }
-        if (chunk.isEmpty) break;
+        if (offset + chunk.length > totalLen) {
+          throw ArchiveException(
+            ArchiveErrorKind.ioError,
+            'Remote staging exceeded expected length ($totalLen bytes): $remoteUri',
+          );
+        }
         sink.add(chunk);
         offset += chunk.length;
-        if (totalLen == null && chunk.length < toRead) break;
       }
       await sink.flush();
       await sink.close();
+      sinkClosed = true;
+
+      final partLength = await part.length();
+      if (partLength != totalLen) {
+        throw ArchiveException(
+          ArchiveErrorKind.ioError,
+          'Staged file size mismatch ($partLength != $totalLen): $remoteUri',
+        );
+      }
       if (await target.exists()) await target.delete();
       await part.rename(target.path);
     } on Object {
-      await sink.close();
+      if (!sinkClosed) {
+        await sink.close();
+      }
       if (await part.exists()) {
         try {
           await part.delete();

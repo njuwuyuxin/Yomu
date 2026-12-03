@@ -262,14 +262,7 @@ class SettingsScreen extends ConsumerWidget {
 /// 清空被动浏览缓存与远程非 Range 归档暂存区（不含已整本下载的书与页图）。
 Future<void> _clearCache(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  await ref.read(httpCacheProvider).clear();
-  try {
-    await ref.read(remoteStagingCacheProvider).clearAll();
-  } on Exception {
-    // 测试/无原生目录权限环境下安全跳过暂存目录清理。
-  }
-  ref.invalidate(cacheUsageProvider);
-  ref.invalidate(localStorageBreakdownProvider);
+  await ref.read(clearOfflineCacheActionProvider)();
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(l10n.offlineContentCleared)));

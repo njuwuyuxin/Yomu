@@ -7,11 +7,6 @@ import 'package:yomu/src/providers/library_providers.dart';
 import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-export 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
-export 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
-export 'package:yomu/src/providers/source_registry_provider.dart'
-    show remoteBookOfflineSaverProvider;
-
 /// 网盘挂载凭据安全存储 Provider（测试可覆盖注入内存实现）。
 final Provider<MountCredentialStore> mountCredentialStoreProvider =
     Provider<MountCredentialStore>((Ref _) => MountCredentialStore());

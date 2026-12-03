@@ -222,5 +222,120 @@ void main() {
       await smallCache.clearRoot(root.id);
       expect(stagingDir.listSync().whereType<File>(), isEmpty);
     });
+
+    test('远程暂存遇到短读/空块或未知长度时立即报错清理 .part，不落盘截断文件', () async {
+      final tempDir = Directory.systemTemp.createTempSync('yomu_rm08_short_');
+      final stagingDir = Directory('${tempDir.path}/staging')..createSync();
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final fullBytes = Uint8List.fromList(List<int>.filled(4096, 0x41));
+      final bridge = _ShortReadBridge(<String, Uint8List>{
+        'https://nas/Books/Short.pdf': fullBytes,
+      }, truncateAfter: 1500);
+      const root = MountedExternalRoot(
+        id: 'root_short_stage',
+        displayName: 'NAS',
+        uriOrBookmark: 'https://nas',
+        kind: ExternalRootKind.webdav,
+      );
+      final cache = RemoteStagingCache(
+        directoryResolver: () async => stagingDir,
+        chunkBytes: 1024,
+      );
+
+      // 1) 短读截断（1500 / 4096 后返回空块）必须抛错，且不能留下任何目标或 .part 文件
+      await expectLater(
+        cache.ensureStaged(
+          bridge: bridge,
+          root: root,
+          bookId: 'local:b_short',
+          remoteUri: 'https://nas/Books/Short.pdf',
+          extension: 'pdf',
+          knownSizeBytes: fullBytes.length,
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(stagingDir.listSync().whereType<File>(), isEmpty);
+
+      // 2) 未知文件长度（knownSizeBytes=null 且 fileLength=null）同样拒绝落盘
+      await expectLater(
+        cache.ensureStaged(
+          bridge: bridge,
+          root: root,
+          bookId: 'local:b_unknown',
+          remoteUri: 'https://nas/Books/Unknown.pdf',
+          extension: 'pdf',
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(stagingDir.listSync().whereType<File>(), isEmpty);
+
+      // 3) 恢复完整读取（即便每次返回子分片 512B < chunkBytes=1024）也必须拼齐 4096B 并落盘
+      bridge
+        ..truncateAfter = null
+        ..maxReplyBytes = 512;
+      final staged = await cache.ensureStaged(
+        bridge: bridge,
+        root: root,
+        bookId: 'local:b_short',
+        remoteUri: 'https://nas/Books/Short.pdf',
+        extension: 'pdf',
+        knownSizeBytes: fullBytes.length,
+      );
+      expect(staged.lengthSync(), fullBytes.length);
+      expect(staged.readAsBytesSync(), fullBytes);
+    });
   });
+}
+
+final class _ShortReadBridge implements ExternalRootsBridge {
+  _ShortReadBridge(this.files, {this.truncateAfter});
+
+  final Map<String, Uint8List> files;
+  int? truncateAfter;
+  int? maxReplyBytes;
+
+  @override
+  Future<MountedExternalRoot?> pickDirectory() async => null;
+
+  @override
+  Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async =>
+      const <ExternalTreeEntry>[];
+
+  @override
+  Future<bool> checkPermission(MountedExternalRoot root) async => true;
+
+  @override
+  Future<bool> ensureNomedia(MountedExternalRoot root) async => false;
+
+  @override
+  Future<int?> fileLength(String uri, {MountedExternalRoot? root}) async =>
+      files[uri]?.length;
+
+  @override
+  Future<Uint8List?> readFileRange(
+    String uri,
+    int offset,
+    int length, {
+    MountedExternalRoot? root,
+  }) async {
+    final data = files[uri];
+    if (data == null) return null;
+    final limit = truncateAfter ?? data.length;
+    if (offset >= limit) return Uint8List(0);
+    final reqLen = maxReplyBytes != null && maxReplyBytes! < length
+        ? maxReplyBytes!
+        : length;
+    final end = (offset + reqLen).clamp(offset, limit);
+    return Uint8List.fromList(Uint8List.sublistView(data, offset, end));
+  }
+
+  @override
+  Future<bool> triggerCloudDownload(
+    String uri, {
+    MountedExternalRoot? root,
+  }) async => false;
+
+  @override
+  Future<void> releasePermission(MountedExternalRoot root) async {}
 }

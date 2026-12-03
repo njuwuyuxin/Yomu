@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
+import 'package:yomu/src/data/progress/pinned_series_repository.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
 import 'package:yomu/src/data/progress/progress_store.dart';
 import 'package:yomu/src/data/progress/progress_sync_service.dart';
@@ -17,9 +18,6 @@ import 'package:yomu/src/providers/source_registry_provider.dart';
 import 'package:yomu/src/session/session_controller.dart';
 import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_sync/yomu_sync.dart';
-
-export 'package:yomu/src/data/progress/progress_database.dart'
-    show ProgressUserDao;
 
 /// 本地用户资产数据库（Drift）。
 final Provider<ProgressDatabase> progressDatabaseProvider =
@@ -102,6 +100,12 @@ LazyDatabase _openLocalCatalogConnection() {
 final Provider<ProgressStore> progressStoreProvider = Provider<ProgressStore>(
   (Ref ref) => DriftProgressStore(ref.watch(progressDatabaseProvider)),
 );
+
+/// 置顶系列持久化仓储（组合根装配，屏蔽底层 `ProgressDatabase` / `ProgressUserDao`）。
+final Provider<PinnedSeriesRepository> pinnedSeriesRepositoryProvider =
+    Provider<PinnedSeriesRepository>(
+      (Ref ref) => PinnedSeriesRepository(ref.watch(progressDatabaseProvider)),
+    );
 
 /// 服务器移除时触发的内存清理回调注册表（单向解耦：`SessionController` 仅广播，
 /// `progressSyncProvider` 注册清理动作，避免循环依赖且不受 Riverpod 3 监听暂停影响）。

@@ -158,7 +158,16 @@ Future<int> handleWifiImageUpload({
     return 0;
   }
   final dest = File('${staging.path}/folders/$folder/$relPath');
-  stagedFolders.enter(folder);
+  if (!stagedFolders.tryEnterUpload(folder)) {
+    await drainUpToLimit(request);
+    await writeWifiJson(
+      request.response,
+      HttpStatus.conflict,
+      const <String, Object?>{'ok': false, 'error': 'folder_committing'},
+      closeConnection: true,
+    );
+    return 0;
+  }
   try {
     final received = await writeStreamToFileWithLimit(
       request,
@@ -182,7 +191,7 @@ Future<int> handleWifiImageUpload({
     );
     return 0;
   } finally {
-    stagedFolders.leave(folder);
+    stagedFolders.leaveUpload(folder);
   }
 }
 
@@ -196,22 +205,32 @@ Future<int> handleWifiCommitFolder({
   final folder = sanitizeWifiSegment(
     request.uri.queryParameters['folder']?.trim() ?? 'Uploaded Comic',
   );
-  emit(folder, WifiTransferEventKind.receiving);
-  final dir = staging == null
-      ? null
-      : Directory('${staging.path}/folders/$folder');
-  if (dir == null || !await dir.exists()) {
-    emit(folder, WifiTransferEventKind.failed, errorDetail: 'not_found');
+  if (!stagedFolders.tryBeginCommit(folder)) {
     await writeWifiJson(
       request.response,
-      HttpStatus.notFound,
-      const <String, Object?>{'ok': false, 'error': 'folder_not_found'},
+      HttpStatus.conflict,
+      const <String, Object?>{'ok': false, 'error': 'folder_busy'},
     );
     return 0;
   }
 
-  stagedFolders.enter(folder);
+  final dir = staging == null
+      ? null
+      : Directory('${staging.path}/folders/$folder');
+  var shouldCleanup = false;
   try {
+    emit(folder, WifiTransferEventKind.receiving);
+    if (dir == null || !await dir.exists()) {
+      emit(folder, WifiTransferEventKind.failed, errorDetail: 'not_found');
+      await writeWifiJson(
+        request.response,
+        HttpStatus.notFound,
+        const <String, Object?>{'ok': false, 'error': 'folder_not_found'},
+      );
+      return 0;
+    }
+    shouldCleanup = true;
+
     final result = await importer.importDirectory(dir.path);
     if (result.importedCount > 0) {
       emit(
@@ -236,8 +255,10 @@ Future<int> handleWifiCommitFolder({
     );
     return 0;
   } finally {
-    await tryDeleteImportDir(dir);
-    stagedFolders.leave(folder, committed: true);
+    if (shouldCleanup && dir != null) {
+      await tryDeleteImportDir(dir);
+    }
+    stagedFolders.endCommit(folder);
   }
 }
 

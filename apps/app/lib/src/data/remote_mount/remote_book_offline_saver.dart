@@ -99,19 +99,30 @@ final class RemoteBookOfflineSaver {
     await destDir.create(recursive: true);
 
     var totalBytes = 0;
-    for (final p in pages) {
-      final ext = _imageExtension(p.mediaType, p.entryName);
-      final fileName = 'page_${p.number.toString().padLeft(4, '0')}.$ext';
-      final destFile = File('${destDir.path}/$fileName');
-      final partFile = File('${destFile.path}.part');
-      final len = await _streamRemoteToFile(
-        remoteUri: p.entryName,
-        root: root,
-        destPart: partFile,
-        destFinal: destFile,
-        knownSizeBytes: p.uncompressedSize > 0 ? p.uncompressedSize : null,
-      );
-      totalBytes += len;
+    try {
+      for (final p in pages) {
+        final ext = _imageExtension(p.mediaType, p.entryName);
+        final fileName = 'page_${p.number.toString().padLeft(4, '0')}.$ext';
+        final destFile = File('${destDir.path}/$fileName');
+        final partFile = File('${destFile.path}.part');
+        final len = await _streamRemoteToFile(
+          remoteUri: p.entryName,
+          root: root,
+          destPart: partFile,
+          destFinal: destFile,
+          knownSizeBytes: p.uncompressedSize > 0 ? p.uncompressedSize : null,
+        );
+        totalBytes += len;
+      }
+    } on Object {
+      if (await destDir.exists()) {
+        try {
+          await destDir.delete(recursive: true);
+        } on FileSystemException {
+          // 忽略失败后的残留目录清理异常。
+        }
+      }
+      rethrow;
     }
 
     await _db.transaction(() async {
@@ -143,14 +154,22 @@ final class RemoteBookOfflineSaver {
     required File destFinal,
     required int? knownSizeBytes,
   }) async {
-    final totalLen =
-        knownSizeBytes ?? await _bridge.fileLength(remoteUri, root: root);
+    final totalLen = (knownSizeBytes != null && knownSizeBytes > 0)
+        ? knownSizeBytes
+        : await _bridge.fileLength(remoteUri, root: root);
+    if (totalLen == null || totalLen <= 0) {
+      throw ArchiveException(
+        ArchiveErrorKind.ioError,
+        'Unable to determine remote file length: $remoteUri',
+      );
+    }
+
     final sink = destPart.openWrite();
+    var sinkClosed = false;
     var written = 0;
     try {
-      while (true) {
-        if (totalLen != null && written >= totalLen) break;
-        final remaining = totalLen != null ? (totalLen - written) : chunkBytes;
+      while (written < totalLen) {
+        final remaining = totalLen - written;
         final toRead = remaining < chunkBytes ? remaining : chunkBytes;
         final chunk = await _bridge.readFileRange(
           remoteUri,
@@ -158,24 +177,39 @@ final class RemoteBookOfflineSaver {
           toRead,
           root: root,
         );
-        if (chunk == null) {
+        if (chunk == null || chunk.isEmpty) {
           throw ArchiveException(
             ArchiveErrorKind.ioError,
-            'Unable to download remote file: $remoteUri',
+            'Incomplete remote download ($written/$totalLen bytes): $remoteUri',
           );
         }
-        if (chunk.isEmpty) break;
+        if (written + chunk.length > totalLen) {
+          throw ArchiveException(
+            ArchiveErrorKind.ioError,
+            'Remote download exceeded expected length ($totalLen bytes): $remoteUri',
+          );
+        }
         sink.add(chunk);
         written += chunk.length;
-        if (totalLen == null && chunk.length < toRead) break;
       }
       await sink.flush();
       await sink.close();
+      sinkClosed = true;
+
+      final partLength = await destPart.length();
+      if (partLength != totalLen) {
+        throw ArchiveException(
+          ArchiveErrorKind.ioError,
+          'Downloaded file size mismatch ($partLength != $totalLen): $remoteUri',
+        );
+      }
       if (await destFinal.exists()) await destFinal.delete();
       await destPart.rename(destFinal.path);
       return written;
     } on Object {
-      await sink.close();
+      if (!sinkClosed) {
+        await sink.close();
+      }
       if (await destPart.exists()) {
         try {
           await destPart.delete();

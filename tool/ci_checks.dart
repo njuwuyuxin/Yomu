@@ -127,12 +127,13 @@ List<String> _checkUiLayerRules() {
           'package:yomu/src/data/cache/',
           'package:yomu/src/data/progress/',
           'package:yomu/src/data/local/',
+          'package:yomu/src/data/remote_mount/',
         ],
         allowed: const <String>[
-          // 仅放行不含数据库/DAO/IO 副作用的纯视图模型文件；严禁放行 *_tables.dart / *_dao.dart / *_database.dart / *_repository.dart。
+          // 仅放行不含数据库/DAO/IO 副作用的纯视图模型文件；严禁放行 *_tables.dart / *_dao.dart / *_database.dart / *_repository.dart / remote_mount 传输与存储层。
           'package:yomu/src/data/local/mounted_root_summary.dart',
         ],
-        reason: 'UI 不得直接依赖或转出 Drift、缓存/进度/本地编目数据库或 DAO，请经由 Provider 暴露纯领域/视图模型',
+        reason: 'UI 不得直接依赖或转出 Drift、缓存/进度/本地编目/网盘挂载数据层或 DAO，请经由 Provider 暴露纯领域/视图模型',
       ),
     );
     violations.addAll(
@@ -147,6 +148,69 @@ List<String> _checkUiLayerRules() {
   return violations;
 }
 
+const Set<String> _providerExportableRemoteMountFiles = <String>{
+  // 仅放行纯配置值对象（无安全存储/网络/磁盘 IO），禁止转出凭据存储、缓存、传输或离线保存器。
+  'package:yomu/src/data/remote_mount/remote_mount_config.dart',
+};
+
+/// 检查单个 Provider 文件的 import/export 指令边界（供门禁与单测共用）。
+List<String> scanProviderDirectiveViolations(String source, String norm) {
+  final violations = <String>[];
+  final directives = scanDartDirectives(source);
+
+  final dbAllowed =
+      kProviderCompositionRootAllowlist.contains(norm) ||
+      kLegacyProviderDbAccessAllowlist.contains(norm);
+  final materialAllowed =
+      kProviderMaterialAllowlist.contains(norm) ||
+      kLegacyProviderMaterialAllowlist.contains(norm);
+
+  for (final d in directives) {
+    if (d.keyword == 'part') continue;
+    final isDbOrDao =
+        d.uri.contains('package:drift/') ||
+        d.uri.endsWith('_database.dart') ||
+        d.uri.endsWith('_dao.dart');
+    if (isDbOrDao && (d.keyword == 'export' || !dbAllowed)) {
+      final detail = d.keyword == 'export'
+          ? '（即使是组合根也禁止通过 export 将数据库/DAO/Drift 泄漏给上层）'
+          : '（请通过 Repository 访问数据，不要绕过仓储层直连数据库/DAO）';
+      violations.add(
+        '$norm:${d.line} 禁止 Provider ${d.keyword} ${d.uri}$detail',
+      );
+    }
+
+    if (d.keyword == 'export') {
+      if (d.uri.contains('package:yomu/src/data/cache/')) {
+        violations.add(
+          '$norm:${d.line} 禁止 Provider export ${d.uri}（不要把缓存数据层转出给 UI）',
+        );
+      }
+      if (d.uri.contains('package:yomu/src/data/remote_mount/') &&
+          !_providerExportableRemoteMountFiles.contains(d.uri)) {
+        violations.add(
+          '$norm:${d.line} 禁止 Provider export ${d.uri}'
+          '（禁止把网盘凭据存储/缓存/传输层转出给 UI，仅允许按需暴露纯配置值对象）',
+        );
+      }
+    }
+
+    final isUiOrL10n =
+        d.uri.contains('package:material_ui/') ||
+        d.uri.contains('package:flutter/material.dart') ||
+        d.uri.contains('package:flutter/widgets.dart') ||
+        d.uri.contains('package:flutter/cupertino.dart') ||
+        d.uri.endsWith('app_localizations.dart');
+    if (isUiOrL10n && !materialAllowed) {
+      violations.add(
+        '$norm:${d.line} 禁止 Provider ${d.keyword} ${d.uri}'
+        '（对话框、UI 组件与本地化文案请放在 screens/ 或 widgets/，不要混入 providers/）',
+      );
+    }
+  }
+  return violations;
+}
+
 List<String> _checkProviderLayerRules() {
   const dir = 'apps/app/lib/src/providers';
   final directory = Directory(dir);
@@ -157,41 +221,9 @@ List<String> _checkProviderLayerRules() {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     if (_isGeneratedDart(entity.path)) continue;
     final norm = _normPath(entity.path);
-    final directives = scanDartDirectives(entity.readAsStringSync());
-
-    final dbAllowed =
-        kProviderCompositionRootAllowlist.contains(norm) ||
-        kLegacyProviderDbAccessAllowlist.contains(norm);
-    final materialAllowed =
-        kProviderMaterialAllowlist.contains(norm) ||
-        kLegacyProviderMaterialAllowlist.contains(norm);
-
-    for (final d in directives) {
-      if (d.keyword == 'part') continue;
-      final isDbOrDao =
-          d.uri.contains('package:drift/') ||
-          d.uri.endsWith('_database.dart') ||
-          d.uri.endsWith('_dao.dart');
-      if (isDbOrDao && !dbAllowed) {
-        violations.add(
-          '$norm:${d.line} 禁止 Provider 直接 ${d.keyword} ${d.uri}'
-          '（请通过 Repository 访问数据，不要绕过仓储层直连数据库/DAO）',
-        );
-      }
-
-      final isUiOrL10n =
-          d.uri.contains('package:material_ui/') ||
-          d.uri.contains('package:flutter/material.dart') ||
-          d.uri.contains('package:flutter/widgets.dart') ||
-          d.uri.contains('package:flutter/cupertino.dart') ||
-          d.uri.endsWith('app_localizations.dart');
-      if (isUiOrL10n && !materialAllowed) {
-        violations.add(
-          '$norm:${d.line} 禁止 Provider ${d.keyword} ${d.uri}'
-          '（对话框、UI 组件与本地化文案请放在 screens/ 或 widgets/，不要混入 providers/）',
-        );
-      }
-    }
+    violations.addAll(
+      scanProviderDirectiveViolations(entity.readAsStringSync(), norm),
+    );
   }
   return violations;
 }
@@ -223,6 +255,28 @@ List<String> scanUiRawExceptionSource(String source, String normPath) {
   return violations;
 }
 
+/// 按文件存量计数棘轮校验单个 UI 文件的裸异常捕获（禁止借豁免新增，清零后强制删表项）。
+List<String> checkUiRawExceptionWithCap(
+  String source,
+  String normPath, {
+  Map<String, int> caps = kLegacyUiRawExceptionCaps,
+}) {
+  final rawViolations = scanUiRawExceptionSource(source, normPath);
+  final cap = caps[normPath];
+  if (cap == null) return rawViolations;
+  if (rawViolations.isEmpty) {
+    return <String>['$normPath 已无裸异常捕获，请同步从 kLegacyUiRawExceptionCaps 删除过期条目'];
+  }
+  if (rawViolations.length > cap) {
+    return <String>[
+      '$normPath 裸异常捕获共 ${rawViolations.length} 处，超过存量棘轮上限 $cap 处'
+          '（禁止借存量豁免新增 on Exception / on Object）',
+      ...rawViolations,
+    ];
+  }
+  return const <String>[];
+}
+
 List<String> _scanUiRawExceptionCatch(String dir) {
   final directory = Directory(dir);
   if (!directory.existsSync()) return const <String>[];
@@ -231,9 +285,8 @@ List<String> _scanUiRawExceptionCatch(String dir) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     if (_isGeneratedDart(entity.path)) continue;
     final norm = _normPath(entity.path);
-    if (kLegacyUiRawExceptionAllowlist.contains(norm)) continue;
     violations.addAll(
-      scanUiRawExceptionSource(entity.readAsStringSync(), norm),
+      checkUiRawExceptionWithCap(entity.readAsStringSync(), norm),
     );
   }
   return violations;
@@ -554,12 +607,66 @@ List<String> _scanLocalPrefixLeak(String dir) {
 final RegExp _onObjectCatchHeader = RegExp(
   r'\bon\s+Object(?:\s+catch\s*\([^)]*\))?\s*\{',
 );
+final RegExp _onExceptionCatchHeader = RegExp(
+  r'\bon\s+Exception(?:\s+catch\s*\([^)]*\))?\s*\{',
+);
 final RegExp _silentCatchErrorHeader = RegExp(
   r'\.catchError\s*\(\s*\([^)]*\)\s*\{',
 );
 
+/// 检查单个文件源码是否包含完全静默（无可执行语句、未记日志、未抛错、未返回值）的
+/// `on Object`、`on Exception` 或 `.catchError((...) {})` 吞异常块（供门禁与单测共用）。
+List<String> scanSilentCatchSource(String source, String normPath) {
+  final violations = <String>[];
+  final stripped = stripDartCommentsAndStrings(source);
+  final lines = stripped.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    for (final (pattern, label) in <(RegExp, String)>[
+      (_onObjectCatchHeader, '静默空 on Object 块'),
+      (_onExceptionCatchHeader, '静默空 on Exception 块'),
+      (_silentCatchErrorHeader, '静默空 catchError 回调'),
+    ]) {
+      final match = pattern.firstMatch(lines[i]);
+      if (match == null) continue;
+
+      final afterOpen = lines[i].substring(match.end);
+      final bodyCode = StringBuffer();
+      var depth = 1;
+
+      void consume(String text) {
+        for (var c = 0; c < text.length && depth > 0; c++) {
+          final ch = text[c];
+          if (ch == '{') {
+            depth++;
+            bodyCode.write(ch);
+          } else if (ch == '}') {
+            depth--;
+            if (depth > 0) bodyCode.write(ch);
+          } else {
+            bodyCode.write(ch);
+          }
+        }
+      }
+
+      consume(afterOpen);
+      var j = i + 1;
+      while (depth > 0 && j < lines.length) {
+        consume(lines[j]);
+        j++;
+      }
+
+      if (bodyCode.toString().trim().isEmpty) {
+        violations.add(
+          '$normPath:${i + 1} 禁止$label（请至少记录 AppLogger.instance、更新错误态、返回降级值或 rethrow）',
+        );
+      }
+    }
+  }
+  return violations;
+}
+
 /// 禁止 `apps/app/lib/src` 中出现完全静默（无可执行语句、未记日志、未抛错、未返回值）的
-/// `on Object` 或 `.catchError((...) {})` 吞异常块（P3-2）。
+/// `on Object`、`on Exception` 或 `.catchError((...) {})` 吞异常块（P3-2）。
 List<String> _scanSilentObjectCatch(String dir) {
   final directory = Directory(dir);
   if (!directory.existsSync()) return const <String>[];
@@ -567,49 +674,8 @@ List<String> _scanSilentObjectCatch(String dir) {
   for (final entity in directory.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     if (_isGeneratedDart(entity.path)) continue;
-    final stripped = stripDartCommentsAndStrings(entity.readAsStringSync());
-    final lines = stripped.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      for (final (pattern, label) in <(RegExp, String)>[
-        (_onObjectCatchHeader, '静默空 on Object 块'),
-        (_silentCatchErrorHeader, '静默空 catchError 回调'),
-      ]) {
-        final match = pattern.firstMatch(lines[i]);
-        if (match == null) continue;
-
-        final afterOpen = lines[i].substring(match.end);
-        final bodyCode = StringBuffer();
-        var depth = 1;
-
-        void consume(String text) {
-          for (var c = 0; c < text.length && depth > 0; c++) {
-            final ch = text[c];
-            if (ch == '{') {
-              depth++;
-              bodyCode.write(ch);
-            } else if (ch == '}') {
-              depth--;
-              if (depth > 0) bodyCode.write(ch);
-            } else {
-              bodyCode.write(ch);
-            }
-          }
-        }
-
-        consume(afterOpen);
-        var j = i + 1;
-        while (depth > 0 && j < lines.length) {
-          consume(lines[j]);
-          j++;
-        }
-
-        if (bodyCode.toString().trim().isEmpty) {
-          violations.add(
-            '${_normPath(entity.path)}:${i + 1} 禁止$label（请至少记录 AppLogger.instance、更新错误态、返回降级值或 rethrow）',
-          );
-        }
-      }
-    }
+    final norm = _normPath(entity.path);
+    violations.addAll(scanSilentCatchSource(entity.readAsStringSync(), norm));
   }
   return violations;
 }

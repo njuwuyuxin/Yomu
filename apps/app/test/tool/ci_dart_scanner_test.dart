@@ -222,5 +222,104 @@ void build(BuildContext context) {
       expect(violations[1], contains('isLocalSourceKey('));
       expect(violations[2], contains('.isLocal'));
     });
+
+    test('checkUiRawExceptionWithCap 按处棘轮计数并阻断借豁免新增与遗留过期条目', () {
+      const oneCatch = '''
+void a() {
+  try {
+    run();
+  } on Exception {
+    recover();
+  }
+}
+''';
+      const twoCatches = '''
+void a() {
+  try {
+    run();
+  } on Exception {
+    recover();
+  }
+  try {
+    run2();
+  } on Exception {
+    recover();
+  }
+}
+''';
+      const zeroCatches = 'void a() { run(); }\n';
+      const path = 'apps/app/lib/src/widgets/legacy_widget.dart';
+      const caps = <String, int>{path: 1};
+
+      expect(checkUiRawExceptionWithCap(oneCatch, path, caps: caps), isEmpty);
+      final overCap = checkUiRawExceptionWithCap(twoCatches, path, caps: caps);
+      expect(overCap, isNotEmpty);
+      expect(overCap.first, contains('超过存量棘轮上限 1 处'));
+
+      final stale = checkUiRawExceptionWithCap(zeroCatches, path, caps: caps);
+      expect(stale, hasLength(1));
+      expect(stale.single, contains('删除过期条目'));
+    });
+
+    test(
+      'scanSilentCatchSource 拦截仅含注释的空 on Exception / on Object / catchError',
+      () {
+        const source = '''
+void f() {
+  try {
+    a();
+  } on Exception {
+    // 空吞注释不算有效处理
+  }
+  try {
+    b();
+  } on Object {
+  }
+  try {
+    c();
+  } on Exception catch (e) {
+    log(e);
+  }
+  future.catchError((_) {
+    // empty
+  });
+}
+''';
+        final violations = scanSilentCatchSource(
+          source,
+          'apps/app/lib/src/screens/demo.dart',
+        );
+        expect(violations, hasLength(3));
+        expect(violations[0], contains('静默空 on Exception 块'));
+        expect(violations[1], contains('静默空 on Object 块'));
+        expect(violations[2], contains('静默空 catchError 回调'));
+      },
+    );
+
+    test('scanProviderDirectiveViolations 阻断 Provider（含组合根）通过 export 泄漏 DB/DAO/缓存/网盘实现', () {
+      const compositionRootLeak = '''
+import 'package:yomu/src/data/cache/http_cache_database.dart';
+export 'package:yomu/src/data/cache/http_cache_database.dart'
+    show HttpCacheDownloadsDao;
+''';
+      final rootViolations = scanProviderDirectiveViolations(
+        compositionRootLeak,
+        'apps/app/lib/src/providers/cache_providers.dart',
+      );
+      expect(rootViolations, isNotEmpty);
+      expect(rootViolations.first, contains('禁止 Provider export'));
+
+      const remoteMountLeak = '''
+export 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
+export 'package:yomu/src/data/remote_mount/remote_mount_config.dart'
+    show MountCredentials;
+''';
+      final mountViolations = scanProviderDirectiveViolations(
+        remoteMountLeak,
+        'apps/app/lib/src/providers/external_roots_providers.dart',
+      );
+      expect(mountViolations, hasLength(1));
+      expect(mountViolations.single, contains('mount_credential_store.dart'));
+    });
   });
 }
