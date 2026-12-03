@@ -4,8 +4,9 @@ import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// SMB (v2/v3) 外部目录挂载桥接实现（实现 [ExternalRootsBridge]，支持主备主机切换）。
-final class SmbMountBridge implements ExternalRootsBridge {
+/// SMB (v2/v3) 外部目录挂载桥接实现（实现 [ExternalRootsBridge] 与 [ExternalTreeListingBridge]，支持主备主机切换）。
+final class SmbMountBridge
+    implements ExternalRootsBridge, ExternalTreeListingBridge {
   SmbMountBridge({
     required SmbBridge smb,
     required MountCredentialStore credentials,
@@ -17,6 +18,10 @@ final class SmbMountBridge implements ExternalRootsBridge {
 
   /// 按 `rootId` 记住当前活跃主机（主地址 vs 备用地址）。
   final Map<String, bool> _usingFallback = <String, bool>{};
+
+  /// 最近一次 `listTree` 的枚举完整性状态（按 `rootId`）。
+  final Map<String, ExternalTreeListingStatus> _lastListingStatus =
+      <String, ExternalTreeListingStatus>{};
 
   Future<bool> testEndpoint({
     required SmbMountConfig config,
@@ -61,6 +66,7 @@ final class SmbMountBridge implements ExternalRootsBridge {
   Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async {
     final cfg = _requireConfig(root);
     final creds = await _credentials.read(root.id);
+    _lastListingStatus.remove(root.id);
     final entries = await _runWithFailover<List<SmbEntryInfo>>(
       root.id,
       cfg,
@@ -71,6 +77,7 @@ final class SmbMountBridge implements ExternalRootsBridge {
         recursive: true,
       ),
     );
+    _lastListingStatus[root.id] = _smb.lastListingStatus(root.id);
     final normRoot = normalizeRemoteMountPath(cfg.remotePath);
     return <ExternalTreeEntry>[
       for (final e in entries)
@@ -87,6 +94,10 @@ final class SmbMountBridge implements ExternalRootsBridge {
         ),
     ];
   }
+
+  @override
+  ExternalTreeListingStatus lastListingStatus(MountedExternalRoot root) =>
+      _lastListingStatus[root.id] ?? const ExternalTreeListingStatus();
 
   @override
   Future<bool> checkPermission(MountedExternalRoot root) async {
@@ -156,6 +167,7 @@ final class SmbMountBridge implements ExternalRootsBridge {
   @override
   Future<void> releasePermission(MountedExternalRoot root) async {
     _usingFallback.remove(root.id);
+    _lastListingStatus.remove(root.id);
     await _smb.closeSession(root.id);
   }
 

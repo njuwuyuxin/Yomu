@@ -70,14 +70,85 @@ void main() {
       },
     );
 
-    test('平台错误码正确映射为 ExternalRootException', () async {
+    test(
+      '解析新版 Map{entries, complete, depthLimited} 完整性状态并在 closeSession 时清理',
+      () async {
+        const channel = MethodChannel('yomu/smb_test_listing_status');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'listDirectory') {
+                return <String, Object?>{
+                  'entries': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'relativePath': 'Deep/Vol.01.cbz',
+                      'name': 'Vol.01.cbz',
+                      'isDirectory': false,
+                      'sizeBytes': 1024,
+                      'lastModifiedMs': 1700000000000,
+                    },
+                  ],
+                  'complete': false,
+                  'unreadableDirs': 0,
+                  'depthLimited': true,
+                };
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final bridge = ChannelSmbBridge(channel: channel);
+        const params = SmbConnectionParams(
+          rootId: 'smb_deep',
+          host: '192.168.1.10',
+          shareName: 'Comics',
+        );
+        final entries = await bridge.listDirectory(params, recursive: true);
+        expect(entries, hasLength(1));
+        final status = bridge.lastListingStatus('smb_deep');
+        expect(status.complete, isFalse);
+        expect(status.depthLimited, isTrue);
+        expect(status.isTruncated, isTrue);
+
+        await bridge.closeSession('smb_deep');
+        expect(bridge.lastListingStatus('smb_deep').complete, isTrue);
+        expect(bridge.lastListingStatus('smb_deep').depthLimited, isFalse);
+      },
+    );
+
+    test(
+      'parseSmbDirectoryListing 兼容旧数组并在 depthLimited=true 时强制 complete=false',
+      () {
+        final legacy = parseSmbDirectoryListing(<Map<String, Object?>>[
+          <String, Object?>{
+            'relativePath': 'A.cbz',
+            'name': 'A.cbz',
+            'isDirectory': false,
+          },
+        ]);
+        expect(legacy.entries, hasLength(1));
+        expect(legacy.status.complete, isTrue);
+        expect(legacy.status.isTruncated, isFalse);
+
+        final truncated = parseSmbDirectoryListing(<String, Object?>{
+          'entries': const <Object?>[],
+          'complete': true,
+          'depthLimited': true,
+        });
+        expect(truncated.status.depthLimited, isTrue);
+        expect(truncated.status.complete, isFalse);
+        expect(truncated.status.isTruncated, isTrue);
+      },
+    );
+
+    test('平台错误码正确映射为 ExternalRootException（含 TREE_INCOMPLETE）', () async {
       const channel = MethodChannel('yomu/smb_test_err');
+      var errorCode = 'AUTH_FAILED';
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall call) async {
-            throw PlatformException(
-              code: 'AUTH_FAILED',
-              message: 'STATUS_LOGON_FAILURE',
-            );
+            throw PlatformException(code: errorCode, message: errorCode);
           });
       addTearDown(() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -97,6 +168,18 @@ void main() {
             (e) => e.kind,
             'kind',
             ExternalRootErrorKind.authFailed,
+          ),
+        ),
+      );
+
+      errorCode = 'TREE_INCOMPLETE';
+      await expectLater(
+        bridge.listDirectory(params, recursive: true),
+        throwsA(
+          isA<ExternalRootException>().having(
+            (e) => e.kind,
+            'kind',
+            ExternalRootErrorKind.treeIncomplete,
           ),
         ),
       );

@@ -54,6 +54,10 @@ final class _GoldenFailingSmbBridge implements SmbBridge {
   }) async => const <SmbEntryInfo>[];
 
   @override
+  ExternalTreeListingStatus lastListingStatus(String rootId) =>
+      const ExternalTreeListingStatus();
+
+  @override
   Future<int?> fileLength(
     SmbConnectionParams params,
     String relativePath,

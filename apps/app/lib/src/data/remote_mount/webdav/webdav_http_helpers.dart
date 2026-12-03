@@ -83,3 +83,105 @@ String lastWebDavDecodedSegment(String rawPath) {
   if (norm == '/') return '';
   return norm.split('/').last;
 }
+
+/// 将持久化或此前枚举到的 WebDAV 文件 URI 重写到当前活跃端点（主地址或备用地址）。
+///
+/// - 重新构造 [Uri] 替换 scheme / host / port：目标端点使用协议默认端口（无显式端口）时
+///   绝不保留原 URI 端口（避免 Dart `Uri.replace(port: null)` 沿用旧端口）；
+/// - 剥离源端点的 base path 前缀并替换为目标端点的 base path 前缀（支持主↔备双向切换）。
+Uri rewriteWebDavUriToEndpoint({
+  required String rawFileUri,
+  required String activeBaseUrl,
+  required WebDavMountConfig config,
+  required bool activeIsFallback,
+}) {
+  final file = Uri.parse(rawFileUri);
+  final active = Uri.parse(stripUriUserInfo(activeBaseUrl));
+  final primary = Uri.parse(stripUriUserInfo(config.primaryUrl));
+  final fallbackRaw = config.fallbackUrl?.trim();
+  final fallback = (fallbackRaw != null && fallbackRaw.isNotEmpty)
+      ? Uri.parse(stripUriUserInfo(fallbackRaw))
+      : null;
+  final other = activeIsFallback ? primary : fallback;
+
+  final fileSegments = _nonEmptyPathSegments(file);
+  final activeBase = _nonEmptyPathSegments(active);
+  final otherBase = other == null ? null : _nonEmptyPathSegments(other);
+  final combined = _rewriteWebDavPathSegments(
+    file: file,
+    fileSegments: fileSegments,
+    active: active,
+    activeBase: activeBase,
+    other: other,
+    otherBase: otherBase,
+  );
+  final trailingSlash = file.path.endsWith('/') && combined.isNotEmpty;
+  final outSegments = combined.isEmpty
+      ? const <String>['']
+      : trailingSlash
+      ? <String>[...combined, '']
+      : combined;
+
+  return Uri(
+    scheme: active.scheme,
+    host: active.host,
+    port: active.hasPort ? active.port : null,
+    pathSegments: outSegments,
+    query: file.hasQuery ? file.query : null,
+    fragment: file.hasFragment ? file.fragment : null,
+  );
+}
+
+List<String> _rewriteWebDavPathSegments({
+  required Uri file,
+  required List<String> fileSegments,
+  required Uri active,
+  required List<String> activeBase,
+  required Uri? other,
+  required List<String>? otherBase,
+}) {
+  final matchesActive = _sameWebDavOrigin(file, active);
+  final matchesOther = other != null && _sameWebDavOrigin(file, other);
+
+  if (matchesOther && !matchesActive) {
+    final stripLen = _hasSegmentPrefix(fileSegments, otherBase!)
+        ? otherBase.length
+        : 0;
+    return <String>[...activeBase, ...fileSegments.sublist(stripLen)];
+  }
+  if (matchesActive && !matchesOther) {
+    return fileSegments;
+  }
+
+  // 同源不同路径前缀，或已编辑过主/备地址：按最长匹配前缀剥离原 base path。
+  final activeMatches = _hasSegmentPrefix(fileSegments, activeBase);
+  final otherMatches =
+      otherBase != null && _hasSegmentPrefix(fileSegments, otherBase);
+  var stripLen = 0;
+  if (activeMatches && otherMatches) {
+    stripLen = otherBase.length > activeBase.length
+        ? otherBase.length
+        : activeBase.length;
+  } else if (otherMatches) {
+    stripLen = otherBase.length;
+  } else if (activeMatches) {
+    stripLen = activeBase.length;
+  }
+  return <String>[...activeBase, ...fileSegments.sublist(stripLen)];
+}
+
+List<String> _nonEmptyPathSegments(Uri uri) =>
+    uri.pathSegments.where((s) => s.isNotEmpty).toList(growable: false);
+
+bool _hasSegmentPrefix(List<String> full, List<String> prefix) {
+  if (prefix.length > full.length) return false;
+  for (var i = 0; i < prefix.length; i++) {
+    if (full[i] != prefix[i]) return false;
+  }
+  return true;
+}
+
+bool _sameWebDavOrigin(Uri a, Uri b) =>
+    a.scheme.toLowerCase() == b.scheme.toLowerCase() &&
+    a.host.toLowerCase() == b.host.toLowerCase() &&
+    a.port == b.port;

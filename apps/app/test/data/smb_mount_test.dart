@@ -9,10 +9,14 @@ import 'package:yomu/src/data/local/external_roots_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_reader_repository.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
+import 'package:yomu/src/data/progress/progress_database.dart';
+import 'package:yomu/src/data/remote_mount/composite_external_roots_bridge.dart';
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/remote_mount/smb/smb_mount_bridge.dart';
+import 'package:yomu_domain/yomu_domain.dart';
 import 'package:yomu_platform/yomu_platform.dart';
+import 'package:yomu_sync/yomu_sync.dart';
 
 Uint8List _minimalPng() => Uint8List.fromList(const <int>[
   137,
@@ -135,11 +139,12 @@ final class _FakeSmbBridge implements SmbBridge {
     required this.reachableHosts,
     required this.entries,
     required this.filesByShareRelPath,
-  });
+  }) : listingStatus = const ExternalTreeListingStatus();
 
   final Set<String> reachableHosts;
-  final List<SmbEntryInfo> entries;
+  List<SmbEntryInfo> entries;
   final Map<String, Uint8List> filesByShareRelPath;
+  ExternalTreeListingStatus listingStatus;
   final List<String> closedRoots = <String>[];
 
   void _ensureReachable(SmbConnectionParams params) {
@@ -175,6 +180,9 @@ final class _FakeSmbBridge implements SmbBridge {
     _ensureReachable(params);
     return entries;
   }
+
+  @override
+  ExternalTreeListingStatus lastListingStatus(String rootId) => listingStatus;
 
   @override
   Future<int?> fileLength(
@@ -290,5 +298,141 @@ void main() {
       await bridge.releasePermission(root);
       expect(fakeSmb.closedRoots, <String>['root_smb_1']);
     });
+
+    test(
+      'SMB 深度截断时经 CompositeExternalRootsBridge 汇报不完整，保留已有索引、进度与置顶',
+      () async {
+        final cbz = _buildCbz(const <String>['001.png', '002.png']);
+        final fakeSmb = _FakeSmbBridge(
+          reachableHosts: <String>{'192.168.1.10'},
+          entries: <SmbEntryInfo>[
+            SmbEntryInfo(
+              relativePath: 'Shallow/Vol.01.cbz',
+              name: 'Vol.01.cbz',
+              isDirectory: false,
+              sizeBytes: cbz.length,
+              lastModifiedMs: 1700000000000,
+            ),
+            SmbEntryInfo(
+              relativePath: 'Deep/L65/Vol.02.cbz',
+              name: 'Vol.02.cbz',
+              isDirectory: false,
+              sizeBytes: cbz.length,
+              lastModifiedMs: 1700000000000,
+            ),
+          ],
+          filesByShareRelPath: <String, Uint8List>{
+            'Comics/Shallow/Vol.01.cbz': cbz,
+            'Comics/Deep/L65/Vol.02.cbz': cbz,
+          },
+        );
+
+        final tempDir = Directory.systemTemp.createTempSync('yomu_rm06_depth_');
+        addTearDown(() => tempDir.deleteSync(recursive: true));
+        final db = LocalCatalogDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final progressDb = ProgressDatabase(NativeDatabase.memory());
+        addTearDown(progressDb.close);
+        final storage = LocalComicsStorage(rootResolver: () async => tempDir);
+        final creds = MountCredentialStore.inMemory();
+        await creds.save(
+          'root_smb_depth',
+          const MountCredentials(username: 'nasuser', password: 'pw'),
+        );
+
+        final smbBridge = SmbMountBridge(smb: fakeSmb, credentials: creds);
+        final composite = CompositeExternalRootsBridge(
+          local: ChannelExternalRootsBridge(),
+          smb: smbBridge,
+        );
+        const cfg = SmbMountConfig(
+          host: '192.168.1.10',
+          shareName: 'Media',
+          remotePath: '/Comics',
+        );
+        final root = MountedExternalRoot(
+          id: 'root_smb_depth',
+          displayName: 'Deep SMB',
+          uriOrBookmark: cfg.toCanonicalUri(),
+          kind: ExternalRootKind.smb,
+          configJson: cfg.toJsonString(),
+        );
+        await db.upsertMountedRoot(root);
+
+        final scanner = ExternalDirectoryScanner(
+          db: db,
+          progressDb: progressDb,
+          storage: storage,
+          bridge: composite,
+          coverEncoder: (bytes, {required direction}) async => bytes,
+        );
+
+        // 首次完整扫描：建立 2 本书的索引，并为深层书写入阅读进度与置顶。
+        final first = await scanner.scanRoot(root);
+        expect(first.added, 2);
+        expect(first.incomplete, isFalse);
+
+        final allBooks = await db.booksForMountedRoot(root.id);
+        final deepBook = allBooks.singleWhere(
+          (b) => b.sourceRelativePath == 'Deep/L65/Vol.02.cbz',
+        );
+        await progressDb.enqueue(
+          ProgressTarget(bookId: deepBook.id, page: 2, completed: false),
+          scope: kLocalSourceKey,
+        );
+        await progressDb.setPinned(
+          serverId: kLocalSourceKey,
+          seriesId: deepBook.seriesId,
+          pinned: true,
+        );
+
+        // 第二次扫描模拟原生 SMB 在第 64 层深度截断：只返回浅层书并标记 depthLimited=true。
+        fakeSmb
+          ..entries = <SmbEntryInfo>[
+            SmbEntryInfo(
+              relativePath: 'Shallow/Vol.01.cbz',
+              name: 'Vol.01.cbz',
+              isDirectory: false,
+              sizeBytes: cbz.length,
+              lastModifiedMs: 1700000000000,
+            ),
+          ]
+          ..listingStatus = const ExternalTreeListingStatus(
+            complete: false,
+            depthLimited: true,
+          );
+
+        final truncated = await scanner.scanRoot(root);
+        expect(truncated.incomplete, isTrue);
+        expect(truncated.removed, 0);
+        expect(composite.lastListingStatus(root).complete, isFalse);
+        expect(composite.lastListingStatus(root).depthLimited, isTrue);
+
+        // 已有索引、阅读进度与置顶全部保留。
+        expect(await db.booksForMountedRoot(root.id), hasLength(2));
+        expect(
+          (await progressDb.record(deepBook.id, scope: kLocalSourceKey))?.page,
+          2,
+        );
+        expect(
+          await progressDb.pinnedSeries(kLocalSourceKey),
+          contains(deepBook.seriesId),
+        );
+
+        // 若截断后甚至返回空列表，也必须抛 treeIncomplete 而不清理任何索引。
+        fakeSmb.entries = const <SmbEntryInfo>[];
+        await expectLater(
+          scanner.scanRoot(root),
+          throwsA(
+            isA<ExternalRootException>().having(
+              (e) => e.kind,
+              'kind',
+              ExternalRootErrorKind.treeIncomplete,
+            ),
+          ),
+        );
+        expect(await db.booksForMountedRoot(root.id), hasLength(2));
+      },
+    );
   });
 }

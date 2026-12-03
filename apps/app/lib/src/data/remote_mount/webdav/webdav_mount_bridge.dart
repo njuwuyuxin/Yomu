@@ -4,11 +4,13 @@ import 'package:komga_api/komga_api.dart' show TlsTrust;
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_client.dart';
+import 'package:yomu/src/data/remote_mount/webdav/webdav_http_helpers.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_xml_parser.dart';
 import 'package:yomu_platform/yomu_platform.dart';
 
-/// WebDAV 外部目录挂载桥接实现（实现 [ExternalRootsBridge]，含内外网主备双地址自动切换）。
-final class WebDavMountBridge implements ExternalRootsBridge {
+/// WebDAV 外部目录挂载桥接实现（实现 [ExternalRootsBridge] 与 [ExternalTreeListingBridge]，含内外网主备双地址自动切换）。
+final class WebDavMountBridge
+    implements ExternalRootsBridge, ExternalTreeListingBridge {
   WebDavMountBridge({
     required MountCredentialStore credentials,
     WebDavClient? client,
@@ -65,34 +67,24 @@ final class WebDavMountBridge implements ExternalRootsBridge {
   Future<List<ExternalTreeEntry>> listTree(MountedExternalRoot root) async {
     final cfg = _requireConfig(root);
     final creds = await _credentials.read(root.id);
-    final endpoint = await _resolveActiveEndpoint(root.id, cfg, creds);
-    try {
-      return await _client.listTree(
+    return _runWithFailover<List<ExternalTreeEntry>>(
+      root.id,
+      cfg,
+      creds,
+      (_ResolvedWebDavEndpoint endpoint) => _client.listTree(
         baseUrl: endpoint.baseUrl,
         remotePath: cfg.remotePath,
         credentials: creds,
         tlsTrust: endpoint.trust,
-      );
-    } on ExternalRootException catch (e) {
-      if (e.kind == ExternalRootErrorKind.networkUnreachable &&
-          cfg.fallbackUrl != null) {
-        _activeEndpoints.remove(root.id);
-        final next = await _resolveActiveEndpoint(
-          root.id,
-          cfg,
-          creds,
-          preferFallback: !endpoint.isFallback,
-        );
-        return _client.listTree(
-          baseUrl: next.baseUrl,
-          remotePath: cfg.remotePath,
-          credentials: creds,
-          tlsTrust: next.trust,
-        );
-      }
-      rethrow;
-    }
+      ),
+    );
   }
+
+  /// `WebDavClient.listTree` 遇到超深度或子目录错误会直接抛出 `treeIncomplete` / 异常，
+  /// 因此正常返回时目录树必为完整枚举。
+  @override
+  ExternalTreeListingStatus lastListingStatus(MountedExternalRoot root) =>
+      const ExternalTreeListingStatus();
 
   @override
   Future<bool> checkPermission(MountedExternalRoot root) async {
@@ -131,12 +123,20 @@ final class WebDavMountBridge implements ExternalRootsBridge {
     if (root == null) return null;
     final cfg = _requireConfig(root);
     final creds = await _credentials.read(root.id);
-    final endpoint = await _resolveActiveEndpoint(root.id, cfg, creds);
-    final targetUri = _rewriteUriToEndpoint(uri, endpoint.baseUrl);
-    return _client.fileLength(
-      fileUri: targetUri,
-      credentials: creds,
-      tlsTrust: endpoint.trust,
+    return _runWithFailover<int?>(
+      root.id,
+      cfg,
+      creds,
+      (_ResolvedWebDavEndpoint endpoint) => _client.fileLength(
+        fileUri: rewriteWebDavUriToEndpoint(
+          rawFileUri: uri,
+          activeBaseUrl: endpoint.baseUrl,
+          config: cfg,
+          activeIsFallback: endpoint.isFallback,
+        ),
+        credentials: creds,
+        tlsTrust: endpoint.trust,
+      ),
     );
   }
 
@@ -151,35 +151,23 @@ final class WebDavMountBridge implements ExternalRootsBridge {
     if (root == null) return null;
     final cfg = _requireConfig(root);
     final creds = await _credentials.read(root.id);
-    final endpoint = await _resolveActiveEndpoint(root.id, cfg, creds);
-    try {
-      return await _client.readRange(
-        fileUri: _rewriteUriToEndpoint(uri, endpoint.baseUrl),
+    return _runWithFailover<Uint8List?>(
+      root.id,
+      cfg,
+      creds,
+      (_ResolvedWebDavEndpoint endpoint) => _client.readRange(
+        fileUri: rewriteWebDavUriToEndpoint(
+          rawFileUri: uri,
+          activeBaseUrl: endpoint.baseUrl,
+          config: cfg,
+          activeIsFallback: endpoint.isFallback,
+        ),
         offset: offset,
         length: length,
         credentials: creds,
         tlsTrust: endpoint.trust,
-      );
-    } on ExternalRootException catch (e) {
-      if (e.kind == ExternalRootErrorKind.networkUnreachable &&
-          cfg.fallbackUrl != null) {
-        _activeEndpoints.remove(root.id);
-        final next = await _resolveActiveEndpoint(
-          root.id,
-          cfg,
-          creds,
-          preferFallback: !endpoint.isFallback,
-        );
-        return _client.readRange(
-          fileUri: _rewriteUriToEndpoint(uri, next.baseUrl),
-          offset: offset,
-          length: length,
-          credentials: creds,
-          tlsTrust: next.trust,
-        );
-      }
-      rethrow;
-    }
+      ),
+    );
   }
 
   @override
@@ -250,20 +238,35 @@ final class WebDavMountBridge implements ExternalRootsBridge {
     return chosen;
   }
 
+  Future<T> _runWithFailover<T>(
+    String rootId,
+    WebDavMountConfig cfg,
+    MountCredentials creds,
+    Future<T> Function(_ResolvedWebDavEndpoint endpoint) action,
+  ) async {
+    final endpoint = await _resolveActiveEndpoint(rootId, cfg, creds);
+    try {
+      return await action(endpoint);
+    } on ExternalRootException catch (e) {
+      if (e.kind == ExternalRootErrorKind.networkUnreachable &&
+          cfg.fallbackUrl != null) {
+        _activeEndpoints.remove(rootId);
+        final next = await _resolveActiveEndpoint(
+          rootId,
+          cfg,
+          creds,
+          preferFallback: !endpoint.isFallback,
+        );
+        return action(next);
+      }
+      rethrow;
+    }
+  }
+
   TlsTrust _trustFor(String? fingerprint) =>
       (fingerprint != null && fingerprint.isNotEmpty)
       ? TlsTrust.pinned(fingerprint)
       : TlsTrust.strict();
-
-  Uri _rewriteUriToEndpoint(String rawFileUri, String activeBaseUrl) {
-    final file = Uri.parse(rawFileUri);
-    final active = Uri.parse(stripUriUserInfo(activeBaseUrl));
-    return file.replace(
-      scheme: active.scheme,
-      host: active.host,
-      port: active.hasPort ? active.port : null,
-    );
-  }
 }
 
 final class _ResolvedWebDavEndpoint {

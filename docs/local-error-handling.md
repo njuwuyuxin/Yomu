@@ -60,7 +60,7 @@ FileSystemException(errno) ─┘     （数据层一次翻译，密封类即唯
   `treeIncomplete`，两种情况都保留索引；只有"授权有效 + 枚举完整 + 目录确实为空"
   才允许把书清理掉。
 - WebDAV 深度上限 64 层，超过上限抛 `treeIncomplete` 而不是静默截断；
-  Android SAF 目录枚举改为逐目录汇报不可读数量；SMB 递归深度上限同步为 64。
+  Android SAF 目录枚举改为逐目录汇报不可读数量；SMB 递归深度上限同步为 64，触发上限时经 `ExternalTreeListingBridge` 显式汇报 `complete = false, depthLimited = true`，增量扫描保留已有索引、阅读进度与置顶。
 - Android 扫描（单线程）与页图/PDF/归档读取（独立线程池）分离，
   扫描 4400 个文件夹期间打开书不会一直排队。
 

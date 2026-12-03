@@ -12,6 +12,7 @@ import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/remote_mount/mount_credential_store.dart';
 import 'package:yomu/src/data/remote_mount/remote_mount_config.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_digest_auth.dart';
+import 'package:yomu/src/data/remote_mount/webdav/webdav_http_helpers.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_mount_bridge.dart';
 import 'package:yomu/src/data/remote_mount/webdav/webdav_xml_parser.dart';
 import 'package:yomu_platform/yomu_platform.dart';
@@ -194,6 +195,88 @@ void main() {
       expect(header, contains('qop=auth'));
       expect(header, contains('nc=00000001'));
       expect(header, contains('opaque="op1"'));
+    });
+
+    test('rewriteWebDavUriToEndpoint 切换主备时正确清除/替换端口与 base path 前缀', () {
+      const cfg = WebDavMountConfig(
+        primaryUrl: 'http://192.168.1.10:8080/dav',
+        fallbackUrl: 'https://nas.example.com/nas/webdav',
+        remotePath: '/Comics',
+      );
+
+      // 主(:8080/dav) → 备(https 默认 443，/nas/webdav)：不能残留 :8080，且需替换路径前缀。
+      final lanToWan = rewriteWebDavUriToEndpoint(
+        rawFileUri: 'http://192.168.1.10:8080/dav/Comics/%E8%8A%99%E8%8E%89%E8%8E%B2/Vol.%2001.cbz',
+        activeBaseUrl: cfg.fallbackUrl!,
+        config: cfg,
+        activeIsFallback: true,
+      );
+      expect(lanToWan.scheme, 'https');
+      expect(lanToWan.host, 'nas.example.com');
+      expect(lanToWan.hasPort, isFalse);
+      expect(lanToWan.port, 443);
+      expect(
+        lanToWan.toString(),
+        'https://nas.example.com/nas/webdav/Comics/%E8%8A%99%E8%8E%89%E8%8E%B2/Vol.%2001.cbz',
+      );
+
+      // 备(https 默认 443，/nas/webdav) → 主(:8080/dav)：恢复主地址端口与 base path。
+      final wanToLan = rewriteWebDavUriToEndpoint(
+        rawFileUri: lanToWan.toString(),
+        activeBaseUrl: cfg.primaryUrl,
+        config: cfg,
+        activeIsFallback: false,
+      );
+      expect(wanToLan.scheme, 'http');
+      expect(wanToLan.host, '192.168.1.10');
+      expect(wanToLan.hasPort, isTrue);
+      expect(wanToLan.port, 8080);
+      expect(
+        wanToLan.toString(),
+        'http://192.168.1.10:8080/dav/Comics/%E8%8A%99%E8%8E%89%E8%8E%B2/Vol.%2001.cbz',
+      );
+
+      // 已处于活跃地址时不重复拼接 base path。
+      final alreadyWan = rewriteWebDavUriToEndpoint(
+        rawFileUri: lanToWan.toString(),
+        activeBaseUrl: cfg.fallbackUrl!,
+        config: cfg,
+        activeIsFallback: true,
+      );
+      expect(alreadyWan.toString(), lanToWan.toString());
+
+      // 主地址在根路径 /，备用地址在 /webdav（即使漫画目录同名叫 webdav 也不误剥离）。
+      const rootToSub = WebDavMountConfig(
+        primaryUrl: 'http://192.168.1.10:8080',
+        fallbackUrl: 'https://nas.example.com/webdav',
+      );
+      final rewrittenRootToSub = rewriteWebDavUriToEndpoint(
+        rawFileUri: 'http://192.168.1.10:8080/webdav/Vol.01.cbz',
+        activeBaseUrl: rootToSub.fallbackUrl!,
+        config: rootToSub,
+        activeIsFallback: true,
+      );
+      expect(
+        rewrittenRootToSub.toString(),
+        'https://nas.example.com/webdav/webdav/Vol.01.cbz',
+      );
+
+      // 主地址有前缀 /dav，备用地址在根路径 / 且使用默认端口。
+      const subToRoot = WebDavMountConfig(
+        primaryUrl: 'http://192.168.1.10:8080/dav/',
+        fallbackUrl: 'https://dav.example.com',
+      );
+      final rewrittenSubToRoot = rewriteWebDavUriToEndpoint(
+        rawFileUri: 'http://192.168.1.10:8080/dav/Comics/Vol.01.cbz?v=1',
+        activeBaseUrl: subToRoot.fallbackUrl!,
+        config: subToRoot,
+        activeIsFallback: true,
+      );
+      expect(rewrittenSubToRoot.hasPort, isFalse);
+      expect(
+        rewrittenSubToRoot.toString(),
+        'https://dav.example.com/Comics/Vol.01.cbz?v=1',
+      );
     });
   });
 
@@ -431,6 +514,132 @@ void main() {
         root: root,
       );
       expect(chunk, Uint8List.fromList(const <int>[0x50, 0x4B, 0x03, 0x04]));
+    });
+
+    test('主地址扫描落库后主地址下线，fileLength 与读页自动切至不同端口且不同 base path 的备用地址', () async {
+      final cbzBytes = _buildCbz(const <String>['001.png', '002.png']);
+      final wanRequestedPaths = <String>[];
+
+      Future<void> serveDav(HttpRequest req, String basePrefix) async {
+        final decodedPath = Uri.decodeComponent(req.uri.path);
+        if (req.method == 'PROPFIND') {
+          if (decodedPath == '$basePrefix/Comics/' ||
+              decodedPath == '$basePrefix/Comics') {
+            final depth = req.headers.value('Depth') ?? '0';
+            final child = depth == '0'
+                ? ''
+                : '''
+  <d:response>
+    <d:href>$basePrefix/Comics/Vol.01.cbz</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Vol.01.cbz</d:displayname>
+      <d:resourcetype/>
+      <d:getcontentlength>${cbzBytes.length}</d:getcontentlength>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>''';
+            _writeXml(req, '''
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>$basePrefix/Comics/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+    <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  $child
+</d:multistatus>''');
+            return;
+          }
+        }
+        if (decodedPath == '$basePrefix/Comics/Vol.01.cbz') {
+          if (req.method == 'HEAD') {
+            req.response
+              ..statusCode = HttpStatus.ok
+              ..contentLength = cbzBytes.length;
+            await req.response.close();
+            return;
+          }
+          if (req.method == 'GET') {
+            _serveRangeBytes(req, cbzBytes);
+            return;
+          }
+        }
+        req.response.statusCode = HttpStatus.notFound;
+        await req.response.close();
+      }
+
+      final lanServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => lanServer.close(force: true));
+      lanServer.listen((HttpRequest req) => serveDav(req, '/lan-dav'));
+
+      final wanServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => wanServer.close(force: true));
+      wanServer.listen((HttpRequest req) async {
+        wanRequestedPaths.add('${req.method} ${req.uri.path}');
+        await serveDav(req, '/wan-webdav');
+      });
+
+      final tempDir = Directory.systemTemp.createTempSync('yomu_wd_failover_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final storage = LocalComicsStorage(rootResolver: () async => tempDir);
+
+      final credStore = MountCredentialStore.inMemory();
+      final bridge = WebDavMountBridge(
+        credentials: credStore,
+        primaryFailoverProbeTimeout: const Duration(milliseconds: 300),
+      );
+      final cfg = WebDavMountConfig(
+        primaryUrl: 'http://127.0.0.1:${lanServer.port}/lan-dav',
+        fallbackUrl: 'http://127.0.0.1:${wanServer.port}/wan-webdav',
+        remotePath: '/Comics',
+      );
+      final root = MountedExternalRoot(
+        id: 'root_wd_path_switch',
+        displayName: 'Dual Path NAS',
+        uriOrBookmark: cfg.toCanonicalUri(),
+        kind: ExternalRootKind.webdav,
+        configJson: cfg.toJsonString(),
+      );
+      await db.upsertMountedRoot(root);
+
+      final scanner = ExternalDirectoryScanner(
+        db: db,
+        storage: storage,
+        bridge: bridge,
+        coverEncoder: (bytes, {required direction}) async => bytes,
+      );
+      final summary = await scanner.scanRoot(root);
+      expect(summary.added, 1);
+
+      final bookRow = (await db.booksForMountedRoot(root.id)).single;
+      expect(
+        bookRow.relativePath,
+        'http://127.0.0.1:${lanServer.port}/lan-dav/Comics/Vol.01.cbz',
+      );
+
+      // 主地址（LAN）此时下线，但 bridge 内仍缓存着主地址端点。
+      await lanServer.close(force: true);
+
+      // fileLength 与读页均应无感切到备用端口 + /wan-webdav 前缀。
+      expect(
+        await bridge.fileLength(bookRow.relativePath, root: root),
+        cbzBytes.length,
+      );
+      final readerRepo = LocalReaderRepository(
+        db,
+        storage,
+        externalRoots: bridge,
+      );
+      addTearDown(readerRepo.dispose);
+      expect(await readerRepo.pageImage(bookRow.id, 2), _minimalPng());
+      expect(
+        wanRequestedPaths,
+        containsAll(<String>[
+          'HEAD /wan-webdav/Comics/Vol.01.cbz',
+          'GET /wan-webdav/Comics/Vol.01.cbz',
+        ]),
+      );
     });
 
     test('服务端忽略 Range 返回超大 200 响应时立即中止防 OOM 并抛 unsupported', () async {

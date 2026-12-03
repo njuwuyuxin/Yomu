@@ -37,12 +37,12 @@ LocalReaderRepository    ──→ BufferedRangeByteSource / RemotePageDiskCache
 - **跨源重定向安全**：处理 Alist / OpenList 等 301/302/307/308 网盘直链跳转时，跨源自动剥离 `Authorization` 头并保留 `Range` 头，防止凭据泄露给第三方对象存储。
 - **206 防爆校验**：发起 `Range` 请求时校验返回 `206 Partial Content`，防止不支持 Range 的网关回吐 `200 OK` 整包引发 OOM。
 - **HTTPS 自签名证书**：复用既有 `TlsTrust` 与 TOFU 证书指纹确认流程，主地址与备用地址可分别固定各自 SHA-256 指纹。
-- **主备双地址自动切换**：支持为同一挂载配置内网主地址（如 `http://192.168.1.10:5005`）与外网备用地址（如 `https://nas.example.com:5006`），主地址快速探测失败后自动回退备用地址。
+- **主备双地址自动切换**：支持为同一挂载配置内网主地址（如 `http://192.168.1.10:8080/dav`）与外网备用地址（如 `https://nas.example.com/webdav`），主地址快速探测失败后自动回退备用地址；切换时完整重写协议、主机、端口（切往默认 80/443 端口时清除旧端口）与 base path 前缀。
 
 ### SMB v2 / v3（`yomu/smb` 平台通道）
 
 - **协议限制**：显式限定 **SMB 2.0.2 ~ 3.1.1**，禁用不安全的 SMBv1；支持匿名、Guest、账号密码与可选域（NTLMv2）以及自定义端口。
-- **Android 端**：`SmbBridgeHandler.kt` 基于 `com.hierynomus:smbj`（Apache-2.0，纯 JVM，零 NDK `.so` 增量）实现，按 `rootId` 维护连接池、空闲回收与断线自动重连；支持枚举共享列表（`listShares`）与逐级目录选择。
+- **Android 端**：`SmbBridgeHandler.kt` 基于 `com.hierynomus:smbj`（Apache-2.0，纯 JVM，零 NDK `.so` 增量）实现，按 `rootId` 维护连接池、空闲回收与断线自动重连；支持枚举共享列表（`listShares`）与逐级目录选择；递归遍历深度上限 64 层，触达上限时显式返回 `complete = false, depthLimited = true` 并经 `SmbMountBridge`（`ExternalTreeListingBridge`）上报，避免把截断目录误判为已删除。
 - **iOS 端**：保留稳定 `yomu/smb` 通道插件桩（`SmbBridgePlugin.swift`）保持零 CocoaPods 膨胀；同时可直接经由系统 `Files.app` 原生 SMB 挂载配合 `iosBookmark` 无缝读取。
 
 ## 流式阅读、两级缓存与离线转存

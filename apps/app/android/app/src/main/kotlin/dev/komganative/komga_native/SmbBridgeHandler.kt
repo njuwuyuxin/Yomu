@@ -253,12 +253,13 @@ class SmbBridgeHandler(
         share: DiskShare,
         remotePath: String,
         recursive: Boolean,
-    ): List<Map<String, Any>> {
+    ): Map<String, Any> {
         val baseSmb = toSmbPath(remotePath)
         val out = ArrayList<Map<String, Any>>()
         data class DirNode(val smbDir: String, val relPrefix: String, val depth: Int)
         val queue = ArrayDeque<DirNode>()
         queue.add(DirNode(baseSmb, "", 0))
+        var depthLimited = false
 
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
@@ -279,13 +280,23 @@ class SmbBridgeHandler(
                         "lastModifiedMs" to info.lastWriteTime.toEpochMillis(),
                     ),
                 )
-                if (recursive && isDir && node.depth < MAX_DEPTH) {
-                    val childSmb = if (node.smbDir.isEmpty()) name else "${node.smbDir}\\$name"
-                    queue.add(DirNode(childSmb, relPath, node.depth + 1))
+                if (recursive && isDir) {
+                    if (node.depth < MAX_DEPTH) {
+                        val childSmb = if (node.smbDir.isEmpty()) name else "${node.smbDir}\\$name"
+                        queue.add(DirNode(childSmb, relPath, node.depth + 1))
+                    } else {
+                        // 超出深度上限时必须显式标记截断，避免上层把深层目录误判为"已删除"而清理索引。
+                        depthLimited = true
+                    }
                 }
             }
         }
-        return out
+        return mapOf(
+            "entries" to out,
+            "complete" to !depthLimited,
+            "unreadableDirs" to 0,
+            "depthLimited" to depthLimited,
+        )
     }
 
     private fun readExactRange(

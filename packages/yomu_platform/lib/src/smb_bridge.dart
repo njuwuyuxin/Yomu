@@ -75,6 +75,9 @@ abstract interface class SmbBridge {
     bool recursive = false,
   });
 
+  /// 最近一次对指定 `rootId` 执行递归 `listDirectory` 的完整性状态。
+  ExternalTreeListingStatus lastListingStatus(String rootId);
+
   /// 查询共享内单个文件的总字节长度。
   Future<int?> fileLength(SmbConnectionParams params, String relativePath);
 
@@ -96,6 +99,12 @@ final class ChannelSmbBridge implements SmbBridge {
     : _channel = channel ?? const MethodChannel('yomu/smb');
 
   final MethodChannel _channel;
+  final Map<String, ExternalTreeListingStatus> _lastListingStatus =
+      <String, ExternalTreeListingStatus>{};
+
+  @override
+  ExternalTreeListingStatus lastListingStatus(String rootId) =>
+      _lastListingStatus[rootId] ?? const ExternalTreeListingStatus();
 
   @override
   Future<bool> testConnection(
@@ -153,7 +162,7 @@ final class ChannelSmbBridge implements SmbBridge {
     bool recursive = false,
   }) async {
     try {
-      final raw = await _channel.invokeMethod<List<Object?>>(
+      final raw = await _channel.invokeMethod<Object?>(
         'listDirectory',
         <String, Object?>{
           ...params.toMap(),
@@ -161,24 +170,11 @@ final class ChannelSmbBridge implements SmbBridge {
           'recursive': recursive,
         },
       );
-      if (raw == null) return const <SmbEntryInfo>[];
-      final out = <SmbEntryInfo>[];
-      for (final item in raw) {
-        if (item is! Map<Object?, Object?>) continue;
-        final rel = item['relativePath'];
-        final name = item['name'];
-        if (rel is! String || name is! String) continue;
-        out.add(
-          SmbEntryInfo(
-            relativePath: rel,
-            name: name,
-            isDirectory: item['isDirectory'] == true,
-            sizeBytes: (item['sizeBytes'] as int?) ?? 0,
-            lastModifiedMs: (item['lastModifiedMs'] as int?) ?? 0,
-          ),
-        );
+      final parsed = parseSmbDirectoryListing(raw);
+      if (recursive) {
+        _lastListingStatus[params.rootId] = parsed.status;
       }
-      return out;
+      return parsed.entries;
     } on MissingPluginException {
       throw const ExternalRootException(
         ExternalRootErrorKind.unsupported,
@@ -233,6 +229,7 @@ final class ChannelSmbBridge implements SmbBridge {
 
   @override
   Future<void> closeSession(String rootId) async {
+    _lastListingStatus.remove(rootId);
     try {
       await _channel.invokeMethod<void>('closeSession', <String, Object?>{
         'rootId': rootId,
@@ -245,11 +242,62 @@ final class ChannelSmbBridge implements SmbBridge {
   }
 }
 
+/// SMB 目录枚举结果（含条目与完整性状态）。
+final class SmbDirectoryListing {
+  const SmbDirectoryListing({
+    required this.entries,
+    this.status = const ExternalTreeListingStatus(),
+  });
+
+  final List<SmbEntryInfo> entries;
+  final ExternalTreeListingStatus status;
+}
+
+/// 兼容两种原生返回：新版 `Map{entries, complete, unreadableDirs, depthLimited}` 与旧版条目数组。
+SmbDirectoryListing parseSmbDirectoryListing(Object? raw) {
+  if (raw is Map<Object?, Object?>) {
+    final depthLimited = raw['depthLimited'] == true;
+    final complete = raw['complete'] != false && !depthLimited;
+    final unreadableDirs = (raw['unreadableDirs'] as int?) ?? 0;
+    return SmbDirectoryListing(
+      entries: _parseSmbEntries(raw['entries']),
+      status: ExternalTreeListingStatus(
+        complete: complete,
+        unreadableDirs: unreadableDirs,
+        depthLimited: depthLimited,
+      ),
+    );
+  }
+  return SmbDirectoryListing(entries: _parseSmbEntries(raw));
+}
+
+List<SmbEntryInfo> _parseSmbEntries(Object? raw) {
+  if (raw is! List<Object?>) return const <SmbEntryInfo>[];
+  final out = <SmbEntryInfo>[];
+  for (final item in raw) {
+    if (item is! Map<Object?, Object?>) continue;
+    final rel = item['relativePath'];
+    final name = item['name'];
+    if (rel is! String || name is! String) continue;
+    out.add(
+      SmbEntryInfo(
+        relativePath: rel,
+        name: name,
+        isDirectory: item['isDirectory'] == true,
+        sizeBytes: (item['sizeBytes'] as int?) ?? 0,
+        lastModifiedMs: (item['lastModifiedMs'] as int?) ?? 0,
+      ),
+    );
+  }
+  return out;
+}
+
 ExternalRootException _mapSmbPlatformException(PlatformException e) {
   final kind = switch (e.code) {
     'AUTH_FAILED' => ExternalRootErrorKind.authFailed,
     'NOT_FOUND' => ExternalRootErrorKind.notFound,
     'NETWORK_ERROR' => ExternalRootErrorKind.networkUnreachable,
+    'TREE_INCOMPLETE' => ExternalRootErrorKind.treeIncomplete,
     'UNSUPPORTED' => ExternalRootErrorKind.unsupported,
     _ => ExternalRootErrorKind.ioError,
   };

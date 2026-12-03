@@ -177,8 +177,8 @@ final class ExternalDirectoryScanner {
         dirToSeriesIds: run.dirToSeriesIds,
       );
 
-      // 枚举不完整时**绝不**清理：没出现在列表里的书可能只是没被读到。
-      if (listing.complete) {
+      // 枚举不完整或因深度上限截断时**绝不**清理：没出现在列表里的书可能只是没被读到。
+      if (!listing.isTruncated) {
         await _removeMissingMountedBooks(
           existingRows: existingRows,
           seenRelPaths: plan.seenRelPaths,
@@ -223,7 +223,7 @@ final class ExternalDirectoryScanner {
     List<LocalBooksRow> existingRows,
   ) async {
     if (listing.entries.isNotEmpty || existingRows.isEmpty) return;
-    if (!listing.complete) {
+    if (listing.isTruncated) {
       throw const ExternalRootException(
         ExternalRootErrorKind.treeIncomplete,
         'Directory listing was incomplete; existing index preserved',

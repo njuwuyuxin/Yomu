@@ -404,6 +404,10 @@ final class _UiFakeSmbBridge implements SmbBridge {
   }
 
   @override
+  ExternalTreeListingStatus lastListingStatus(String rootId) =>
+      const ExternalTreeListingStatus();
+
+  @override
   Future<int?> fileLength(
     SmbConnectionParams params,
     String relativePath,
