@@ -78,6 +78,104 @@ void main() {
     expect(view.doublePage, isTrue);
   });
 
+  testWidgets('横屏自动双页：关掉开关后横屏保持单页', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      book: demoReaderBook(),
+      viewSize: const Size(844 * 3, 390 * 3),
+      initialPrefs: const ReaderPrefs(landscapeAutoDoublePage: false),
+    );
+
+    final view = tester.widget<ReaderPagedView>(find.byType(ReaderPagedView));
+    expect(view.doublePage, isFalse);
+  });
+
+  testWidgets('横屏自动双页：竖屏选的是单页，回竖屏还是单页（不粘在双页）', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      book: demoReaderBook(),
+      initialPrefs: const ReaderPrefs(
+        global: ReaderConfig(mode: ReaderModeChoice.single),
+      ),
+    );
+
+    // 竖屏：显式单页。
+    expect(
+      tester.widget<ReaderPagedView>(find.byType(ReaderPagedView)).doublePage,
+      isFalse,
+    );
+
+    // 转横屏：即使显式选了单页，也自动切双页。
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderPagedView>(find.byType(ReaderPagedView)).doublePage,
+      isTrue,
+    );
+
+    // 转回竖屏：回到他原来的单页，而不是留在双页。
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderPagedView>(find.byType(ReaderPagedView)).doublePage,
+      isFalse,
+    );
+  });
+
+  testWidgets('横屏自动双页：竖屏本来就是双页，回竖屏继续双页', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      book: demoReaderBook(),
+      initialPrefs: const ReaderPrefs(
+        global: ReaderConfig(mode: ReaderModeChoice.double),
+      ),
+    );
+
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderPagedView>(find.byType(ReaderPagedView)).doublePage,
+      isTrue,
+    );
+
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderPagedView>(find.byType(ReaderPagedView)).doublePage,
+      isTrue,
+      reason: '竖屏本来就选了双页，回竖屏应该保持双页',
+    );
+  });
+
+  testWidgets('转屏不丢页码：横屏第 4 页回到竖屏还是第 4 页', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      repository: FakeReaderRepository(pageCount: 6),
+      book: demoReaderBook(),
+    );
+
+    // 竖屏单页翻到第 3 页。
+    await tapRight(tester);
+    await tapRight(tester);
+    expect(find.text('3 / 6'), findsOneWidget);
+
+    // 横屏：双页，第 3 页所在的那一屏是「两页」的标注（3–4 或 2–3，取决于封面分组）。
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    await tester.pumpAndSettle();
+    final landscapeView = tester.widget<ReaderPagedView>(
+      find.byType(ReaderPagedView),
+    );
+    expect(landscapeView.doublePage, isTrue);
+    expect(landscapeView.spread, contains(2));
+    expect(landscapeView.spread, hasLength(2));
+    expect(find.text('3 / 6'), findsNothing, reason: '横屏页码是跨页标注');
+
+    // 回竖屏：还是第 3 页。
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    await tester.pumpAndSettle();
+    expect(find.text('3 / 6'), findsOneWidget);
+  });
+
   testWidgets('长按缩略图从这一页重新分组，再长按恢复自动', (WidgetTester tester) async {
     await pumpReader(
       tester,

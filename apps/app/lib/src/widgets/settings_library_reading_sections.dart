@@ -102,6 +102,13 @@ class SettingsReadingSection extends ConsumerWidget {
             ),
           ),
         ),
+        SwitchListTile(
+          key: const Key('settings-landscape-auto-double-page'),
+          value: prefs.landscapeAutoDoublePage,
+          title: Text(l10n.settingsLandscapeAutoDoublePage),
+          subtitle: Text(l10n.settingsLandscapeAutoDoublePageHint),
+          onChanged: controller.setLandscapeAutoDoublePage,
+        ),
         ListTile(
           key: const Key('settings-tap-zones'),
           title: Text(l10n.settingsTapZones),

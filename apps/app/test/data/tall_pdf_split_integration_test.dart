@@ -307,5 +307,75 @@ void main() {
       );
       expect(doubleLayout.mode, ReadingMode.doublePage);
     });
+
+    test('横屏自动双页：横屏双页、回竖屏回到原来的模式（条漫始终纵向）', () {
+      final nav = ReaderNavigationState();
+      final pages = <PageInfo>[
+        const PageInfo(
+          number: 1,
+          mediaType: 'image/png',
+          width: 800,
+          height: 1200,
+        ),
+        const PageInfo(
+          number: 2,
+          mediaType: 'image/png',
+          width: 800,
+          height: 1200,
+        ),
+        const PageInfo(
+          number: 3,
+          mediaType: 'image/png',
+          width: 800,
+          height: 1200,
+        ),
+      ];
+
+      ReadingMode modeAt({
+        required bool landscape,
+        ReaderModeChoice choice = ReaderModeChoice.auto,
+        ReadingDirection direction = ReadingDirection.leftToRight,
+        bool landscapeAutoDoublePage = true,
+      }) => nav
+          .buildLayout(
+            pages: pages,
+            tabletLayout: TabletLayoutChoice.auto,
+            config: ReaderConfig(mode: choice),
+            resumedPage: 1,
+            groupFrom: null,
+            direction: direction,
+            landscape: landscape,
+            tablet: false,
+            landscapeAutoDoublePage: landscapeAutoDoublePage,
+          )
+          .mode;
+
+      // 竖屏单页 → 横屏双页 → 回竖屏单页。
+      expect(modeAt(landscape: false), ReadingMode.paged);
+      expect(modeAt(landscape: true), ReadingMode.doublePage);
+      expect(modeAt(landscape: false), ReadingMode.paged);
+
+      // 竖屏就是双页 → 全程双页。
+      expect(
+        modeAt(landscape: false, choice: ReaderModeChoice.double),
+        ReadingMode.doublePage,
+      );
+      expect(
+        modeAt(landscape: true, choice: ReaderModeChoice.double),
+        ReadingMode.doublePage,
+      );
+
+      // 条漫在横屏也不被掰成双页。
+      expect(
+        modeAt(landscape: true, direction: ReadingDirection.webtoon),
+        ReadingMode.verticalScroll,
+      );
+
+      // 关掉开关：横屏保持竖屏模式。
+      expect(
+        modeAt(landscape: true, landscapeAutoDoublePage: false),
+        ReadingMode.paged,
+      );
+    });
   });
 }

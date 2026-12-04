@@ -60,6 +60,7 @@ class ReaderPrefs {
   const ReaderPrefs({
     this.global = const ReaderConfig(),
     this.tabletLayout = TabletLayoutChoice.auto,
+    this.landscapeAutoDoublePage = true,
     this.spreadFrom = const <String, int>{},
     this.presets = const <ReaderPreset>[],
     this.seriesOverrides = const <String, ReaderConfig>{},
@@ -72,6 +73,12 @@ class ReaderPrefs {
 
   /// 平板上的默认排版（PLT-02）：全局设备级设置，不进系列覆盖。
   final TabletLayoutChoice tabletLayout;
+
+  /// 横屏自动双页（UI-P3-3）：横屏时自动切双页、回竖屏回到原来的模式。
+  ///
+  /// 和 [tabletLayout] 一样是全局设备级设置——它描述的是"这块屏幕怎么用"，
+  /// 不是"这本书怎么读"，所以不进系列覆盖、也不进预设快照。
+  final bool landscapeAutoDoublePage;
 
   /// 双页模式的手动分组起点（RDR-06）：bookId → 0 基页码。
   final Map<String, int> spreadFrom;
@@ -149,12 +156,15 @@ class ReaderPrefs {
   ReaderPrefs copyWith({
     ReaderConfig? global,
     TabletLayoutChoice? tabletLayout,
+    bool? landscapeAutoDoublePage,
     Map<String, int>? spreadFrom,
     List<ReaderPreset>? presets,
     Map<String, ReaderConfig>? seriesOverrides,
   }) => ReaderPrefs(
     global: global ?? this.global,
     tabletLayout: tabletLayout ?? this.tabletLayout,
+    landscapeAutoDoublePage:
+        landscapeAutoDoublePage ?? this.landscapeAutoDoublePage,
     spreadFrom: spreadFrom ?? this.spreadFrom,
     presets: presets ?? this.presets,
     seriesOverrides: seriesOverrides ?? this.seriesOverrides,
@@ -164,6 +174,7 @@ class ReaderPrefs {
   Map<String, Object?> toJson() => <String, Object?>{
     ...global.toJson(),
     'tabletLayout': tabletLayout.name,
+    'landscapeAutoDoublePage': landscapeAutoDoublePage,
     if (spreadFrom.isNotEmpty) 'spreadFrom': spreadFrom,
     if (presets.isNotEmpty)
       'presets': <Object?>[for (final preset in presets) preset.toJson()],
@@ -201,6 +212,8 @@ class ReaderPrefs {
         TabletLayoutChoice.values,
         TabletLayoutChoice.auto,
       ),
+      // 旧存档没有这个字段：默认开启（只有显式写 false 才关）。
+      landscapeAutoDoublePage: json['landscapeAutoDoublePage'] != false,
       spreadFrom: _parseSpreadFrom(json['spreadFrom']),
       presets: presets,
       seriesOverrides: overrides,
@@ -225,6 +238,7 @@ class ReaderPrefs {
       other is ReaderPrefs &&
       other.global == global &&
       other.tabletLayout == tabletLayout &&
+      other.landscapeAutoDoublePage == landscapeAutoDoublePage &&
       _sameSpreadFrom(other.spreadFrom, spreadFrom) &&
       _samePresets(other.presets, presets) &&
       _sameOverrides(other.seriesOverrides, seriesOverrides);
@@ -261,6 +275,7 @@ class ReaderPrefs {
   int get hashCode => Object.hash(
     global,
     tabletLayout,
+    landscapeAutoDoublePage,
     Object.hashAll(
       spreadFrom.entries.map(
         (MapEntry<String, int> e) => Object.hash(e.key, e.value),
@@ -277,5 +292,6 @@ class ReaderPrefs {
   @override
   String toString() =>
       'ReaderPrefs($global, tablet: ${tabletLayout.name}, '
+      'landscapeAutoDouble: $landscapeAutoDoublePage, '
       'presets: ${presets.length}, series: ${seriesOverrides.length})';
 }

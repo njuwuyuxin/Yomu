@@ -111,6 +111,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(readerPrefsProvider).global.showSessionTime, isFalse);
   });
+
+  testWidgets('横屏自动双页开关默认开启，关掉写进阅读偏好并落盘', (WidgetTester tester) async {
+    final container = await pumpSettings(tester);
+
+    final toggle = find.byKey(const Key('settings-landscape-auto-double-page'));
+    await reveal(tester, toggle);
+    expect(find.text('Two pages in landscape'), findsOneWidget);
+    expect(container.read(readerPrefsProvider).landscapeAutoDoublePage, isTrue);
+    expect(
+      tester
+          .widget<Switch>(
+            find.descendant(of: toggle, matching: find.byType(Switch)),
+          )
+          .value,
+      isTrue,
+    );
+
+    await tester.tap(
+      find.descendant(of: toggle, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(readerPrefsProvider).landscapeAutoDoublePage,
+      isFalse,
+    );
+    expect(prefsStore.prefs?.landscapeAutoDoublePage, isFalse);
+  });
   testWidgets('书架默认值切换会同步到书架状态', (WidgetTester tester) async {
     final container = await pumpSettings(tester);
     // 没有连接服务器时"书架"组不显示（`shelfProvider` 会抛）。

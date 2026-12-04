@@ -174,6 +174,10 @@ class ReaderPrefsController extends Notifier<ReaderPrefs> {
   void setTabletLayout(TabletLayoutChoice choice) =>
       _update(state.copyWith(tabletLayout: choice));
 
+  /// 横屏自动双页（UI-P3-3）：全局设置，不进系列覆盖。
+  void setLandscapeAutoDoublePage(bool enabled) =>
+      _update(state.copyWith(landscapeAutoDoublePage: enabled));
+
   /// chrome 是否显示本次阅读时长（HIS-04）：随 [ReaderConfig] 走。
   void setShowSessionTime(
     bool enabled, {

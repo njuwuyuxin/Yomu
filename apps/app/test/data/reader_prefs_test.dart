@@ -292,34 +292,36 @@ void main() {
       );
     });
 
-    test('auto 横屏自动双页；条漫仍纵向；显式选择不受横屏影响', () {
+    test('resolve 只判竖屏形态；横屏由 resolveReaderMode 的开关接管', () {
+      // 竖屏：auto 跟随书，显式选择各自固定。
       expect(
-        ReaderModeChoice.auto.resolve(
-          ReadingDirection.rightToLeft,
-          landscape: true,
-        ),
-        ReadingMode.doublePage,
-      );
-      expect(
-        ReaderModeChoice.auto.resolve(
-          ReadingDirection.webtoon,
-          landscape: true,
-        ),
-        ReadingMode.verticalScroll,
-      );
-      expect(
-        ReaderModeChoice.single.resolve(
-          ReadingDirection.rightToLeft,
-          landscape: true,
-        ),
+        ReaderModeChoice.auto.resolve(ReadingDirection.rightToLeft),
         ReadingMode.paged,
       );
       expect(
-        ReaderModeChoice.vertical.resolve(
-          ReadingDirection.rightToLeft,
-          landscape: true,
-        ),
+        ReaderModeChoice.auto.resolve(ReadingDirection.webtoon),
         ReadingMode.verticalScroll,
+      );
+      expect(
+        ReaderModeChoice.single.resolve(ReadingDirection.rightToLeft),
+        ReadingMode.paged,
+      );
+      expect(
+        ReaderModeChoice.vertical.resolve(ReadingDirection.rightToLeft),
+        ReadingMode.verticalScroll,
+      );
+      // 同一个竖屏解析结果既用于竖屏，也用于"关掉横屏自动双页"的横屏——
+      // 这正是"回到竖屏就回到原来的模式"的保证。
+      expect(
+        resolveReaderMode(
+          mode: ReaderModeChoice.single,
+          tabletLayout: TabletLayoutChoice.auto,
+          direction: ReadingDirection.rightToLeft,
+          landscape: true,
+          tablet: false,
+          landscapeAutoDoublePage: false,
+        ),
+        ReaderModeChoice.single.resolve(ReadingDirection.rightToLeft),
       );
     });
 

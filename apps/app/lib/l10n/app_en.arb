@@ -195,6 +195,8 @@
   "tabletLayoutAuto": "Auto",
   "tabletLayoutSingle": "One page",
   "tabletLayoutDouble": "Two pages",
+  "settingsLandscapeAutoDoublePage": "Two pages in landscape",
+  "settingsLandscapeAutoDoublePageHint": "Turn the device sideways and the book opens as a spread. Back in portrait it returns to the mode you had before.",
   "settingsBackup": "Backup",
   "settingsExportPrefs": "Export preferences",
   "settingsExportPrefsHint": "Copies a JSON file with reading, shelf and app settings. No passwords or API keys.",

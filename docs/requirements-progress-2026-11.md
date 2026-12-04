@@ -73,6 +73,7 @@
 | HIS-03 | Insights（连续天数/热力图/统计） | P2 | DONE | `feat(history): 阅读统计页` |
 | HIS-04 | 阅读器内阅读时长 | P2 | DONE | `feat(reader): chrome 显示本次阅读时长` |
 | PLT-02 | iPad 默认双页/阅读布局 | P2 | DONE | `feat(reader): 平板默认排版（自动/单页/双页）` |
+| UI-P3-3 | 横屏自动双页（可关闭，默认开启） | P3 | DONE | `feat(reader): 横屏自动双页开关` |
 | I18N-01 | 数据层错误文案本地化 | P2 | DONE | `feat(i18n): 失败类型走 l10n` |
 | A11Y-01 | TalkBack/VoiceOver + Dynamic Type 2.0 | P2 | TODO | — |
 | UI-03 | 黄金图覆盖补齐 | P2 | DONE | `test(golden): 补齐 6 张矩阵缺口` |
@@ -375,6 +376,20 @@
 - 黄金图：`settings@eink` 因新增控件重生成。
 - 设备走查：`wm size 1280x800 + density 160` 下打开设置，"阅读"组里
   **平板默认排版**（自动/单页/双页 + 说明）渲染正确；走查后已 `wm size reset`。
+
+### UI-P3-3 横屏自动双页（可关闭）
+
+- 设置 → 阅读 → **横屏自动双页**（`ReaderPrefs.landscapeAutoDoublePage`，**默认开启**）：
+  横屏一律双页，收回竖屏后回到竖屏本来选的模式（单页回单页、双页保持双页）。
+- 竖屏推导不变（显式模式 → 平板默认排版 → 跟随书），横屏规则叠在它之上：
+  条漫/纵向仍纵向滚动，不会被掰成双页；关掉开关即回到老行为。
+- 全局设备级设置（同 `tabletLayout`），不进系列覆盖、不进预设快照；
+  旧存档缺这个字段时按开启处理（`!= false`）。
+- 测试：`tablet_layout_test.dart` 新增「横屏自动双页」5 条（显式单页也横屏双页、
+  竖屏不受影响、横→竖往返、条漫纵向、关闭回老行为）+ 持久化 2 条；
+  `reader_screen_test.dart` 新增 4 条（关开关横屏单页、竖屏单页↔横屏双页↔回竖屏单页、
+  竖屏双页保持、转屏不丢页码）；`settings_ia_test.dart` 新增开关落盘 1 条。
+- 黄金图：`settings@*`、`reader_settings@*` 因新增一行重生成。
 
 ### PLT-01 平板书架两栏
 

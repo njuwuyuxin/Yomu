@@ -439,6 +439,18 @@ Panels 的高级感主要来自三点，和控件本身关系不大：
 | `ReaderScreen` 在每次布局时用 `MediaQuery.orientationOf` 更新 `_landscape`，模式/布局/预取/音量键共用；`readerModeAutoHint` 文案同步说明 |
 | 测试：`data/reader_prefs_test` 覆盖 auto 横屏/条漫/显式选择的组合；`reader_screen_test` 用 844×390 视口断言 `ReaderPagedView.doublePage == true`；`reader_settings@*` 基线因 hint 文案更新 |
 
+> 2026-12-04 起 `ReaderModeChoice.resolve` 的 `landscape` 参数已移除，横屏行为统一由下面这个设置项接管。
+
+**追加（2026-12-04）：P3-3 变成可关闭的设置项。**
+
+| 落地 |
+|---|
+| 设置 → 阅读 → **横屏自动双页**（`ReaderPrefs.landscapeAutoDoublePage`，默认开启，全局设备级、不进系列覆盖/预设） |
+| `resolveReaderMode(..., landscapeAutoDoublePage:)` 成为唯一横屏出口：竖屏推导（显式模式 → 平板排版 → 跟随书）原样复用，横屏叠"一律双页"（条漫/纵向除外）；关掉即回到老行为 |
+| `ReaderModeChoice.resolve(direction)` 去掉 `landscape` 参数，只表达竖屏形态——横屏规则不许再散落在枚举里 |
+| 回竖屏自动恢复：竖屏模式是独立推导，不缓存横屏结果，所以单页/双页各自原样回来；`page` 是 1 基物理页码，转屏后 `ReaderLayout` 按新模式重算跨页，页码不丢 |
+| 测试见 `docs/requirements-progress-2026-11.md` 的 UI-P3-3 段（纯函数 7 条 + 阅读器 4 条 + 设置 1 条） |
+
 **进度（2026-11-19）：P3-4 锁定缩放。**
 
 | 落地 |

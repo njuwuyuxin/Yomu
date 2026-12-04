@@ -11,12 +11,14 @@ void main() {
     ReadingDirection direction = ReadingDirection.leftToRight,
     bool landscape = false,
     bool tablet = true,
+    bool landscapeAutoDoublePage = true,
   }) => resolveReaderMode(
     mode: mode,
     tabletLayout: tabletLayout,
     direction: direction,
     landscape: landscape,
     tablet: tablet,
+    landscapeAutoDoublePage: landscapeAutoDoublePage,
   );
 
   group('平板默认排版', () {
@@ -25,9 +27,18 @@ void main() {
       expect(resolve(landscape: false), ReadingMode.paged);
     });
 
-    test('强制单页：横屏也单页', () {
+    test('强制单页：默认「横屏自动双页」下横屏仍是双页，关掉才单页', () {
       expect(
         resolve(tabletLayout: TabletLayoutChoice.single, landscape: true),
+        ReadingMode.doublePage,
+        reason: '横屏自动双页是独立开关，开启时横屏一律双页',
+      );
+      expect(
+        resolve(
+          tabletLayout: TabletLayoutChoice.single,
+          landscape: true,
+          landscapeAutoDoublePage: false,
+        ),
         ReadingMode.paged,
       );
     });
@@ -36,6 +47,85 @@ void main() {
       expect(
         resolve(tabletLayout: TabletLayoutChoice.double, landscape: false),
         ReadingMode.doublePage,
+      );
+    });
+  });
+
+  group('横屏自动双页（UI-P3-3）', () {
+    test('开启时横屏一律双页，显式单页也不例外', () {
+      expect(
+        resolve(mode: ReaderModeChoice.single, landscape: true),
+        ReadingMode.doublePage,
+      );
+      expect(
+        resolve(mode: ReaderModeChoice.single, landscape: true, tablet: false),
+        ReadingMode.doublePage,
+      );
+      expect(
+        resolve(mode: ReaderModeChoice.double, landscape: true),
+        ReadingMode.doublePage,
+      );
+    });
+
+    test('竖屏不受这个开关影响：单页还是单页、双页还是双页', () {
+      expect(resolve(mode: ReaderModeChoice.single), ReadingMode.paged);
+      expect(resolve(mode: ReaderModeChoice.double), ReadingMode.doublePage);
+      expect(
+        resolve(mode: ReaderModeChoice.single, landscapeAutoDoublePage: false),
+        ReadingMode.paged,
+      );
+    });
+
+    test('横屏后回到竖屏，恢复竖屏本来选的模式', () {
+      // 竖屏单页 → 横屏双页 → 回竖屏单页。
+      expect(resolve(mode: ReaderModeChoice.single), ReadingMode.paged);
+      expect(
+        resolve(mode: ReaderModeChoice.single, landscape: true),
+        ReadingMode.doublePage,
+      );
+      // 竖屏双页 → 横屏双页 → 回竖屏仍双页。
+      expect(
+        resolve(mode: ReaderModeChoice.double, landscape: true),
+        ReadingMode.doublePage,
+      );
+      expect(resolve(mode: ReaderModeChoice.double), ReadingMode.doublePage);
+    });
+
+    test('条漫/纵向横屏仍是纵向滚动（不能硬掰成双页）', () {
+      expect(
+        resolve(mode: ReaderModeChoice.vertical, landscape: true),
+        ReadingMode.verticalScroll,
+      );
+      expect(
+        resolve(direction: ReadingDirection.webtoon, landscape: true),
+        ReadingMode.verticalScroll,
+      );
+      expect(
+        resolve(direction: ReadingDirection.vertical, landscape: true),
+        ReadingMode.verticalScroll,
+      );
+      expect(
+        resolve(
+          mode: ReaderModeChoice.vertical,
+          landscape: true,
+          landscapeAutoDoublePage: false,
+        ),
+        ReadingMode.verticalScroll,
+      );
+    });
+
+    test('关闭后彻底回到老行为：横屏也按竖屏规则', () {
+      expect(
+        resolve(
+          mode: ReaderModeChoice.single,
+          landscape: true,
+          landscapeAutoDoublePage: false,
+        ),
+        ReadingMode.paged,
+      );
+      expect(
+        resolve(landscape: true, landscapeAutoDoublePage: false),
+        ReadingMode.paged,
       );
     });
   });
@@ -168,6 +258,41 @@ void main() {
         'tabletLayout': 'huge',
       });
       expect(restored.tabletLayout, TabletLayoutChoice.auto);
+    });
+
+    test('横屏自动双页默认开启，存档往返保留', () {
+      const defaults = ReaderPrefs();
+      expect(defaults.landscapeAutoDoublePage, isTrue);
+
+      final saved = defaults.copyWith(landscapeAutoDoublePage: false);
+      expect(saved.toJson()['landscapeAutoDoublePage'], isFalse);
+      final restored = ReaderPrefs.fromJson(saved.toJson());
+      expect(restored.landscapeAutoDoublePage, isFalse);
+      expect(restored, saved);
+      expect(restored.hashCode, saved.hashCode);
+    });
+
+    test('旧存档没有这个字段 → 默认开启；只认显式 false', () {
+      expect(
+        ReaderPrefs.fromJson(<String, Object?>{}).landscapeAutoDoublePage,
+        isTrue,
+      );
+      // 被手工改坏成字符串 / null 时同样回默认（开）。
+      for (final bad in <Object?>['', 'no', 0, null]) {
+        expect(
+          ReaderPrefs.fromJson(<String, Object?>{
+            'landscapeAutoDoublePage': bad,
+          }).landscapeAutoDoublePage,
+          isTrue,
+          reason: 'bad=$bad',
+        );
+      }
+      expect(
+        ReaderPrefs.fromJson(<String, Object?>{
+          'landscapeAutoDoublePage': false,
+        }).landscapeAutoDoublePage,
+        isFalse,
+      );
     });
   });
 }

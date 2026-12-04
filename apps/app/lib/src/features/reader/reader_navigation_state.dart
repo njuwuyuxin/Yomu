@@ -96,6 +96,7 @@ class ReaderNavigationState {
     direction: _effectiveDirectionForPages(direction, pages),
     landscape: landscape,
     tablet: tablet,
+    landscapeAutoDoublePage: prefs.landscapeAutoDoublePage,
   );
 
   static ReadingDirection _effectiveDirectionForPages(
@@ -129,6 +130,7 @@ class ReaderNavigationState {
     required ReaderConfig config,
     required int? resumedPage,
     required int? groupFrom,
+    bool landscapeAutoDoublePage = true,
     ReadingDirection? direction,
     bool? landscape,
     bool? tablet,
@@ -145,6 +147,7 @@ class ReaderNavigationState {
       direction: effectiveDirection,
       landscape: effectiveLandscape,
       tablet: effectiveTablet,
+      landscapeAutoDoublePage: landscapeAutoDoublePage,
     );
     return ReaderLayout(
       pages: pages,

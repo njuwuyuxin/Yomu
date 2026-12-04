@@ -208,6 +208,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   isEink,
                   pages,
                   allPrefs.tabletLayout,
+                  allPrefs.landscapeAutoDoublePage,
                   config,
                   book,
                   direction,
@@ -234,6 +235,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     bool isEink,
     List<PageInfo> pages,
     TabletLayoutChoice tabletLayout,
+    bool landscapeAutoDoublePage,
     ReaderConfig config,
     Book? book,
     ReadingDirection direction,
@@ -241,6 +243,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final layout = _buildLayout(
       pages,
       tabletLayout,
+      landscapeAutoDoublePage,
       config,
       direction: direction,
     );
@@ -291,11 +294,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ReaderLayout _buildLayout(
     List<PageInfo> pages,
     TabletLayoutChoice tabletLayout,
+    bool landscapeAutoDoublePage,
     ReaderConfig config, {
     ReadingDirection? direction,
   }) => _nav.buildLayout(
     pages: pages,
     tabletLayout: tabletLayout,
+    landscapeAutoDoublePage: landscapeAutoDoublePage,
     config: config,
     resumedPage: (widget.book ?? ref.read(readerBookProvider(_bookQuery)).value)
         ?.readProgress
@@ -310,7 +315,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final pages = ref.read(readerPagesProvider(_bookQuery)).value;
     if (pages == null || pages.isEmpty) return null;
     final prefs = ref.read(readerPrefsProvider);
-    return _buildLayout(pages, prefs.tabletLayout, _effectiveConfig(prefs));
+    return _buildLayout(
+      pages,
+      prefs.tabletLayout,
+      prefs.landscapeAutoDoublePage,
+      _effectiveConfig(prefs),
+    );
   }
 
   void _requestTurn(int delta, ReadingMode mode) {

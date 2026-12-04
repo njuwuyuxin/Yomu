@@ -152,6 +152,8 @@
   "tabletLayoutAuto": "自动",
   "tabletLayoutSingle": "单页",
   "tabletLayoutDouble": "双页",
+  "settingsLandscapeAutoDoublePage": "横屏自动双页",
+  "settingsLandscapeAutoDoublePageHint": "横屏阅读时自动切换成双页；回到竖屏后恢复你原来的阅读模式。",
   "settingsBackup": "备份",
   "settingsExportPrefs": "导出偏好",
   "settingsExportPrefsHint": "把阅读、书架和应用设置复制成一段 JSON。不含密码与 API Key。",

@@ -8,21 +8,17 @@ import 'package:yomu_reader/yomu_reader.dart';
 enum ReaderModeChoice { auto, single, double, vertical }
 
 extension ReaderModeChoiceX on ReaderModeChoice {
-  /// 解析成引擎的阅读模式。
+  /// 解析成**竖屏**下的阅读模式。
   ///
-  /// `auto` 在竖屏跟随系列方向（条漫/竖向 → 纵向，其余单页）；
-  /// **横屏时普通漫画自动双页**（Panels 的 Standard 预设行为，UI-P3-3）。
-  /// 用户显式选过单页/双页/纵向则不受横竖屏影响。
-  ReadingMode resolve(ReadingDirection direction, {bool landscape = false}) =>
-      switch (this) {
-        ReaderModeChoice.auto =>
-          direction.isScroll
-              ? ReadingMode.verticalScroll
-              : (landscape ? ReadingMode.doublePage : ReadingMode.paged),
-        ReaderModeChoice.single => ReadingMode.paged,
-        ReaderModeChoice.double => ReadingMode.doublePage,
-        ReaderModeChoice.vertical => ReadingMode.verticalScroll,
-      };
+  /// `auto` 跟随系列方向（条漫/竖向 → 纵向，其余单页）；横屏要不要改双页
+  /// 不在这里判——那是 [resolveReaderMode] 的「横屏自动双页」规则（UI-P3-3）。
+  ReadingMode resolve(ReadingDirection direction) => switch (this) {
+    ReaderModeChoice.auto =>
+      direction.isScroll ? ReadingMode.verticalScroll : ReadingMode.paged,
+    ReaderModeChoice.single => ReadingMode.paged,
+    ReaderModeChoice.double => ReadingMode.doublePage,
+    ReaderModeChoice.vertical => ReadingMode.verticalScroll,
+  };
 }
 
 /// 平板上的默认排版（PLT-02）。
@@ -34,26 +30,48 @@ enum TabletLayoutChoice { auto, single, double }
 
 /// 解析本次阅读真正用的模式（纯函数，单测直接钉住）。
 ///
+/// [landscapeAutoDoublePage] 是设置里的「横屏自动双页」（默认开启）：
+/// 开启时横屏一律双页（条漫/纵向仍纵向），收回竖屏后回到竖屏本来的模式
+/// （竖屏选的是单页就回单页、选的是双页就保持双页）。
+///
 /// 优先级（从高到低）：
-/// 1. 用户显式选过阅读模式（单页/双页/纵向）——不管在哪、横竖屏都不改；
-/// 2. 平板默认排版（`tabletLayout != auto`）；
-/// 3. `auto`：跟随方向，横屏双页。
+/// 1. 竖屏：用户显式选的阅读模式 → 平板默认排版 → `auto` 跟随书；
+/// 2. 横屏且开启「横屏自动双页」：纵向/条漫仍纵向，其余一律双页；
+/// 3. 否则与竖屏同一套推导。
 ReadingMode resolveReaderMode({
   required ReaderModeChoice mode,
   required TabletLayoutChoice tabletLayout,
   required ReadingDirection direction,
   required bool landscape,
   required bool tablet,
+  bool landscapeAutoDoublePage = true,
 }) {
-  if (mode != ReaderModeChoice.auto) {
-    return mode.resolve(direction, landscape: landscape);
-  }
+  final portrait = _resolvePortraitMode(
+    mode: mode,
+    tabletLayout: tabletLayout,
+    direction: direction,
+    tablet: tablet,
+  );
+  if (!landscape || !landscapeAutoDoublePage) return portrait;
+  final isScrollMode =
+      portrait == ReadingMode.verticalScroll || direction.isScroll;
+  return isScrollMode ? ReadingMode.verticalScroll : ReadingMode.doublePage;
+}
+
+/// 竖屏（或不启用横屏自动双页时）的模式推导：显式模式 → 平板排版 → auto。
+ReadingMode _resolvePortraitMode({
+  required ReaderModeChoice mode,
+  required TabletLayoutChoice tabletLayout,
+  required ReadingDirection direction,
+  required bool tablet,
+}) {
+  if (mode != ReaderModeChoice.auto) return mode.resolve(direction);
   if (tablet && tabletLayout != TabletLayoutChoice.auto) {
     return tabletLayout == TabletLayoutChoice.double
         ? ReadingMode.doublePage
         : ReadingMode.paged;
   }
-  return mode.resolve(direction, landscape: landscape);
+  return mode.resolve(direction);
 }
 
 /// 适配方式（UI-P1-3）。
