@@ -125,6 +125,224 @@ void main() {
         isNull,
       );
     });
+
+    test('JPEG EXIF Orientation (II/MM) 5..8 交换宽高，1..4 与坏 EXIF 保持原宽高', () {
+      Uint8List jpegWithExif({
+        required int width,
+        required int height,
+        required int orientation,
+        required Endian endian,
+      }) {
+        final tiff = ByteData(26);
+        if (endian == Endian.little) {
+          tiff
+            ..setUint8(0, 0x49)
+            ..setUint8(1, 0x49);
+        } else {
+          tiff
+            ..setUint8(0, 0x4D)
+            ..setUint8(1, 0x4D);
+        }
+        tiff
+          ..setUint16(2, 0x002A, endian)
+          ..setUint32(4, 8, endian)
+          ..setUint16(8, 1, endian) // 1 IFD entry
+          ..setUint16(10, 0x0112, endian) // Orientation tag
+          ..setUint16(12, 3, endian) // SHORT
+          ..setUint32(14, 1, endian)
+          ..setUint16(18, orientation, endian);
+
+        final app1Payload = <int>[
+          0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // Exif\0\0
+          ...tiff.buffer.asUint8List(),
+        ];
+        final app1Len = app1Payload.length + 2;
+        return Uint8List.fromList(<int>[
+          0xFF, 0xD8, // SOI
+          0xFF, 0xE1, (app1Len >> 8) & 0xFF, app1Len & 0xFF,
+          ...app1Payload,
+          0xFF, 0xC0, 0x00, 0x0B, 0x08,
+          (height >> 8) & 0xFF, height & 0xFF,
+          (width >> 8) & 0xFF, width & 0xFF,
+          0x01, 0x01, 0x11, 0x00,
+          0xFF, 0xD9,
+        ]);
+      }
+
+      // Orientation 6 (90° CW): 编码 1200x1800 → 显示 1800x1200（宽页！）
+      expect(
+        sniffImageDimensions(
+          jpegWithExif(
+            width: 1200,
+            height: 1800,
+            orientation: 6,
+            endian: Endian.little,
+          ),
+        ),
+        (width: 1800, height: 1200),
+      );
+      // Orientation 8 (270° CW, Big Endian): 同样交换宽高
+      expect(
+        sniffImageDimensions(
+          jpegWithExif(
+            width: 1200,
+            height: 1800,
+            orientation: 8,
+            endian: Endian.big,
+          ),
+        ),
+        (width: 1800, height: 1200),
+      );
+      // Orientation 3 (180°): 宽高不变
+      expect(
+        sniffImageDimensions(
+          jpegWithExif(
+            width: 1200,
+            height: 1800,
+            orientation: 3,
+            endian: Endian.little,
+          ),
+        ),
+        (width: 1200, height: 1800),
+      );
+      // Orientation 1 (正常): 宽高不变
+      expect(
+        sniffImageDimensions(
+          jpegWithExif(
+            width: 1800,
+            height: 1200,
+            orientation: 1,
+            endian: Endian.big,
+          ),
+        ),
+        (width: 1800, height: 1200),
+      );
+    });
+
+    test('AVIF / HEIC (ISOBMFF) 解析主项 ispe 与 irot 旋转并忽略缩略图/tile', () {
+      List<int> box(String type, List<int> payload) {
+        final len = 8 + payload.length;
+        final header = ByteData(8)..setUint32(0, len);
+        final out = Uint8List(len)
+          ..setRange(0, 4, header.buffer.asUint8List(0, 4))
+          ..setRange(4, 8, type.codeUnits)
+          ..setRange(8, len, payload);
+        return out;
+      }
+
+      List<int> ispeBox(int w, int h) {
+        final p = ByteData(12)
+          ..setUint32(0, 0) // version + flags
+          ..setUint32(4, w)
+          ..setUint32(8, h);
+        return box('ispe', p.buffer.asUint8List());
+      }
+
+      List<int> irotBox(int angle) => box('irot', <int>[angle & 0x03]);
+
+      List<int> pitmBox(int primaryId) {
+        final p = ByteData(6)
+          ..setUint32(0, 0)
+          ..setUint16(4, primaryId);
+        return box('pitm', p.buffer.asUint8List());
+      }
+
+      List<int> ipmaBox(Map<int, List<int>> assoc) {
+        final bytes = BytesBuilder()
+          ..add(<int>[0, 0, 0, 0]); // version 0, flags 0
+        final count = ByteData(4)..setUint32(0, assoc.length);
+        bytes.add(count.buffer.asUint8List());
+        for (final entry in assoc.entries) {
+          final id = ByteData(2)..setUint16(0, entry.key);
+          bytes
+            ..add(id.buffer.asUint8List())
+            ..addByte(entry.value.length);
+          for (final propIdx in entry.value) {
+            bytes.addByte(propIdx & 0x7F);
+          }
+        }
+        return box('ipma', bytes.toBytes());
+      }
+
+      // 1) AVIF 主项 ID=2（1800x1200 宽页），含 tile 项 ID=1（512x512）
+      final avif = Uint8List.fromList(<int>[
+        ...box('ftyp', <int>[
+          ...'avif'.codeUnits,
+          0,
+          0,
+          0,
+          0,
+          ...'mif1'.codeUnits,
+        ]),
+        ...box('meta', <int>[
+          0, 0, 0, 0, // FullBox header
+          ...pitmBox(2),
+          ...box('iprp', <int>[
+            ...box('ipco', <int>[
+              ...ispeBox(512, 512), // prop 1: tile
+              ...box('pixi', <int>[0, 0, 0, 0, 3, 8, 8, 8]), // prop 2: filler
+              ...ispeBox(1800, 1200), // prop 3: primary canvas
+            ]),
+            ...ipmaBox(<int, List<int>>{
+              1: <int>[1],
+              2: <int>[2, 3],
+            }),
+          ]),
+        ]),
+      ]);
+      expect(sniffImageDimensions(avif), (width: 1800, height: 1200));
+
+      // 2) HEIC 带 irot=1 (90° CCW)：编码 1200x1800 → 显示 1800x1200
+      final heicRotated = Uint8List.fromList(<int>[
+        ...box('ftyp', <int>[
+          ...'heic'.codeUnits,
+          0,
+          0,
+          0,
+          0,
+          ...'mif1'.codeUnits,
+        ]),
+        ...box('meta', <int>[
+          0,
+          0,
+          0,
+          0,
+          ...pitmBox(1),
+          ...box('iprp', <int>[
+            ...box('ipco', <int>[
+              ...ispeBox(1200, 1800), // prop 1
+              ...irotBox(1), // prop 2: 90° CCW
+            ]),
+            ...ipmaBox(<int, List<int>>{
+              1: <int>[1, 2],
+            }),
+          ]),
+        ]),
+      ]);
+      expect(sniffImageDimensions(heicRotated), (width: 1800, height: 1200));
+
+      // 3) 非图片 MP4 容器返回 null
+      final mp4 = Uint8List.fromList(<int>[
+        ...box('ftyp', <int>[
+          ...'mp42'.codeUnits,
+          0,
+          0,
+          0,
+          0,
+          ...'isom'.codeUnits,
+        ]),
+        ...box('meta', <int>[
+          0,
+          0,
+          0,
+          0,
+          ...box('iprp', <int>[
+            ...box('ipco', <int>[...ispeBox(1920, 1080)]),
+          ]),
+        ]),
+      ]);
+      expect(sniffImageDimensions(mp4), isNull);
+    });
   });
 
   group('ComicInfo.xml 解析与文件名启发式推导', () {

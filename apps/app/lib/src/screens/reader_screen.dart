@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yomu/src/data/page_image_dimensions.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/features/reader/reader_layout.dart';
+import 'package:yomu/src/features/reader/reader_measured_dimensions.dart';
 import 'package:yomu/src/features/reader/reader_navigation_state.dart';
 import 'package:yomu/src/features/reader/reader_page_exporter.dart';
 import 'package:yomu/src/features/reader/reader_preloader.dart';
@@ -69,8 +72,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     with WidgetsBindingObserver {
   final ReaderNavigationState _nav = ReaderNavigationState();
   final ReaderPageExporter _exporter = ReaderPageExporter();
+  final ReaderMeasuredDimensions _measuredDimensions =
+      ReaderMeasuredDimensions();
   final GlobalKey<ReaderPagedViewState> _pagedKey = GlobalKey();
   final FocusNode _keyboardFocus = FocusNode(debugLabel: 'reader-keyboard');
+  bool _measuredRefreshScheduled = false;
   late final ReaderSessionCoordinator _session;
   late final ReaderPreloader _preloader = ReaderPreloader(
     fetch: (int page) => ref
@@ -83,6 +89,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         onError: (Object error, StackTrace? stackTrace) {},
       ),
     ),
+    onPageLoaded: _onPreloadedPageBytes,
     isActive: () => mounted,
   );
 
@@ -240,8 +247,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     Book? book,
     ReadingDirection direction,
   ) {
+    final effectivePages = _measuredDimensions.applyTo(pages);
     final layout = _buildLayout(
-      pages,
+      effectivePages,
       tabletLayout,
       landscapeAutoDoublePage,
       config,
@@ -263,7 +271,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       book: book,
       sourceKey: _sourceKey,
       isEink: isEink,
-      pages: pages,
+      pages: effectivePages,
       config: config,
       layout: layout,
       nav: _nav,
@@ -274,9 +282,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       onKeyEvent: _onKeyEvent,
       onMutated: () => setState(() {}),
       onRequestTurn: (int d) => _requestTurn(d, layout.mode),
+      onPageDimensionsMeasured: _recordMeasuredDimensions,
       onOpenNext: widget.onOpenNext,
       onSharePage: widget.onSharePage,
     );
+  }
+
+  void _onPreloadedPageBytes(int page, Uint8List bytes) {
+    final rawPages = ref.read(readerPagesProvider(_bookQuery)).value;
+    if (rawPages == null || rawPages.isEmpty) return;
+    final physicalIndex = page - 1;
+    if (_measuredDimensions.hasKnownDimensions(rawPages, physicalIndex)) return;
+    unawaited(
+      resolvePageImageDimensions(bytes).then((dims) {
+        if (!mounted || dims == null) return;
+        _recordMeasuredDimensions(physicalIndex, dims.width, dims.height);
+      }),
+    );
+  }
+
+  void _recordMeasuredDimensions(int physicalIndex, int width, int height) {
+    if (!_measuredDimensions.record(physicalIndex, width, height)) return;
+    if (_measuredRefreshScheduled) return;
+    _measuredRefreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measuredRefreshScheduled = false;
+      if (mounted) setState(() {});
+    });
   }
 
   ReadingDirection _resolveDirection(Book? book) {
@@ -317,7 +349,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (pages == null || pages.isEmpty) return null;
     final prefs = ref.read(readerPrefsProvider);
     return _buildLayout(
-      pages,
+      _measuredDimensions.applyTo(pages),
       prefs.tabletLayout,
       prefs.landscapeAutoDoublePage,
       _effectiveConfig(prefs),

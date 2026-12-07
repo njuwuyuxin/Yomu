@@ -254,5 +254,77 @@ void main() {
       addTearDown(repo.dispose);
       expect(await repo.pageImage(book.id, 2), _pngWithSeed(20));
     });
+
+    test('本地 SAF 外部散图目录（已落盘缺宽高）打开阅读器时自动补齐页尺寸', () async {
+      final tempDir = Directory.systemTemp.createTempSync('yomu_saf_dims_');
+      final storageDir = Directory('${tempDir.path}/storage')..createSync();
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      Uint8List pngWithDims(int w, int h) {
+        final b = Uint8List.fromList(_pngWithSeed(1));
+        ByteData.sublistView(b)
+          ..setUint32(16, w)
+          ..setUint32(20, h);
+        return b;
+      }
+
+      final p1 = pngWithDims(800, 1200);
+      final p2 = pngWithDims(1800, 1200);
+      final bridge = _FakeFolderRemoteBridge(
+        <ExternalTreeEntry>[
+          ExternalTreeEntry(
+            uri: 'content://tree/MyManga/Ch01/001.png',
+            relativePath: 'MyManga/Ch01/001.png',
+            name: '001.png',
+            isDirectory: false,
+            sizeBytes: p1.length,
+            lastModifiedMs: 1700000000000,
+          ),
+          ExternalTreeEntry(
+            uri: 'content://tree/MyManga/Ch01/002.png',
+            relativePath: 'MyManga/Ch01/002.png',
+            name: '002.png',
+            isDirectory: false,
+            sizeBytes: p2.length,
+            lastModifiedMs: 1700000000000,
+          ),
+        ],
+        <String, Uint8List>{
+          'content://tree/MyManga/Ch01/001.png': p1,
+          'content://tree/MyManga/Ch01/002.png': p2,
+        },
+      );
+
+      final db = LocalCatalogDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final storage = LocalComicsStorage(rootResolver: () async => storageDir);
+      const root = MountedExternalRoot(
+        id: 'root_saf_folder',
+        displayName: 'SAF Ext',
+        uriOrBookmark: 'content://tree',
+        kind: ExternalRootKind.androidSaf,
+      );
+      await db.upsertMountedRoot(root);
+
+      final scanner = ExternalDirectoryScanner(
+        db: db,
+        storage: storage,
+        bridge: bridge,
+        coverEncoder: (bytes, {required direction}) async => bytes,
+      );
+      final summary = await scanner.scanRoot(root);
+      expect(summary.added, 1);
+
+      final book = (await db.booksForMountedRoot(root.id)).single;
+      final repo = LocalReaderRepository(db, storage, externalRoots: bridge);
+      addTearDown(repo.dispose);
+
+      final pages = await repo.pages(book.id);
+      expect(pages, hasLength(2));
+      expect(pages[0].width, 800);
+      expect(pages[0].height, 1200);
+      expect(pages[1].width, 1800);
+      expect(pages[1].height, 1200);
+    });
   });
 }

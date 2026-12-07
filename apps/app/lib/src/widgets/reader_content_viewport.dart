@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
 import 'package:yomu/src/widgets/page_curl.dart';
 import 'package:yomu/src/features/reader/reader_layout.dart';
+import 'package:yomu/src/widgets/reader_page_metrics.dart';
 import 'package:yomu/src/widgets/reader_paged_view.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
 import 'package:yomu/src/widgets/reader_vertical_view.dart';
@@ -26,6 +27,7 @@ class ReaderContentViewport extends StatelessWidget {
     required this.onVerticalPageChanged,
     required this.onPagedTurn,
     required this.onToggleChrome,
+    this.onPageDimensionsMeasured,
     super.key,
   });
 
@@ -43,6 +45,7 @@ class ReaderContentViewport extends StatelessWidget {
   final ValueChanged<int> onVerticalPageChanged;
   final ValueChanged<int> onPagedTurn;
   final VoidCallback onToggleChrome;
+  final PageDimensionsCallback? onPageDimensionsMeasured;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +94,7 @@ class ReaderContentViewport extends StatelessWidget {
         ),
         onTurn: onPagedTurn,
         onToggleChrome: onToggleChrome,
+        onPageDimensionsMeasured: onPageDimensionsMeasured,
       );
     }
 

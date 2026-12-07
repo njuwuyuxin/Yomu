@@ -11,6 +11,7 @@ import 'package:yomu/src/data/local/local_catalog_database.dart';
 import 'package:yomu/src/data/local/local_catalog_query_dao.dart';
 import 'package:yomu/src/data/local/local_comics_storage.dart';
 import 'package:yomu/src/data/local/local_failure_mapper.dart';
+import 'package:yomu/src/data/local/local_page_index_policy.dart';
 import 'package:yomu/src/data/local/native_pdf_reader.dart';
 import 'package:yomu/src/data/local/tall_pdf_upgrade.dart';
 import 'package:yomu/src/data/progress/progress_database.dart';
@@ -146,7 +147,14 @@ final class LocalReaderRepository implements ReaderRepository {
 
     final indexed = await _db.localPagesForBook(bookId);
     if (indexed.isNotEmpty && !needsTallPdfSliceUpgrade(bookRow, indexed)) {
-      return localPageRowsToPageInfos(indexed);
+      final expanded = expandStoredLocalPages(indexed);
+      if (LocalStorageKind.parse(bookRow.storageKind).isRemote) {
+        return archiveEntriesToPageInfos(expanded);
+      }
+      final filled = await ArchivePageDimensionSniffer(
+        readPageBytes: (int page) => pageImage(bookId, page),
+      ).fill(expanded);
+      return archiveEntriesToPageInfos(filled);
     }
 
     try {

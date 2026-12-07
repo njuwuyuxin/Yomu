@@ -50,6 +50,7 @@ class ReaderPagedView extends ConsumerStatefulWidget {
     this.trimBorders = false,
     this.tapZone = TapZonePreset.automatic,
     this.doubleTapZoom = true,
+    this.onPageDimensionsMeasured,
     super.key,
   });
 
@@ -99,6 +100,8 @@ class ReaderPagedView extends ConsumerStatefulWidget {
 
   /// 自动裁掉页图白边（UI-P3-10）。
   final bool trimBorders;
+
+  final PageDimensionsCallback? onPageDimensionsMeasured;
 
   @override
   ReaderPagedViewState createState() => ReaderPagedViewState();
@@ -405,6 +408,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
           _physicalIndexOf(index),
       },
       trimBorders: widget.trimBorders,
+      onMeasured: widget.onPageDimensionsMeasured,
     );
 
     return LayoutBuilder(

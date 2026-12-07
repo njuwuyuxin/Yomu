@@ -17,6 +17,7 @@ import 'package:yomu/src/widgets/reader_content_viewport.dart';
 import 'package:yomu/src/widgets/reader_frame.dart';
 import 'package:yomu/src/features/reader/reader_layout.dart';
 import 'package:yomu/src/features/reader/reader_page_exporter.dart';
+import 'package:yomu/src/widgets/reader_page_metrics.dart';
 import 'package:yomu/src/widgets/reader_paged_view.dart';
 import 'package:yomu/src/widgets/reader_system_ui.dart';
 import 'package:yomu/src/widgets/reader_top_bar.dart';
@@ -42,6 +43,7 @@ class ReaderStage extends ConsumerWidget {
     required this.onKeyEvent,
     required this.onMutated,
     required this.onRequestTurn,
+    this.onPageDimensionsMeasured,
     this.onOpenNext,
     this.onSharePage,
     super.key,
@@ -62,6 +64,7 @@ class ReaderStage extends ConsumerWidget {
   final FocusOnKeyEventCallback onKeyEvent;
   final VoidCallback onMutated;
   final ValueChanged<int> onRequestTurn;
+  final PageDimensionsCallback? onPageDimensionsMeasured;
   final void Function(Book next)? onOpenNext;
   final Future<void> Function(int page)? onSharePage;
 
@@ -263,6 +266,7 @@ class ReaderStage extends ConsumerWidget {
                 nav.toggleChrome();
                 onMutated();
               },
+              onPageDimensionsMeasured: onPageDimensionsMeasured,
             ),
             bottomBar: ReaderBottomChrome(
               bookId: bookId,

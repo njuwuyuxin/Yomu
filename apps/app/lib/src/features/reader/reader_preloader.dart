@@ -14,6 +14,7 @@ class ReaderPreloader {
     required this.fetch,
     required this.decode,
     required this.isActive,
+    this.onPageLoaded,
   });
 
   /// 往前预取几屏（双页模式一屏两页）。
@@ -48,6 +49,9 @@ class ReaderPreloader {
 
   /// 宿主是否还活着（页面卸载后不再解码、不再补发）。
   final bool Function() isActive;
+
+  /// 页图字节预取完成后的可选通知（用于向布局层回流运行时嗅探到的页宽高）。
+  final void Function(int page, Uint8List bytes)? onPageLoaded;
 
   /// 正在预取的页（1 基），用来限流和去重。
   final Set<int> _inFlight = <int>{};
@@ -148,6 +152,7 @@ class ReaderPreloader {
     if (!_inFlight.add(page)) return;
     try {
       final bytes = await fetch(page);
+      if (isActive()) onPageLoaded?.call(page, bytes);
       if (decode && isActive()) this.decode(bytes);
     } on ShelfFailure {
       // 预取失败不影响阅读。

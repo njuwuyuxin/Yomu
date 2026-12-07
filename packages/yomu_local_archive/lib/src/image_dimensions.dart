@@ -1,17 +1,21 @@
 import 'dart:typed_data';
 
+import 'package:yomu_local_archive/src/isobmff_dimensions.dart';
+
 /// 图像像素宽高。
 typedef ImageSize = ({int width, int height});
 
 /// 不解码整张位图，仅从图片文件头部字节嗅探精确像素宽高。
 ///
-/// 支持 PNG、JPEG（含前置 EXIF/ICC 段）、WebP（VP8 / VP8L / VP8X）、GIF、BMP。
+/// 支持 PNG、JPEG（含前置 EXIF Orientation 旋转校正与 ICC 段）、WebP（VP8 / VP8L / VP8X）、
+/// AVIF / HEIC / HEIF（ISOBMFF `ispe` + `irot`）、GIF、BMP。
 /// 无法识别或头部字节不足时返回 `null`（阅读器会在实际解码后回退测量）。
 ImageSize? sniffImageDimensions(Uint8List bytes) {
   if (bytes.length < 10) return null;
   return _sniffPng(bytes) ??
       _sniffJpeg(bytes) ??
       _sniffWebp(bytes) ??
+      sniffIsobmffDimensions(bytes) ??
       _sniffGif(bytes) ??
       _sniffBmp(bytes);
 }
@@ -113,6 +117,8 @@ ImageSize? _sniffWebp(Uint8List b) {
 ImageSize? _sniffJpeg(Uint8List b) {
   if (b.length < 4 || b[0] != 0xFF || b[1] != 0xD8) return null;
   var offset = 2;
+  var exifSwapsAxes = false;
+  var exifChecked = false;
   while (offset + 3 < b.length) {
     if (b[offset] != 0xFF) {
       offset++;
@@ -140,14 +146,73 @@ ImageSize? _sniffJpeg(Uint8List b) {
     final segLen = (b[offset] << 8) | b[offset + 1];
     if (segLen < 2) return null;
 
+    if (marker == 0xE1 && !exifChecked) {
+      final segEnd = offset + segLen;
+      final orientation = _readExifOrientation(
+        b,
+        offset + 2,
+        segEnd <= b.length ? segEnd : b.length,
+      );
+      if (orientation != null) {
+        exifChecked = true;
+        exifSwapsAxes = orientation >= 5 && orientation <= 8;
+      }
+    }
+
     if (_isJpegSofMarker(marker)) {
       if (offset + 6 >= b.length) return null;
       final height = (b[offset + 3] << 8) | b[offset + 4];
       final width = (b[offset + 5] << 8) | b[offset + 6];
-      return _validSize(width, height);
+      return exifSwapsAxes
+          ? _validSize(height, width)
+          : _validSize(width, height);
     }
 
     offset += segLen;
+  }
+  return null;
+}
+
+/// 从 JPEG APP1 `Exif\0\0` 载荷中读取 TIFF IFD0 的 Orientation（Tag `0x0112`）。
+int? _readExifOrientation(Uint8List b, int start, int end) {
+  // 最小长度：`Exif\0\0`（6）+ TIFF 头（8）= 14 字节。
+  if (start + 14 > end) return null;
+  if (b[start] != 0x45 ||
+      b[start + 1] != 0x78 ||
+      b[start + 2] != 0x69 ||
+      b[start + 3] != 0x66 ||
+      b[start + 4] != 0x00 ||
+      b[start + 5] != 0x00) {
+    return null;
+  }
+  final tiff = start + 6;
+  final Endian endian;
+  if (b[tiff] == 0x49 && b[tiff + 1] == 0x49) {
+    endian = Endian.little;
+  } else if (b[tiff] == 0x4D && b[tiff + 1] == 0x4D) {
+    endian = Endian.big;
+  } else {
+    return null;
+  }
+
+  final view = ByteData.sublistView(b);
+  if (view.getUint16(tiff + 2, endian) != 0x002A) return null;
+  final ifd0Offset = view.getUint32(tiff + 4, endian);
+  final ifd0 = tiff + ifd0Offset;
+  if (ifd0 < tiff + 8 || ifd0 + 2 > end) return null;
+
+  final entryCount = view.getUint16(ifd0, endian);
+  var pos = ifd0 + 2;
+  for (var i = 0; i < entryCount && pos + 12 <= end; i++, pos += 12) {
+    final tag = view.getUint16(pos, endian);
+    if (tag != 0x0112) continue;
+    final type = view.getUint16(pos + 2, endian);
+    final count = view.getUint32(pos + 4, endian);
+    if (type == 3 && count >= 1) {
+      final value = view.getUint16(pos + 8, endian);
+      return (value >= 1 && value <= 8) ? value : null;
+    }
+    return null;
   }
   return null;
 }
