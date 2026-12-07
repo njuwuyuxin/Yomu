@@ -269,7 +269,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\bootstrap.ps1 -CheckOnl
 
 `site/release-assets.json` 是**生成物，不要手改**；它不发布到线上域名，只作为
 `tool/site_build.py` 的构建输入（替换 `__ANDROID_ARM64_APK_URL__` 占位符）。`v0.2.6` 是最后一个
-手工回填的基线，从 `v0.2.7` 起由发版钩子自动接管。
+手工回填的基线，从 `v0.2.7` 起由发版钩子自动接管；`v0.2.8` 起发版钩子已稳定，正式版发布后
+官网按钮会自动指向新版本。
 
 ---
 
