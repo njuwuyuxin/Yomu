@@ -165,6 +165,7 @@ class ReaderNavigationState {
         mode: mode,
         landscape: effectiveLandscape,
       ),
+      forceSplitWidePages: config.splitWidePages.forceAll,
       rightToLeft: config.direction.resolveRightToLeft(effectiveDirection),
       currentHalf: pageHalf,
       mergedWidePageIndex: mergedWidePageIndex,

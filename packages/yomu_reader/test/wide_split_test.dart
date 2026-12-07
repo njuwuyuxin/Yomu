@@ -52,7 +52,7 @@ void main() {
       );
     });
 
-    test('always 在单页与双页都激活、纵向滚动仍不激活', () {
+    test('always 在单页与双页都激活、纵向滚动仍不激活，且不强制切普通页', () {
       expect(
         WidePageSplitMode.always.isActive(
           mode: ReadingMode.paged,
@@ -74,6 +74,34 @@ void main() {
         ),
         isFalse,
       );
+      expect(WidePageSplitMode.always.forceAll, isFalse);
+      expect(WidePageSplitMode.autoPortrait.forceAll, isFalse);
+      expect(WidePageSplitMode.off.forceAll, isFalse);
+    });
+
+    test('force（始终切分）在横竖屏单/双页均激活、纵向滚动仍不激活，且 forceAll 为 true', () {
+      expect(
+        WidePageSplitMode.force.isActive(
+          mode: ReadingMode.paged,
+          landscape: true,
+        ),
+        isTrue,
+      );
+      expect(
+        WidePageSplitMode.force.isActive(
+          mode: ReadingMode.doublePage,
+          landscape: false,
+        ),
+        isTrue,
+      );
+      expect(
+        WidePageSplitMode.force.isActive(
+          mode: ReadingMode.verticalScroll,
+          landscape: false,
+        ),
+        isFalse,
+      );
+      expect(WidePageSplitMode.force.forceAll, isTrue);
     });
   });
 
@@ -211,6 +239,53 @@ void main() {
       );
       expect(map.length, 2);
       expect(map.hasSplits, isFalse);
+    });
+
+    test('forceSplit 为 true 时无视宽高比与未知尺寸强制切分每页，并仍支持临时合页与 splitEnabled 兜底', () {
+      final ltr = buildVirtualPageMap(
+        physicalCount: 3,
+        forceSplit: true,
+        aspectAt: aspectsOf(<PageAspect>[
+          portrait(),
+          const PageAspect.unknown(),
+          wide(),
+        ]),
+      );
+      expect(ltr.pages, const <VirtualPage>[
+        VirtualPage(physicalIndex: 0, half: PageHalf.left),
+        VirtualPage(physicalIndex: 0, half: PageHalf.right),
+        VirtualPage(physicalIndex: 1, half: PageHalf.left),
+        VirtualPage(physicalIndex: 1, half: PageHalf.right),
+        VirtualPage(physicalIndex: 2, half: PageHalf.left),
+        VirtualPage(physicalIndex: 2, half: PageHalf.right),
+      ]);
+      expect(ltr.widePhysicalIndexes, <int>{0, 1, 2});
+
+      final rtlMerged = buildVirtualPageMap(
+        physicalCount: 2,
+        forceSplit: true,
+        rightToLeft: true,
+        mergedPhysicalIndex: 0,
+        aspectAt: aspectsOf(<PageAspect>[
+          portrait(),
+          const PageAspect.unknown(),
+        ]),
+      );
+      expect(rtlMerged.pages, const <VirtualPage>[
+        VirtualPage(physicalIndex: 0, half: PageHalf.full),
+        VirtualPage(physicalIndex: 1, half: PageHalf.right),
+        VirtualPage(physicalIndex: 1, half: PageHalf.left),
+      ]);
+      expect(rtlMerged.isWide(0), isTrue);
+
+      final disabled = buildVirtualPageMap(
+        physicalCount: 2,
+        splitEnabled: false,
+        forceSplit: true,
+        aspectAt: aspectsOf(<PageAspect>[portrait(), wide()]),
+      );
+      expect(disabled.length, 2);
+      expect(disabled.hasSplits, isFalse);
     });
 
     test('临时合页让指定宽页回到单条 full，翻离（重建时不传）自动恢复拆分', () {

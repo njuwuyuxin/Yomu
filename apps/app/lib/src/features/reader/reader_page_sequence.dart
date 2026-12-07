@@ -33,6 +33,7 @@ final class ReaderPageSequence {
     required ReadingMode mode,
     required bool splitEnabled,
     required bool rightToLeft,
+    bool forceSplit = false,
     int? groupFrom,
     int? mergedPhysicalIndex,
   }) {
@@ -56,6 +57,7 @@ final class ReaderPageSequence {
       physicalCount: pages.length,
       aspectAt: aspectAt,
       splitEnabled: splitEnabled,
+      forceSplit: forceSplit,
       rightToLeft: rightToLeft,
       wideThreshold: wideThreshold,
       mergedPhysicalIndex: mergedPhysicalIndex,

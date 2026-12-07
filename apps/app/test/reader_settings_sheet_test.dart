@@ -192,4 +192,36 @@ void main() {
 
     expect(find.byType(ReaderSettingsSheet), findsNothing);
   });
+
+  testWidgets('宽页切分提供四档选项且点击「始终切分」立即强制切分当前页', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      book: demoReaderBook(),
+      viewSize: const Size(390 * 3, 844 * 3),
+    );
+    expect(find.byKey(const Key('reader-image-0')), findsOneWidget);
+
+    await openSettings(tester);
+    for (final keyName in const <String>[
+      'reader-split-wide-off',
+      'reader-split-wide-autoPortrait',
+      'reader-split-wide-always',
+      'reader-split-wide-force',
+    ]) {
+      final option = find.byKey(Key(keyName));
+      await tester.ensureVisible(option);
+      expect(option, findsOneWidget);
+    }
+
+    await tester.tap(find.byKey(const Key('reader-split-wide-force')));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const Key('reader-settings-drag-handle')),
+      const Offset(0, 420),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('reader-image-0-left')), findsOneWidget);
+  });
 }

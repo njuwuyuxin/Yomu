@@ -158,6 +158,58 @@ void main() {
       expect(plainLayout.isWideSplitActive, isFalse);
     });
 
+    test('始终切分（force）：无视竖图与未知尺寸强制切半，纵向滚动仍不切分且支持临时合页', () {
+      const unknownAndPortrait = <PageInfo>[
+        PageInfo(number: 1, mediaType: 'image/png', width: 800, height: 1200),
+        PageInfo(number: 2, mediaType: 'image/png'),
+      ];
+      final nav = ReaderNavigationState()
+        ..direction = ReadingDirection.rightToLeft
+        ..setPage(1);
+
+      const forceConfig = ReaderConfig(
+        mode: ReaderModeChoice.single,
+        splitWidePages: WidePageSplitMode.force,
+      );
+      final forced = nav.buildLayout(
+        pages: unknownAndPortrait,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: forceConfig,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      expect(forced.isWideSplitActive, isTrue);
+      expect(forced.virtualTotal, 4);
+      expect(forced.currentFrameHalf, PageHalf.right);
+      expect(forced.canToggleTempMerge, isTrue);
+
+      nav.toggleTempMerge(0);
+      final merged = nav.buildLayout(
+        pages: unknownAndPortrait,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: forceConfig,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      expect(merged.virtualTotal, 3);
+      expect(merged.currentFrameHalf, PageHalf.full);
+      expect(merged.isTempMerged, isTrue);
+
+      const verticalForce = ReaderConfig(
+        mode: ReaderModeChoice.vertical,
+        splitWidePages: WidePageSplitMode.force,
+      );
+      final verticalLayout = nav.buildLayout(
+        pages: unknownAndPortrait,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: verticalForce,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      expect(verticalLayout.isWideSplitActive, isFalse);
+      expect(verticalLayout.virtualTotal, 2);
+    });
+
     test('末页继续向后翻页在存在下一本时触发 ReaderTurnOpenNextBook', () {
       final nav = ReaderNavigationState()..setPage(3);
       const config = ReaderConfig(mode: ReaderModeChoice.single);

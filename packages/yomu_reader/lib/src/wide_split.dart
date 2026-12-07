@@ -17,16 +17,22 @@ library;
 import 'package:yomu_reader/src/layout.dart';
 import 'package:yomu_reader/src/spreads.dart';
 
-/// 宽幅合扫页自动切分策略。
+/// 宽幅合扫页切分策略。
 enum WidePageSplitMode {
   /// 关闭：宽页保持整张缩放显示，虚拟页与物理页一一对应。
   off,
 
-  /// 竖屏自动：仅竖屏时拆分，横屏保留完整跨页（横屏本来就有地方摊开）。
+  /// 仅竖屏自动切分：仅竖屏时按宽页宽高比自动拆分，横屏保留完整跨页。
   autoPortrait,
 
-  /// 始终切分：无论横竖屏都拆分。
+  /// 横竖屏均自动切分：无论横竖屏都按宽页宽高比自动拆分。
+  ///
+  /// 保留 `always` 枚举名以兼容既有偏好存档 JSON。
   always,
+
+  /// 始终切分（强制兜底）：不论宽高比条件是否满足或尺寸是否已知，
+  /// 强制将每一页从中间一分为二（纵向滚动模式仍不切分，单页仍支持临时合页）。
+  force,
 }
 
 extension WidePageSplitModeX on WidePageSplitMode {
@@ -39,8 +45,12 @@ extension WidePageSplitModeX on WidePageSplitMode {
       WidePageSplitMode.off => false,
       WidePageSplitMode.autoPortrait => !landscape,
       WidePageSplitMode.always => true,
+      WidePageSplitMode.force => true,
     };
   }
+
+  /// 是否强制将所有物理页一分为二（跳过宽高比与尺寸未知判定）。
+  bool get forceAll => this == WidePageSplitMode.force;
 }
 
 /// 单页绘制时的水平半幅裁切区域。
@@ -252,12 +262,14 @@ double resolveAdaptiveWideThreshold({
 /// 构建物理页 → 虚拟页映射。
 ///
 /// [splitEnabled] 为 false（开关关闭 / 当前形态不需要拆分）时返回恒等映射；
-/// [mergedPhysicalIndex] 指定的物理页即使被判为宽页也保持整幅；
+/// [forceSplit] 为 true 时跳过宽高比判定，强制将每个物理页一分为二（仍受 [splitEnabled] 与 [mergedPhysicalIndex] 约束）；
+/// [mergedPhysicalIndex] 指定的物理页即使被判为宽页或强制切分也保持整幅；
 /// [wideThreshold] 未显式指定时按全书已知页宽高比自动通过 [resolveAdaptiveWideThreshold] 推导。
 VirtualPageMap buildVirtualPageMap({
   required int physicalCount,
   required PageAspect Function(int physicalIndex) aspectAt,
   bool splitEnabled = true,
+  bool forceSplit = false,
   bool rightToLeft = false,
   double? wideThreshold,
   int? mergedPhysicalIndex,
@@ -276,7 +288,7 @@ VirtualPageMap buildVirtualPageMap({
   final pages = <VirtualPage>[];
   final wide = <int>{};
   for (var i = 0; i < physicalCount; i++) {
-    if (!aspectAt(i).isWide(threshold)) {
+    if (!forceSplit && !aspectAt(i).isWide(threshold)) {
       pages.add(VirtualPage(physicalIndex: i, half: PageHalf.full));
       continue;
     }

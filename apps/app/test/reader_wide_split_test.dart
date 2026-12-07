@@ -9,14 +9,20 @@ import 'support/fake_reader.dart';
 import 'support/reader_harness.dart';
 
 void main() {
-  test('ReaderConfig 序列化与重置正确处理 splitWidePages', () {
-    const cfg = ReaderConfig(splitWidePages: WidePageSplitMode.autoPortrait);
-    final decoded = ReaderConfig.fromJson(cfg.toJson());
-    expect(decoded.splitWidePages, WidePageSplitMode.autoPortrait);
-    expect(cfg.isGroupDefault(ReaderSettingsGroup.layout), isFalse);
-    final reset = cfg.resetGroup(ReaderSettingsGroup.layout);
-    expect(reset.splitWidePages, WidePageSplitMode.off);
-    expect(reset.isGroupDefault(ReaderSettingsGroup.layout), isTrue);
+  test('ReaderConfig 序列化与重置正确处理 splitWidePages（含 force 模式与旧值兼容）', () {
+    for (final mode in <WidePageSplitMode>[
+      WidePageSplitMode.autoPortrait,
+      WidePageSplitMode.always,
+      WidePageSplitMode.force,
+    ]) {
+      final cfg = ReaderConfig(splitWidePages: mode);
+      final decoded = ReaderConfig.fromJson(cfg.toJson());
+      expect(decoded.splitWidePages, mode);
+      expect(cfg.isGroupDefault(ReaderSettingsGroup.layout), isFalse);
+      final reset = cfg.resetGroup(ReaderSettingsGroup.layout);
+      expect(reset.splitWidePages, WidePageSplitMode.off);
+      expect(reset.isGroupDefault(ReaderSettingsGroup.layout), isTrue);
+    }
   });
 
   testWidgets('竖屏 RTL 宽页自动切分为先右后左，并支持临时合页查看与翻离自动恢复', (
@@ -84,5 +90,44 @@ void main() {
     await tapLeft(tester);
     expect(find.byKey(const Key('reader-image-2')), findsOneWidget);
     expect(find.byKey(const Key('reader-temp-merge-pill')), findsNothing);
+  });
+
+  testWidgets('始终切分（force）：对普通竖页与无宽高元数据页强行一分为二，并支持临时合页', (
+    WidgetTester tester,
+  ) async {
+    await pumpReader(
+      tester,
+      repository: FakeReaderRepository(
+        pageCount: 2,
+        pageSizes: const <({int width, int height})>[
+          (width: 800, height: 1200),
+          (width: 800, height: 1200),
+        ],
+      ),
+      book: demoReaderBook(),
+      direction: ReadingDirection.leftToRight,
+      viewSize: const Size(390 * 3, 844 * 3),
+      initialPrefs: const ReaderPrefs(
+        global: ReaderConfig(
+          mode: ReaderModeChoice.single,
+          splitWidePages: WidePageSplitMode.force,
+          pageTurn: ReaderPageTurnChoice.none,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 普通竖页也被强制切分为左/右两半，且右下角有临时合页胶囊。
+    expect(find.byKey(const Key('reader-image-0-left')), findsOneWidget);
+    expect(find.byKey(const Key('reader-temp-merge-pill')), findsOneWidget);
+
+    // 翻一页 → 同一物理页右半。
+    await tapRight(tester);
+    expect(find.byKey(const Key('reader-image-0-right')), findsOneWidget);
+
+    // 点「合页查看」→ 恢复整张图。
+    await tester.tap(find.byKey(const Key('reader-temp-merge-pill')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reader-image-0')), findsOneWidget);
   });
 }
