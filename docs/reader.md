@@ -448,7 +448,7 @@ chrome 打开时，底栏上方还有一条横向缩略图滑条（`widgets/read
   翻离自动恢复；合页状态随翻页清空（`setPage` 里判物理页变化）；
 - **保存/分享**：保存当前屏时按半幅裁切（`features/reader/reader_screen_capture.dart`，
   `cropPageHalfPng`），分享单页同样带上半幅，不会给用户一张包含两页的宽图；
-- **尺寸未知的页按需补齐**：头部嗅探支持 PNG / JPEG（含 EXIF Orientation 旋转校正）/ WebP / AVIF / HEIC / HEIF（`ispe` + `irot`）/ GIF / BMP；初始页表缺尺寸时（如本地归档 64 页之后、外部散图目录或服务端未提供尺寸），页图一旦被预取或加载（并经平台 `ImageDescriptor` 兜底识别非常规编码），即通过 `ReaderMeasuredDimensions` 回流并重建虚拟页映射，同时按「物理页 + 半幅」保持当前位置不跳动。
+- **尺寸未知的页分层补齐**：头部嗅探支持 PNG / JPEG（含 EXIF Orientation 旋转校正）/ WebP / AVIF / HEIC / HEIF（`ispe` + `irot`）/ GIF / BMP；本地文件夹 / TAR / 未压缩 Stored CBZ 经 `FastPageDimensionSniffer` 仅读 ≤32 KB 文件头即可毫秒级覆盖全书（突破 64 页上限），压缩归档与远程挂载（WebDAV / SMB）按当前续读页为中心做“前 2 后 1”窗口嗅探并配会话级 `BookPageDimensionCache`；超出初始窗口或服务端缺尺寸的页在预取/加载时经 `ReaderMeasuredDimensions`（加 `ImageDescriptor` 原生头回退）实时回流重建虚拟页映射，同时按「物理页 + 半幅」保持当前位置不跳动。
 
 纯逻辑都在 `packages/yomu_reader/lib/src/wide_split.dart`：`buildVirtualPageMap`（物理→虚拟映射）、
 `buildVirtualSpreads`（按虚拟页分屏）、`PageHalf.effectiveWidth`（"左半向上取整"，

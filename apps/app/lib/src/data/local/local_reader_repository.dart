@@ -61,6 +61,7 @@ final class LocalReaderRepository implements ReaderRepository {
   final ComicReaderFactory _readerFactory;
   final RemotePageDiskCache? _remotePageCache;
   final ByteLruCache _pages;
+  final BookPageDimensionCache _dimensionCache = BookPageDimensionCache();
   final Map<String, Future<Uint8List>> _inFlight =
       <String, Future<Uint8List>>{};
   final LinkedHashMap<String, Future<ComicArchiveReader>> _openReaders =
@@ -86,6 +87,7 @@ final class LocalReaderRepository implements ReaderRepository {
 
   /// 删除或重导某本书前主动关闭其打开的文件句柄（Windows 下释放文件锁必需）。
   Future<void> closeBookHandle(String bookId) async {
+    _dimensionCache.invalidate(bookId);
     final removed = _openReaders.remove(bookId);
     if (removed == null) return;
     try {
@@ -145,22 +147,49 @@ final class LocalReaderRepository implements ReaderRepository {
     final bookRow = await _db.localBookRowById(bookId);
     if (bookRow == null) throw const NotFoundFailure();
 
+    final isRemote = LocalStorageKind.parse(bookRow.storageKind).isRemote;
+    final progressMap = await _progressDb?.localReadProgressMap(<String>[
+      bookId,
+    ]);
+    final centerPage = progressMap?[bookId]?.page ?? 1;
+
     final indexed = await _db.localPagesForBook(bookId);
     if (indexed.isNotEmpty && !needsTallPdfSliceUpgrade(bookRow, indexed)) {
       final expanded = expandStoredLocalPages(indexed);
-      if (LocalStorageKind.parse(bookRow.storageKind).isRemote) {
-        return archiveEntriesToPageInfos(expanded);
-      }
+      final cache = _dimensionCache.cacheFor(
+        bookId,
+        modifiedMs: bookRow.sourceModifiedMs,
+        pageCount: expanded.length,
+      );
       final filled = await ArchivePageDimensionSniffer(
         readPageBytes: (int page) => pageImage(bookId, page),
+        budget: isRemote
+            ? ArchivePageDimensionSniffer.remoteWindowBudget
+            : ArchivePageDimensionSniffer.defaultBudget,
+        centerPage: centerPage,
+        cachedDimensions: cache,
       ).fill(expanded);
       return archiveEntriesToPageInfos(filled);
     }
 
     try {
       final reader = await _acquireReader(bookId, bookRow);
+      final cache = _dimensionCache.cacheFor(
+        bookId,
+        modifiedMs: bookRow.sourceModifiedMs,
+        pageCount: reader.pages.length,
+      );
+      final fastSniffer = !isRemote && reader is FastPageDimensionSniffer
+          ? reader as FastPageDimensionSniffer
+          : null;
       final entries = await ArchivePageDimensionSniffer(
         readPageBytes: (int page) => pageImage(bookId, page),
+        fastSniffPage: fastSniffer?.trySniffPageDimensionsFast,
+        budget: isRemote
+            ? ArchivePageDimensionSniffer.remoteWindowBudget
+            : ArchivePageDimensionSniffer.defaultBudget,
+        centerPage: centerPage,
+        cachedDimensions: cache,
       ).fill(reader.pages);
       return archiveEntriesToPageInfos(entries);
     } on ArchiveException catch (e) {
@@ -237,12 +266,14 @@ final class LocalReaderRepository implements ReaderRepository {
         final diskHit = await diskCache.read(rootId, bookId, page);
         if (diskHit != null && diskHit.isNotEmpty) {
           _pages.put(key, diskHit);
+          _dimensionCache.recordFromBytes(bookId, page, diskHit);
           return diskHit;
         }
       }
       final reader = await _acquireReader(bookId, bookRow);
       final bytes = await reader.readPage(page);
       _pages.put(key, bytes);
+      _dimensionCache.recordFromBytes(bookId, page, bytes);
       if (kind.isRemote && rootId != null && diskCache != null) {
         unawaited(
           diskCache.write(rootId, bookId, page, bytes).catchError((

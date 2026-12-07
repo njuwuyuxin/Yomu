@@ -68,8 +68,15 @@ abstract interface class ComicArchiveReader {
   Future<void> close();
 }
 
+/// 支持仅读文件头字节快速嗅探单页宽高的轻量接口（免整页读盘与解压）。
+abstract interface class FastPageDimensionSniffer {
+  /// 按 1 基页码尝试仅读头部字节嗅探宽高；不支持轻量嗅探（如压缩或加密条目）时返回 `null`。
+  Future<ImageSize?> trySniffPageDimensionsFast(int pageNumber);
+}
+
 /// 基于中央目录偏移的 \(O(1)\) 随机访问 ZIP / CBZ 漫画读取器（支持 ZipCrypto 密码解锁）。
-final class ZipComicReader implements ComicArchiveReader {
+final class ZipComicReader
+    implements ComicArchiveReader, FastPageDimensionSniffer {
   ZipComicReader._({
     required RandomAccessByteSource source,
     required List<ArchivePageEntry> pages,
@@ -294,6 +301,27 @@ final class ZipComicReader implements ComicArchiveReader {
 
   @override
   Future<Uint8List?> readCoverImage() async => null;
+
+  @override
+  Future<ImageSize?> trySniffPageDimensionsFast(int pageNumber) async {
+    if (pageNumber < 1 || pageNumber > pages.length) return null;
+    if (_passwordBytes != null) return null;
+    final entry = pages[pageNumber - 1];
+    if (entry.compressionMethod != 0) return null;
+    try {
+      final zipEntry = ZipEntryInfo(
+        name: entry.entryName,
+        compressedSize: entry.compressedSize,
+        uncompressedSize: entry.uncompressedSize,
+        localHeaderOffset: entry.localHeaderOffset,
+        compressionMethod: entry.compressionMethod,
+        generalPurposeBitFlag: 0,
+      );
+      return await sniffZipEntryDimensions(_source, zipEntry);
+    } on ArchiveException {
+      return null;
+    }
+  }
 
   @override
   Future<void> close() => _source.close();

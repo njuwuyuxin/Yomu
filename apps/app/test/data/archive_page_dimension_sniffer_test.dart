@@ -138,5 +138,87 @@ void main() {
       expect(filled[1].height, 1200);
       expect(filled[1].width! / filled[1].height!, greaterThan(1.2));
     });
+
+    test('续读场景以 centerPage 为中心按“前 2 后 1”优先嗅探窗口', () async {
+      final reads = <int>[];
+      final entries = <ArchivePageEntry>[
+        for (var i = 1; i <= 150; i++) entry(i),
+      ];
+      final filled = await ArchivePageDimensionSniffer(
+        budget: 5,
+        centerPage: 100,
+        readPageBytes: (int page) async {
+          reads.add(page);
+          return fakePng(page == 100 ? 1800 : 800, 1200);
+        },
+      ).fill(entries);
+
+      expect(reads, <int>[100, 101, 99, 102, 103]);
+      expect(filled[99].width, 1800, reason: '续读的第 100 页立即拿到宽页尺寸');
+      expect(filled[0].width, isNull, reason: '未在预算内浪费在第 1 页');
+    });
+
+    test('支持 fastSniffPage 时突破 64 页上限覆盖全书，仅对失败页回退整页读', () async {
+      final fastReads = <int>[];
+      final fullReads = <int>[];
+      final entries = <ArchivePageEntry>[
+        for (var i = 1; i <= 100; i++) entry(i),
+      ];
+      final filled = await ArchivePageDimensionSniffer(
+        budget: 4,
+        fastBudget: 200,
+        fastSniffPage: (int page) async {
+          fastReads.add(page);
+          if (page == 80) return null; // 模拟压缩/不支持快嗅探的单页
+          return (width: page == 90 ? 1800 : 800, height: 1200);
+        },
+        readPageBytes: (int page) async {
+          fullReads.add(page);
+          return fakePng(1600, 1000);
+        },
+      ).fill(entries);
+
+      expect(fastReads, hasLength(100));
+      expect(fullReads, <int>[80], reason: '仅第 80 页回退整页嗅探');
+      expect(filled[79].width, 1600);
+      expect(filled[89].width, 1800, reason: '第 90 页突破 64 页上限成功嗅探');
+    });
+
+    test('BookPageDimensionCache 二次打开零 IO 复原且文件变更自动失效', () async {
+      final cache = BookPageDimensionCache();
+      final entries = <ArchivePageEntry>[entry(1), entry(2)];
+      var reads = 0;
+
+      final firstMap = cache.cacheFor('b1', modifiedMs: 100, pageCount: 2);
+      final first = await ArchivePageDimensionSniffer(
+        cachedDimensions: firstMap,
+        readPageBytes: (int page) async {
+          reads++;
+          return fakePng(page == 2 ? 1800 : 800, 1200);
+        },
+      ).fill(entries);
+      expect(reads, 2);
+      expect(first[1].width, 1800);
+
+      // 二次打开同版本书：零读取直接命中缓存
+      final secondMap = cache.cacheFor('b1', modifiedMs: 100, pageCount: 2);
+      final second = await ArchivePageDimensionSniffer(
+        cachedDimensions: secondMap,
+        readPageBytes: (int page) async {
+          reads++;
+          return fakePng(800, 1200);
+        },
+      ).fill(entries);
+      expect(reads, 2);
+      expect(second[1].width, 1800);
+
+      // 文件修改时间变化后缓存失效并重新嗅探
+      final thirdMap = cache.cacheFor('b1', modifiedMs: 200, pageCount: 2);
+      expect(thirdMap, isEmpty);
+
+      // 读页流程被动写入缓存
+      cache.recordFromBytes('b1', 2, fakePng(2000, 1200));
+      expect(thirdMap[2], (width: 2000, height: 1200));
+    });
   });
 }

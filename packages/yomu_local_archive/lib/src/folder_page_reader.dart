@@ -11,7 +11,8 @@ import 'package:yomu_local_archive/src/zip_page_reader.dart';
 const int _folderHeaderSniffBytes = 32768;
 
 /// 本地图片文件夹漫画读取器（与 [ZipComicReader] 实现同一套 [ComicArchiveReader]）。
-final class FolderComicReader implements ComicArchiveReader {
+final class FolderComicReader
+    implements ComicArchiveReader, FastPageDimensionSniffer {
   FolderComicReader._({
     required Directory root,
     required List<ArchivePageEntry> pages,
@@ -169,6 +170,29 @@ final class FolderComicReader implements ComicArchiveReader {
 
   @override
   Future<Uint8List?> readCoverImage() async => null;
+
+  @override
+  Future<ImageSize?> trySniffPageDimensionsFast(int pageNumber) async {
+    if (pageNumber < 1 || pageNumber > pages.length) return null;
+    final rel = pages[pageNumber - 1].entryName;
+    if (rel.split('/').contains('..')) return null;
+    final file = File('${_normalizeDirPath(_root.path)}$rel');
+    try {
+      final len = await file.length();
+      if (len <= 0) return null;
+      final raf = await file.open();
+      try {
+        final toRead = len < _folderHeaderSniffBytes
+            ? len
+            : _folderHeaderSniffBytes;
+        return sniffImageDimensions(await raf.read(toRead));
+      } finally {
+        await raf.close();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
 
   @override
   Future<void> close() async {}

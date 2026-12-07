@@ -307,5 +307,59 @@ void main() {
         ),
       );
     });
+
+    test(
+      'FastPageDimensionSniffer 在 sniffDimensions: false 打开后仍可仅读头嗅探',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'yomu_fast_sniff_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        await File('${tempDir.path}/1.png')
+            .writeAsBytes(fakePngHeader(800, 1200));
+        await File('${tempDir.path}/2.png')
+            .writeAsBytes(fakePngHeader(1800, 1200));
+
+        final folderReader = await FolderComicReader.open(
+          tempDir,
+          sniffDimensions: false,
+        );
+        expect(folderReader.pages[1].width, isNull);
+        expect(await folderReader.trySniffPageDimensionsFast(2), (
+          width: 1800,
+          height: 1200,
+        ));
+        await folderReader.close();
+
+        final zipBytes = buildTestZip(<TestZipEntrySpec>[
+          TestZipEntrySpec(name: '01.png', data: fakePngHeader(800, 1200)),
+          TestZipEntrySpec(
+            name: '02.png',
+            data: fakePngHeader(1800, 1200),
+            deflate: false,
+          ),
+          TestZipEntrySpec(
+            name: '03.png',
+            data: fakePngHeader(1600, 1200),
+            deflate: true,
+          ),
+        ]);
+        final zipReader = await ZipComicReader.open(
+          MemoryByteSource(zipBytes),
+          sniffDimensions: false,
+        );
+        expect(await zipReader.trySniffPageDimensionsFast(2), (
+          width: 1800,
+          height: 1200,
+        ));
+        expect(
+          await zipReader.trySniffPageDimensionsFast(3),
+          isNull,
+          reason: 'Deflate 条目不走快嗅探，交给外层预算回退',
+        );
+        await zipReader.close();
+      },
+    );
   });
 }

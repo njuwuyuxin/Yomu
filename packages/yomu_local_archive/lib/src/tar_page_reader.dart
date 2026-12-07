@@ -19,7 +19,8 @@ const int _tarHeaderSniffBytes = 32768;
 ///
 /// 仅顺序跳过 512 字节头记录每个图片载荷的 `(dataOffset, size)`；
 /// 读页阶段直接 `source.readRange(localHeaderOffset, uncompressedSize)` 实现 \(O(1)\) 随机跳页。
-final class TarComicReader implements ComicArchiveReader {
+final class TarComicReader
+    implements ComicArchiveReader, FastPageDimensionSniffer {
   TarComicReader._({
     required RandomAccessByteSource source,
     required List<ArchivePageEntry> pages,
@@ -248,6 +249,22 @@ final class TarComicReader implements ComicArchiveReader {
 
   @override
   Future<Uint8List?> readCoverImage() async => null;
+
+  @override
+  Future<ImageSize?> trySniffPageDimensionsFast(int pageNumber) async {
+    if (pageNumber < 1 || pageNumber > pages.length) return null;
+    final entry = pages[pageNumber - 1];
+    if (entry.uncompressedSize <= 0) return null;
+    try {
+      final toRead = entry.uncompressedSize < _tarHeaderSniffBytes
+          ? entry.uncompressedSize
+          : _tarHeaderSniffBytes;
+      final slice = await _source.readRange(entry.localHeaderOffset, toRead);
+      return sniffImageDimensions(slice);
+    } on ArchiveException {
+      return null;
+    }
+  }
 
   @override
   Future<void> close() => _source.close();
