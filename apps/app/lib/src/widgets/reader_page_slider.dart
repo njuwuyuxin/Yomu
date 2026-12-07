@@ -40,6 +40,44 @@ class _ReaderPageSliderState extends State<ReaderPageSlider> {
   /// 拖动中的值；松手清空，回到"跟着当前页走"。
   double? _drag;
   int? _lastSent;
+  int? _pendingTarget;
+  Timer? _throttle;
+
+  /// 快速拖动滑杆时的最小跳页间隔：抑制 60Hz 全图解码与归档解压风暴（避免宽页切分 OOM 闪退）；
+  /// 慢拖（间隔 ≥ 80ms）与松手（`onChangeEnd`）均即时生效。
+  static const Duration _kDragThrottle = Duration(milliseconds: 80);
+
+  @override
+  void dispose() {
+    _throttle?.cancel();
+    super.dispose();
+  }
+
+  void _emitJump(int target) {
+    if (target == _lastSent) return;
+    _lastSent = target;
+    unawaited(AppHaptics.selection());
+    widget.onJump(target);
+  }
+
+  void _scheduleJump(int target) {
+    if (target == _lastSent && _pendingTarget == null) return;
+    if (_throttle == null) {
+      _emitJump(target);
+      _throttle = Timer(_kDragThrottle, _flushPending);
+      return;
+    }
+    _pendingTarget = target;
+  }
+
+  void _flushPending() {
+    _throttle = null;
+    final pending = _pendingTarget;
+    _pendingTarget = null;
+    if (!mounted || pending == null || pending == _lastSent) return;
+    _emitJump(pending);
+    _throttle = Timer(_kDragThrottle, _flushPending);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,15 +105,16 @@ class _ReaderPageSliderState extends State<ReaderPageSlider> {
           activeColor: widget.palette.foreground,
           inactiveColor: widget.palette.outline,
           onChanged: (double next) {
-            final target = next.round();
+            final target = next.round().clamp(1, total);
             setState(() => _drag = next);
-            // 只在跨到另一页时跳 + 震一下：逐像素回调会让进度写入和触感都爆炸。
-            if (target == _lastSent) return;
-            _lastSent = target;
-            unawaited(AppHaptics.selection());
-            widget.onJump(target);
+            _scheduleJump(target);
           },
-          onChangeEnd: (_) {
+          onChangeEnd: (double end) {
+            _throttle?.cancel();
+            _throttle = null;
+            final finalTarget = (_pendingTarget ?? end.round()).clamp(1, total);
+            _pendingTarget = null;
+            _emitJump(finalTarget);
             _lastSent = null;
             setState(() => _drag = null);
           },

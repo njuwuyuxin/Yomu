@@ -29,6 +29,8 @@ final class ReaderCurlSheetLoader {
 
   void clear() => _sheets.clear();
 
+  void protect(Set<int> pages) => _sheets.protect(pages);
+
   /// 同步查询已解码位图；若尚未入池但页字节已在内存缓存，尝试从 `ImageCache` 同步借用。
   ui.Image? imageOrAdoptSync(int pageIndex) {
     final existing = _sheets.imageFor(pageIndex);

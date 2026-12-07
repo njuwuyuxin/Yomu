@@ -151,7 +151,9 @@ class ReaderPage extends ConsumerWidget {
     final image = decodedImage;
     if (image != null) {
       return KeyedSubtree(
-        key: Key('reader-image-$keyIndex'),
+        key: half.isSplit
+            ? Key('reader-image-$keyIndex-${half.name}')
+            : Key('reader-image-$keyIndex'),
         child: _decoded(image),
       );
     }
@@ -224,41 +226,89 @@ class _CroppedPage extends StatefulWidget {
 class _CroppedPageState extends State<_CroppedPage> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
-  ui.Image? _image;
-  bool _resolved = false;
+  ImageInfo? _imageInfo;
   bool _decodeFailed = false;
+  bool _resolving = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_resolved) return;
-    _resolved = true;
-    _stream = MemoryImage(widget.bytes)
+    if (_stream == null) _resolveImage();
+  }
+
+  @override
+  void didUpdateWidget(_CroppedPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.bytes, widget.bytes)) {
+      _decodeFailed = false;
+      _resolveImage();
+    }
+  }
+
+  void _resolveImage() {
+    _detachStream();
+    final stream = MemoryImage(widget.bytes)
         .resolve(createLocalImageConfiguration(context));
-    _listener = ImageStreamListener(
-      (ImageInfo info, bool _) {
-        if (!mounted) return;
-        setState(() => _image = info.image);
+    _stream = stream;
+    final listener = ImageStreamListener(
+      (ImageInfo info, bool synchronousCall) {
+        if (!mounted || !identical(_stream, stream)) {
+          info.dispose();
+          return;
+        }
+        _replaceImageInfo(info);
+        if (!synchronousCall && !_resolving) {
+          setState(() {});
+        }
       },
       onError: (Object error, StackTrace? stack) {
-        if (!mounted) return;
-        setState(() => _decodeFailed = true);
+        if (!mounted || !identical(_stream, stream)) return;
+        _replaceImageInfo(null);
+        _decodeFailed = true;
+        if (!_resolving) {
+          setState(() {});
+        }
       },
     );
-    _stream!.addListener(_listener!);
+    _listener = listener;
+    _resolving = true;
+    try {
+      stream.addListener(listener);
+    } finally {
+      _resolving = false;
+    }
+  }
+
+  void _replaceImageInfo(ImageInfo? next) {
+    final old = _imageInfo;
+    _imageInfo = next;
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  void _detachStream() {
+    final stream = _stream;
+    final listener = _listener;
+    _stream = null;
+    _listener = null;
+    if (stream != null && listener != null) {
+      stream.removeListener(listener);
+    }
   }
 
   @override
   void dispose() {
-    if (_stream != null && _listener != null) {
-      _stream!.removeListener(_listener!);
-    }
+    _detachStream();
+    final info = _imageInfo;
+    _imageInfo = null;
+    info?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image ?? widget.decodedImage;
+    final image = _imageInfo?.image ?? widget.decodedImage;
     if (image == null) {
       if (_decodeFailed) {
         return Center(
@@ -269,17 +319,7 @@ class _CroppedPageState extends State<_CroppedPage> {
           ),
         );
       }
-      return Image.memory(
-        widget.bytes,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => Center(
-          child: PageError(
-            error: const PageImageDecodeFailure(),
-            palette: widget.palette,
-            onRetry: widget.onRetry,
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
     return SizedBox.expand(
       child: CustomPaint(

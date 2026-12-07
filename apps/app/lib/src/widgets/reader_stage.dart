@@ -270,7 +270,7 @@ class ReaderStage extends ConsumerWidget {
               palette: palette,
               rightToLeft: rightToLeft,
               nextBook: nextBook,
-              onJump: jumpToPage,
+              onJump: jumpToVirtualPage,
               onJumpVirtual: jumpToVirtualPage,
               onGroupFrom: mode == ReadingMode.doublePage
                   ? groupFromPage

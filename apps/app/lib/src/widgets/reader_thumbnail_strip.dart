@@ -223,20 +223,20 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
     return false;
   }
 
-  /// 缩略图角标：这一屏覆盖的 1 基**虚拟页**区间。
-  ///
-  /// 与翻页粒度一致：宽幅合扫页拆开后同一张物理页会出现两条缩略图，角标要能区分左右。
   String _label(List<int> pages) => pages.length > 1
       ? '${pages.first + 1}–${pages.last + 1}'
       : '${pages.first + 1}';
+
+  Key _thumbKey(ReaderLayout layout, int v, int p) => Key(
+    layout.sequence.isSplitAt(v)
+        ? 'reader-thumb-$p-${layout.sequence.halfAt(v).name}'
+        : 'reader-thumb-$p',
+  );
 
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout;
     final metrics = _metrics;
-    final thumbW = metrics.thumbWidth;
-    final thumbH = metrics.thumbHeight;
-    final gap = metrics.gap;
     final cacheWidth =
         (AppSizes.thumbExpanded.width * MediaQuery.devicePixelRatioOf(context))
             .round();
@@ -263,36 +263,34 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
                       controller: _controller,
                       scrollDirection: Axis.horizontal,
                       reverse: widget.rightToLeft,
-                      itemExtent: thumbW + gap,
+                      itemExtent: metrics.extent,
                       padding: EdgeInsets.zero,
                       itemCount: layout.screenCount,
                       itemBuilder: (BuildContext context, int index) {
                         final pages = layout.screenAt(index);
-                        // 缩略图画这一屏首张物理页；跳转用**虚拟页**下标，才能落到这一屏。
                         final first = pages.first;
-                        final physicalPage = layout.sequence.physicalPageAt(
-                          first,
-                        );
+                        final p = layout.sequence.physicalPageAt(first);
+                        final hasActions =
+                            widget.onSharePage != null ||
+                            widget.onGroupFrom != null;
                         return _StripThumb(
-                          key: Key('reader-thumb-$physicalPage'),
+                          key: _thumbKey(layout, first, p),
                           bookId: widget.bookId,
-                          page: physicalPage,
+                          page: p,
                           label: _label(pages),
                           current: index == layout.screenIndex,
                           palette: widget.palette,
-                          width: thumbW,
-                          height: thumbH,
-                          horizontalPadding: gap / 2,
+                          width: metrics.thumbWidth,
+                          height: metrics.thumbHeight,
+                          horizontalPadding: metrics.gap / 2,
                           cacheWidth: cacheWidth,
                           onTap: () => widget.onJump(first + 1),
-                          onLongPress:
-                              widget.onSharePage == null &&
-                                  widget.onGroupFrom == null
+                          onLongPress: !hasActions
                               ? null
                               : () => _showThumbnailPageActions(
                                   context,
                                   palette: widget.palette,
-                                  page: physicalPage,
+                                  page: p,
                                   onSharePage: widget.onSharePage,
                                   onGroupFrom: widget.onGroupFrom,
                                 ),

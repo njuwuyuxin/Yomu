@@ -205,6 +205,7 @@ final class ReaderPageTurnController extends ChangeNotifier {
   }
 
   void cancelDrag() {
+    _turnController.stop();
     _phase = PageTurnPhase.idle;
     _progress = 0;
     _commit = false;
@@ -215,6 +216,8 @@ final class ReaderPageTurnController extends ChangeNotifier {
   }
 
   void clearSheets() => _sheetLoader.clear();
+
+  void protectSheets(Set<int> pages) => _sheetLoader.protect(pages);
 
   /// 并发预解码当前屏、前后相邻屏及进行中翻页涉及的位图。
   void scheduleSheets({

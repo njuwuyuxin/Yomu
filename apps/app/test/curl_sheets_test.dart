@@ -268,4 +268,81 @@ void main() {
     borrowed.dispose();
     expect(borrowed.debugDisposed, isTrue);
   });
+
+  testWidgets('快速切页时取消不再需要的在途解码并直接释放迟到结果，不挤占缓存', (tester) async {
+    final sheets = CurlSheets();
+    addTearDown(sheets.dispose);
+    final staleGate = Completer<ui.Image?>();
+    final fresh = await image(tester);
+    final stale = await image(tester);
+    var cancelled = false;
+
+    final staleFuture = sheets.ensure(
+      pages: <int>{0},
+      decode: (int page) {
+        sheets.registerCancel(page, () {
+          cancelled = true;
+          if (!staleGate.isCompleted) staleGate.complete(null);
+        });
+        return staleGate.future;
+      },
+      stillWanted: () => true,
+    );
+
+    // 滑杆立刻跳到第 20 页：第 0 页的在途解码应被立即取消。
+    await sheets.ensure(
+      pages: <int>{20},
+      decode: (int page) async => fresh,
+      stillWanted: () => true,
+    );
+    await staleFuture;
+    expect(cancelled, isTrue);
+    expect(sheets.imageFor(0), isNull);
+    expect(sheets.imageFor(20), same(fresh));
+
+    // 即使有未注册取消的迟到解码返回，也不得进入缓存，必须当场释放。
+    final lateGate = Completer<ui.Image?>();
+    final lateFuture = sheets.ensure(
+      pages: <int>{5},
+      decode: (int page) => lateGate.future,
+      stillWanted: () => true,
+    );
+    await sheets.ensure(
+      pages: <int>{20},
+      decode: (int page) async => fresh,
+      stillWanted: () => true,
+    );
+    lateGate.complete(stale);
+    await lateFuture;
+    expect(stale.debugDisposed, isTrue);
+    expect(sheets.imageFor(5), isNull);
+  });
+
+  testWidgets('protect 同步保护当前屏幕正在借用的位图，避免被迟到异步解码淘汰释放', (tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final sheets = CurlSheets(maxRetained: 2);
+    addTearDown(sheets.dispose);
+    final p0 = await image(tester);
+    final p1 = await image(tester);
+    final p2 = await image(tester);
+    final lateGate = Completer<ui.Image?>();
+
+    await sheets.ensure(
+      pages: <int>{0, 1},
+      decode: (int page) async => page == 0 ? p0 : p1,
+      stillWanted: () => true,
+    );
+    // 启动一个在途解码（页 2），模拟上一帧留下的请求。
+    final pending = sheets.ensure(
+      pages: <int>{1, 2},
+      decode: (int page) => lateGate.future,
+      stillWanted: () => true,
+    );
+    // 下一帧屏幕回到页 0：build 同步声明 protect({0})，页 2 随后完成时绝不能淘汰页 0。
+    sheets.protect(<int>{0});
+    lateGate.complete(p2);
+    await pending;
+    expect(sheets.imageFor(0), same(p0));
+    expect(p0.debugDisposed, isFalse);
+  });
 }

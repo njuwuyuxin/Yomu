@@ -248,13 +248,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       direction: direction,
     );
     _session.noteLayout(layout);
-    _preloader.scheduleFor('${layout.page}:${layout.mode.name}', () {
+    _preloader.scheduleFor('${layout.virtualPage}:${layout.mode.name}', () {
       final live = _currentLayout();
       if (live == null || live.mode == ReadingMode.verticalScroll) return;
       _preloader.planAround(
-        page: live.page,
-        total: live.total,
+        page: live.virtualPage,
+        total: live.virtualTotal,
         spreads: live.spreads,
+        toPhysicalPage: live.sequence.physicalPageAt,
       );
     });
     return ReaderStage(

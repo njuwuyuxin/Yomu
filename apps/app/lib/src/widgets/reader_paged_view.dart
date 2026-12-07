@@ -218,11 +218,10 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     if (layoutChanged || bookChanged) {
       _zoomController.reset();
     } else if (spreadChanged) {
-      if (widget.lockZoom) {
-        _zoomController.resetPanOnly();
-      } else {
-        _zoomController.reset();
-      }
+      if (_turnController.isTurning) _turnController.cancelDrag();
+      widget.lockZoom
+          ? _zoomController.resetPanOnly()
+          : _zoomController.reset();
     }
     if (bookChanged) {
       _turnController.clearSheets();
@@ -296,9 +295,13 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
   // ---- 几何与卷页规划 ----
 
   ({int width, int height}) _pageDimensions(int virtualIndex) {
-    final physical = _physicalIndexOf(virtualIndex);
+    if (widget.pages.isEmpty) {
+      return (width: kFallbackPageWidth, height: kFallbackPageHeight);
+    }
+    final physical = _physicalIndexOf(virtualIndex)
+        .clamp(0, widget.pages.length - 1);
     return _metricsCache.dimensionsFor(
-      virtualIndex,
+      physical,
       widget.pages[physical],
       decodedImage: _turnController.sheets.imageFor(virtualIndex),
       trimBorders: widget.trimBorders,
@@ -391,6 +394,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     final neighbour = turning
         ? (_turnController.forward ? widget.nextSpread : widget.previousSpread)
         : null;
+    _turnController.protectSheets(<int>{...widget.spread, ...?neighbour});
     _metricsCache.probe(
       ref: ref,
       sourceKey: widget.sourceKey,

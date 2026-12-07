@@ -141,6 +141,12 @@ class CurlSheets {
   /// 第 [page] 页的位图；还没解码好时为 null。
   ui.Image? imageFor(int page) => _images[page];
 
+  /// 同步声明当前屏幕正在借用的页，防止在帧尾 [ensure] 到达前被迟到的异步解码淘汰释放。
+  void protect(Set<int> pages) {
+    if (_disposed || pages.isEmpty) return;
+    _wanted = <int>{..._wanted, ...pages};
+  }
+
   /// 同步接纳一张从 `ImageCache` 克隆出来的位图。
   ///
   /// 若该页已有句柄则保留原句柄（避免替换正被 `ReaderPage` 借用的实例）并释放新克隆句柄。
@@ -170,6 +176,16 @@ class CurlSheets {
     _wanted = Set<int>.of(pages);
     _pinned = Set<int>.of(pinned);
     _stillWanted = stillWanted;
+    // 快速拖滑杆时立刻取消不再需要的在途解码，防止上百张大图并发解码堆爆显存。
+    final stalePending = <int>[
+      for (final page in _cancels.keys)
+        if (!_wanted.contains(page) && !_pinned.contains(page)) page,
+    ];
+    for (final page in stalePending) {
+      final cancel = _cancels.remove(page);
+      _pending.remove(page)?.ignore();
+      cancel?.call();
+    }
     // 刷新当前所需页的 LRU 顺序，确保要淘汰时先淘汰最久未访问的历史页。
     for (final page in pages) {
       final existing = _images.remove(page);
@@ -224,12 +240,12 @@ class CurlSheets {
     try {
       final image = await decode(page);
       if (image == null) return;
-      final keepInLru = maxRetained > 0 || _wanted.contains(page);
+      final stillNeeded = _wanted.contains(page) || _pinned.contains(page);
       if (_disposed ||
           generation != _generation ||
           !requestStillWanted() ||
           !_stillWanted() ||
-          !keepInLru) {
+          !stillNeeded) {
         image.dispose();
         return;
       }

@@ -24,7 +24,7 @@ ReaderPalette resolveReaderPalette({
   }
   if (config.background == ReaderBackgroundChoice.immersive) {
     final gradients = <List<RgbColor>>[
-      for (final index in layout.spread)
+      for (final index in layout.physicalSpread)
         ref
                 .watch(
                   pageEdgeGradientProvider((
@@ -54,7 +54,7 @@ ReaderPalette resolveReaderPalette({
     return ReaderPalette.resolve(isEink: isEink, choice: config.background);
   }
   final colors = <RgbColor?>[
-    for (final index in layout.spread)
+    for (final index in layout.physicalSpread)
       ref
           .watch(
             pageEdgeColorProvider((

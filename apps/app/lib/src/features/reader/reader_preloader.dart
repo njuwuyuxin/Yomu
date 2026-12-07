@@ -85,6 +85,7 @@ class ReaderPreloader {
     required int page,
     required int total,
     required List<List<int>> spreads,
+    int Function(int index)? toPhysicalPage,
   }) {
     if (total <= 0) return;
     // 字节：往前 4 屏、往后 2 屏。阅读快的人也不会翻两下就撞上转圈。
@@ -104,14 +105,24 @@ class ReaderPreloader {
       behind: decodeBehindScreens,
     ).toSet();
 
+    // 宽幅合扫页拆成两张虚拟页后，同一张物理页可能在计划里出现两次，去重保序。
+    final resolvePage = toPhysicalPage ?? (int index) => index + 1;
+    final decodePages = <int>{
+      for (final index in decodePlan) resolvePage(index),
+    };
+    final seen = <int>{};
+    final planned = <({int page, bool decode})>[];
+    for (final index in bytesPlan) {
+      final physical = resolvePage(index);
+      if (physical <= 0 || !seen.add(physical)) continue;
+      planned.add((page: physical, decode: decodePages.contains(physical)));
+    }
+
     // 整份计划重新排队：还没发的旧计划作废（分屏/位置可能已经变了），
     // 已经在飞的不受影响。
     _queue
       ..clear()
-      ..addAll(<({int page, bool decode})>[
-        for (final index in bytesPlan)
-          (page: index + 1, decode: decodePlan.contains(index)),
-      ]);
+      ..addAll(planned);
     _pump();
   }
 

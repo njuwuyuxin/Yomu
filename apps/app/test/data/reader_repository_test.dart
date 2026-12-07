@@ -148,6 +148,35 @@ void main() {
     expect(decoded, isNot(contains(1)));
   });
 
+  test('ReaderPreloader 支持虚拟页到物理页映射并去重，不请求越界物理页', () async {
+    final fetched = <int>[];
+    final preloader = ReaderPreloader(
+      fetch: (int page) async {
+        fetched.add(page);
+        return Uint8List.fromList(<int>[page]);
+      },
+      decode: (_) {},
+      isActive: () => true,
+    );
+
+    // 3 张物理页（第 2、3 页均为宽页）→ 5 个虚拟页：v0->p1, v1->p2, v2->p2, v3->p3, v4->p3。
+    const physicalByVirtual = <int>[1, 2, 2, 3, 3];
+    preloader.planAround(
+      page: 1,
+      total: physicalByVirtual.length,
+      spreads: const <List<int>>[
+        <int>[0],
+        <int>[1, 2],
+        <int>[3, 4],
+      ],
+      toPhysicalPage: (int v) => physicalByVirtual[v],
+    );
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(fetched, <int>[2, 3]);
+  });
+
   test('pageThumbnail 请求低精度缩略图端点，去重并独立缓存；网络失败时回退到原图', () async {
     var failThumbnail = false;
     final adapter = _Adapter((RequestOptions options) async {
