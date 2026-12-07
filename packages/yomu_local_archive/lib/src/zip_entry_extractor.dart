@@ -9,7 +9,6 @@ import 'package:yomu_local_archive/src/zip_crypto.dart';
 import 'package:yomu_local_archive/src/zip_directory.dart';
 
 const int _localFileHeaderSignature = 0x04034b50;
-const int _maxHeaderSniffBytes = 32768;
 const int _inflateInputChunkBytes = 8 * 1024;
 const int _compressedOverheadMargin = 64 * 1024;
 
@@ -240,7 +239,7 @@ final class _BoundedBytesSink implements Sink<List<int>> {
   Uint8List takeBytes() => _builder.takeBytes();
 }
 
-/// 嗅探 ZIP 条目图片尺寸（Stored 明文条目仅读前 32KB 头，不整页解压）。
+/// 嗅探 ZIP 条目图片尺寸（Stored 明文条目仅渐进读 32KB→128KB 头，不整页解压）。
 Future<ImageSize?> sniffZipEntryDimensions(
   RandomAccessByteSource source,
   ZipEntryInfo entry, {
@@ -253,11 +252,10 @@ Future<ImageSize?> sniffZipEntryDimensions(
         source,
         entry.localHeaderOffset,
       );
-      final toRead = entry.uncompressedSize < _maxHeaderSniffBytes
-          ? entry.uncompressedSize
-          : _maxHeaderSniffBytes;
-      final headerSlice = await source.readRange(dataOffset, toRead);
-      return sniffImageDimensions(headerSlice);
+      return await sniffImageDimensionsProgressive(
+        totalLength: entry.uncompressedSize,
+        readPrefix: (int count) => source.readRange(dataOffset, count),
+      );
     }
     final decoded = await extractZipEntryBytes(
       source,

@@ -361,5 +361,51 @@ void main() {
         await zipReader.close();
       },
     );
+
+    test(
+      '前置超大 APP2/ICC 段 (>32KB) 的 JPEG 经渐进头部升级 (32KB→128KB) 仍可快速识别尺寸',
+      () async {
+        // 构造 48 KB APP2 填充段位于 SOF0 之前的 JPEG 宽图（1800×1200）
+        const app2PayloadLen = 48 * 1024;
+        const app2SegLen = app2PayloadLen + 2;
+        final bigHeaderJpeg = Uint8List.fromList(<int>[
+          0xFF, 0xD8, // SOI
+          0xFF, 0xE2, (app2SegLen >> 8) & 0xFF, app2SegLen & 0xFF,
+          ...List<int>.filled(app2PayloadLen, 0x42),
+          0xFF, 0xC0, 0x00, 0x0B, 0x08,
+          (1200 >> 8) & 0xFF, 1200 & 0xFF,
+          (1800 >> 8) & 0xFF, 1800 & 0xFF,
+          0x01, 0x01, 0x11, 0x00,
+          0xFF, 0xD9,
+        ]);
+
+        final tempDir = await Directory.systemTemp.createTemp('yomu_big_jpeg_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        await File('${tempDir.path}/01.jpg').writeAsBytes(bigHeaderJpeg);
+
+        final folderReader = await FolderComicReader.open(
+          tempDir,
+          sniffDimensions: false,
+        );
+        expect(await folderReader.trySniffPageDimensionsFast(1), (
+          width: 1800,
+          height: 1200,
+        ));
+        await folderReader.close();
+
+        final zipBytes = buildTestZip(<TestZipEntrySpec>[
+          TestZipEntrySpec(name: '01.jpg', data: bigHeaderJpeg, deflate: false),
+        ]);
+        final zipReader = await ZipComicReader.open(
+          MemoryByteSource(zipBytes),
+          sniffDimensions: false,
+        );
+        expect(await zipReader.trySniffPageDimensionsFast(1), (
+          width: 1800,
+          height: 1200,
+        ));
+        await zipReader.close();
+      },
+    );
   });
 }

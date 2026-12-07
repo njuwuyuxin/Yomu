@@ -8,8 +8,6 @@ import 'package:yomu_local_archive/src/image_dimensions.dart';
 import 'package:yomu_local_archive/src/natural_sort.dart';
 import 'package:yomu_local_archive/src/zip_page_reader.dart';
 
-const int _folderHeaderSniffBytes = 32768;
-
 /// 本地图片文件夹漫画读取器（与 [ZipComicReader] 实现同一套 [ComicArchiveReader]）。
 final class FolderComicReader
     implements ComicArchiveReader, FastPageDimensionSniffer {
@@ -86,16 +84,7 @@ final class FolderComicReader
       try {
         sizeBytes = await item.file.length();
         if (sniffDimensions && sizeBytes > 0) {
-          final raf = await item.file.open();
-          try {
-            final toRead = sizeBytes < _folderHeaderSniffBytes
-                ? sizeBytes
-                : _folderHeaderSniffBytes;
-            final header = await raf.read(toRead);
-            dims = sniffImageDimensions(header);
-          } finally {
-            await raf.close();
-          }
+          dims = await _sniffLocalFileHeader(item.file, sizeBytes);
         }
       } on FileSystemException {
         // 单个文件探测失败时退回未知尺寸，交给实际阅读阶段处理。
@@ -179,18 +168,25 @@ final class FolderComicReader
     final file = File('${_normalizeDirPath(_root.path)}$rel');
     try {
       final len = await file.length();
-      if (len <= 0) return null;
-      final raf = await file.open();
-      try {
-        final toRead = len < _folderHeaderSniffBytes
-            ? len
-            : _folderHeaderSniffBytes;
-        return sniffImageDimensions(await raf.read(toRead));
-      } finally {
-        await raf.close();
-      }
+      return await _sniffLocalFileHeader(file, len);
     } on FileSystemException {
       return null;
+    }
+  }
+
+  static Future<ImageSize?> _sniffLocalFileHeader(File file, int len) async {
+    if (len <= 0) return null;
+    final raf = await file.open();
+    try {
+      return await sniffImageDimensionsProgressive(
+        totalLength: len,
+        readPrefix: (int count) async {
+          await raf.setPosition(0);
+          return raf.read(count);
+        },
+      );
+    } finally {
+      await raf.close();
     }
   }
 

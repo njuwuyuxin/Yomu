@@ -254,6 +254,100 @@ void main() {
         1,
       );
     });
+
+    test('resolveAdaptiveWideThreshold 针对窄开本竖版漫画下调阈值，避免 1.12–1.20 合扫漏切', () {
+      // 3:5 窄开本（720×1200，ratio=0.60），含两张合扫图：1440×1200（精确 1.20）与 1380×1200（1.15）。
+      final pages = <PageAspect>[
+        const PageAspect(width: 720, height: 1200),
+        const PageAspect(width: 720, height: 1200),
+        const PageAspect(width: 1440, height: 1200),
+        const PageAspect(width: 1380, height: 1200),
+        const PageAspect(width: 720, height: 1200),
+      ];
+      final threshold = resolveAdaptiveWideThreshold(
+        physicalCount: pages.length,
+        aspectAt: aspectsOf(pages),
+      );
+      expect(threshold, closeTo(kMinAdaptiveWideThreshold, 1e-6));
+
+      final map = buildVirtualPageMap(
+        physicalCount: pages.length,
+        aspectAt: aspectsOf(pages),
+      );
+      expect(map.widePhysicalIndexes, <int>{2, 3});
+      expect(map.length, 7);
+
+      // 临时合页后，双页模式按自适应阈值仍把 1.15 宽页单独成屏，不与相邻竖页挤在一起。
+      final merged = buildVirtualPageMap(
+        physicalCount: pages.length,
+        mergedPhysicalIndex: 3,
+        aspectAt: aspectsOf(pages),
+      );
+      final spreads = buildVirtualSpreads(
+        map: merged,
+        mode: ReadingMode.doublePage,
+        wideThreshold: threshold,
+        aspectAt: (int virtualIndex) {
+          final vp = merged[virtualIndex];
+          final raw = pages[vp.physicalIndex];
+          return PageAspect(
+            width: vp.half.effectiveWidth(raw.width!.round()).toDouble(),
+            height: raw.height,
+          );
+        },
+      );
+      final mergedVirtual = merged.firstVirtualIndexOf(3);
+      expect(spreads.firstWhere((s) => s.contains(mergedVirtual)), <int>[
+        mergedVirtual,
+      ]);
+    });
+
+    test('resolveAdaptiveWideThreshold 在全本合扫、方正单页或样本不足时保持默认 1.2', () {
+      // 全本合扫（每页 1800×1200，中位数 1.50）：保持 1.2，所有页正常切分
+      final allWide = <PageAspect>[wide(), wide(), wide(), wide()];
+      expect(
+        resolveAdaptiveWideThreshold(
+          physicalCount: allWide.length,
+          aspectAt: aspectsOf(allWide),
+        ),
+        kDefaultWideAspectThreshold,
+      );
+      expect(
+        buildVirtualPageMap(
+          physicalCount: allWide.length,
+          aspectAt: aspectsOf(allWide),
+        ).length,
+        8,
+      );
+
+      // 已知尺寸不足 3 页：保持默认 1.2
+      final sparse = <PageAspect>[
+        const PageAspect(width: 720, height: 1200),
+        const PageAspect.unknown(),
+        const PageAspect(width: 1380, height: 1200),
+      ];
+      expect(
+        resolveAdaptiveWideThreshold(
+          physicalCount: sparse.length,
+          aspectAt: aspectsOf(sparse),
+        ),
+        kDefaultWideAspectThreshold,
+      );
+
+      // 偏方正单页（950×1200，ratio=0.79）：保持默认 1.2 不下调
+      final boxy = <PageAspect>[
+        const PageAspect(width: 950, height: 1200),
+        const PageAspect(width: 950, height: 1200),
+        const PageAspect(width: 950, height: 1200),
+      ];
+      expect(
+        resolveAdaptiveWideThreshold(
+          physicalCount: boxy.length,
+          aspectAt: aspectsOf(boxy),
+        ),
+        kDefaultWideAspectThreshold,
+      );
+    });
   });
 
   group('VirtualPageMap.resolveVirtualIndex', () {

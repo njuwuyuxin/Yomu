@@ -5,6 +5,41 @@ import 'package:yomu_local_archive/src/isobmff_dimensions.dart';
 /// 图像像素宽高。
 typedef ImageSize = ({int width, int height});
 
+/// 首轮图片头部嗅探读取字节数（32 KB 覆盖绝大多数 PNG / WebP / 普通 JPEG）。
+const int kInitialHeaderSniffBytes = 32 * 1024;
+
+/// 遇前置大段 EXIF/ICC/XMP 的 JPEG 或大型 ISOBMFF `meta` 盒时的二次升级读取上限（128 KB）。
+const int kExtendedHeaderSniffBytes = 128 * 1024;
+
+/// 渐进式头部尺寸嗅探：先读 32 KB；仅当为 JPEG / ISOBMFF 且首段未找到尺寸时升级读至 128 KB。
+Future<ImageSize?> sniffImageDimensionsProgressive({
+  required int totalLength,
+  required Future<Uint8List> Function(int byteCount) readPrefix,
+}) async {
+  if (totalLength <= 0) return null;
+  final firstLen = totalLength < kInitialHeaderSniffBytes
+      ? totalLength
+      : kInitialHeaderSniffBytes;
+  final first = await readPrefix(firstLen);
+  final dims = sniffImageDimensions(first);
+  if (dims != null) return dims;
+  if (totalLength <= firstLen || !_mayNeedExtendedHeader(first)) return null;
+  final extendedLen = totalLength < kExtendedHeaderSniffBytes
+      ? totalLength
+      : kExtendedHeaderSniffBytes;
+  final extended = await readPrefix(extendedLen);
+  return sniffImageDimensions(extended);
+}
+
+bool _mayNeedExtendedHeader(Uint8List prefix) {
+  if (prefix.length < 12) return false;
+  if (prefix[0] == 0xFF && prefix[1] == 0xD8) return true;
+  return prefix[4] == 0x66 &&
+      prefix[5] == 0x74 &&
+      prefix[6] == 0x79 &&
+      prefix[7] == 0x70;
+}
+
 /// 不解码整张位图，仅从图片文件头部字节嗅探精确像素宽高。
 ///
 /// 支持 PNG、JPEG（含前置 EXIF Orientation 旋转校正与 ICC 段）、WebP（VP8 / VP8L / VP8X）、

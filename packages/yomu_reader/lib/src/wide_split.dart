@@ -214,26 +214,69 @@ final class VirtualPageMap {
       'wide: ${widePhysicalIndexes.length}, merged: $mergedPhysicalIndex)';
 }
 
+/// 自适应宽页判定阈值的安全下限：保证竖版或接近正方形的单页永远不被误切。
+const double kMinAdaptiveWideThreshold = 1.08;
+
+/// 触发全书相对宽高比自适应所需的最少已知尺寸页数。
+const int kMinSamplesForAdaptiveWideThreshold = 3;
+
+/// 基于整本书已知页的宽高比分布推导宽页判定阈值。
+///
+/// - 窄开本/常规竖版漫画（已知页宽高比中位数较低，如 `720×1200` 单页对应 `1440×1200` 合扫图，
+///   `w / h ≈ 1.12–1.20`）按 `R_median × 1.6` 自适应下调并钳制在
+///   `[kMinAdaptiveWideThreshold, fallback]`，避免略低于或等于 `1.2` 的合扫宽图漏切；
+/// - 整本均为合扫宽图（`R_median ≥ 0.75`）或已知样本不足时保持 [fallback]，确保全本合扫正常切分。
+double resolveAdaptiveWideThreshold({
+  required int physicalCount,
+  required PageAspect Function(int physicalIndex) aspectAt,
+  double fallback = kDefaultWideAspectThreshold,
+}) {
+  if (physicalCount < kMinSamplesForAdaptiveWideThreshold) return fallback;
+  final ratios = <double>[];
+  for (var i = 0; i < physicalCount; i++) {
+    final r = aspectAt(i).ratio;
+    if (r != null) ratios.add(r);
+  }
+  if (ratios.length < kMinSamplesForAdaptiveWideThreshold) return fallback;
+  ratios.sort();
+  final mid = ratios.length ~/ 2;
+  final median = ratios.length.isOdd
+      ? ratios[mid]
+      : (ratios[mid - 1] + ratios[mid]) / 2;
+  if (median >= fallback / 1.6) return fallback;
+  final adaptive = median * 1.6;
+  if (adaptive <= kMinAdaptiveWideThreshold) return kMinAdaptiveWideThreshold;
+  return adaptive < fallback ? adaptive : fallback;
+}
+
 /// 构建物理页 → 虚拟页映射。
 ///
 /// [splitEnabled] 为 false（开关关闭 / 当前形态不需要拆分）时返回恒等映射；
-/// [mergedPhysicalIndex] 指定的物理页即使被判为宽页也保持整幅。
+/// [mergedPhysicalIndex] 指定的物理页即使被判为宽页也保持整幅；
+/// [wideThreshold] 未显式指定时按全书已知页宽高比自动通过 [resolveAdaptiveWideThreshold] 推导。
 VirtualPageMap buildVirtualPageMap({
   required int physicalCount,
   required PageAspect Function(int physicalIndex) aspectAt,
   bool splitEnabled = true,
   bool rightToLeft = false,
-  double wideThreshold = kDefaultWideAspectThreshold,
+  double? wideThreshold,
   int? mergedPhysicalIndex,
 }) {
   if (physicalCount <= 0 || !splitEnabled) {
     return VirtualPageMap.identity(physicalCount);
   }
 
+  final threshold =
+      wideThreshold ??
+      resolveAdaptiveWideThreshold(
+        physicalCount: physicalCount,
+        aspectAt: aspectAt,
+      );
+
   final pages = <VirtualPage>[];
   final wide = <int>{};
   for (var i = 0; i < physicalCount; i++) {
-    if (!aspectAt(i).isWide(wideThreshold)) {
+    if (!aspectAt(i).isWide(threshold)) {
       pages.add(VirtualPage(physicalIndex: i, half: PageHalf.full));
       continue;
     }
@@ -273,6 +316,7 @@ List<List<int>> buildVirtualSpreads({
   required PageAspect Function(int virtualIndex) aspectAt,
   int? groupFrom,
   bool coverSolo = true,
+  double wideThreshold = kDefaultWideAspectThreshold,
 }) {
   if (map.isEmpty) return const <List<int>>[];
   if (mode != ReadingMode.doublePage) {
@@ -285,5 +329,6 @@ List<List<int>> buildVirtualSpreads({
     aspectAt: aspectAt,
     coverSolo: coverSolo,
     groupFrom: groupFrom,
+    wideThreshold: wideThreshold,
   );
 }

@@ -13,7 +13,6 @@ import 'package:yomu_local_archive/src/natural_sort.dart';
 import 'package:yomu_local_archive/src/zip_page_reader.dart';
 
 const int _tarBlockSize = 512;
-const int _tarHeaderSniffBytes = 32768;
 
 /// 纯 Dart POSIX `ustar` / GNU `TAR`（`.cbt` / `.tar`）零全量解压偏移索引读取器（LMB-06）。
 ///
@@ -180,11 +179,10 @@ final class TarComicReader
       final item = imageEntries[i];
       ImageSize? dims;
       if (sniffDimensions && item.size > 0) {
-        final toRead = item.size < _tarHeaderSniffBytes
-            ? item.size
-            : _tarHeaderSniffBytes;
-        final slice = await source.readRange(item.dataOffset, toRead);
-        dims = sniffImageDimensions(slice);
+        dims = await sniffImageDimensionsProgressive(
+          totalLength: item.size,
+          readPrefix: (int count) => source.readRange(item.dataOffset, count),
+        );
       }
       pages.add(
         ArchivePageEntry(
@@ -256,11 +254,11 @@ final class TarComicReader
     final entry = pages[pageNumber - 1];
     if (entry.uncompressedSize <= 0) return null;
     try {
-      final toRead = entry.uncompressedSize < _tarHeaderSniffBytes
-          ? entry.uncompressedSize
-          : _tarHeaderSniffBytes;
-      final slice = await _source.readRange(entry.localHeaderOffset, toRead);
-      return sniffImageDimensions(slice);
+      return await sniffImageDimensionsProgressive(
+        totalLength: entry.uncompressedSize,
+        readPrefix: (int count) =>
+            _source.readRange(entry.localHeaderOffset, count),
+      );
     } on ArchiveException {
       return null;
     }

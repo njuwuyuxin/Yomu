@@ -47,11 +47,17 @@ final class ReaderPageSequence {
       );
     }
 
+    final wideThreshold = resolveAdaptiveWideThreshold(
+      physicalCount: pages.length,
+      aspectAt: aspectAt,
+    );
+
     final map = buildVirtualPageMap(
       physicalCount: pages.length,
       aspectAt: aspectAt,
       splitEnabled: splitEnabled,
       rightToLeft: rightToLeft,
+      wideThreshold: wideThreshold,
       mergedPhysicalIndex: mergedPhysicalIndex,
     );
 
@@ -77,6 +83,7 @@ final class ReaderPageSequence {
       mode: mode,
       aspectAt: virtualAspectAt,
       groupFrom: groupFrom,
+      wideThreshold: wideThreshold,
     );
 
     return ReaderPageSequence(

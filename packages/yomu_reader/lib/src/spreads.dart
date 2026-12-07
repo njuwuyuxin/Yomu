@@ -41,6 +41,7 @@ List<List<int>> buildSpreads({
   required PageAspect Function(int index) aspectAt,
   bool coverSolo = true,
   int? groupFrom,
+  double wideThreshold = kDefaultWideAspectThreshold,
 }) {
   if (pageCount <= 0) return const [];
   final from = groupFrom?.clamp(1, pageCount) ?? pageCount;
@@ -50,6 +51,7 @@ List<List<int>> buildSpreads({
       end: pageCount,
       aspectAt: aspectAt,
       coverSolo: coverSolo,
+      wideThreshold: wideThreshold,
     );
   }
   return <List<int>>[
@@ -58,12 +60,14 @@ List<List<int>> buildSpreads({
       end: from,
       aspectAt: aspectAt,
       coverSolo: coverSolo,
+      wideThreshold: wideThreshold,
     ),
     ..._buildRange(
       start: from,
       end: pageCount,
       aspectAt: aspectAt,
       coverSolo: false,
+      wideThreshold: wideThreshold,
     ),
   ];
 }
@@ -73,6 +77,7 @@ List<List<int>> _buildRange({
   required int end,
   required PageAspect Function(int index) aspectAt,
   required bool coverSolo,
+  required double wideThreshold,
 }) {
   final result = <List<int>>[];
   var i = start;
@@ -84,14 +89,14 @@ List<List<int>> _buildRange({
 
   while (i < end) {
     final current = aspectAt(i);
-    if (current.isWide()) {
+    if (current.isWide(wideThreshold)) {
       result.add(<int>[i]);
       i += 1;
       continue;
     }
     if (i + 1 < end) {
       final next = aspectAt(i + 1);
-      if (!next.isWide()) {
+      if (!next.isWide(wideThreshold)) {
         result.add(<int>[i, i + 1]);
         i += 2;
         continue;
