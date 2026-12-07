@@ -80,9 +80,8 @@ class ReaderContentViewport extends StatelessWidget {
         doubleTapZoom: config.doubleTapZoom,
         nextSpread: layout.neighbour(1),
         previousSpread: layout.neighbour(-1),
-        pageHalf: layout.currentFrameHalf,
-        nextPageHalf: layout.splitNeighbour(1)?.half ?? PageHalf.full,
-        previousPageHalf: layout.splitNeighbour(-1)?.half ?? PageHalf.full,
+        halfAt: layout.sequence.halfAt,
+        physicalIndexAt: layout.map.physicalIndexOf,
         style: PageTurnStyle.resolve(
           choice: config.pageTurn,
           eink: isEink,

@@ -26,6 +26,9 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// - [ReaderPageTurnController]：跟手/自动翻页状态机与卷页位图预解码；
 /// - [ReaderTapDispatcher]：指针点击区与双击窗口判定；
 /// - [ReaderSpreadStage]：无状态黑盒跨页与翻页舞台。
+///
+/// 参数里的"页下标"全部是**虚拟页下标**（宽幅合扫页拆开后左右两半各占一个）；
+/// [halfAt] 告诉每个虚拟页只画整张图的哪一半，取页图与缓存仍按物理页。
 class ReaderPagedView extends ConsumerStatefulWidget {
   const ReaderPagedView({
     required this.sourceKey,
@@ -36,13 +39,12 @@ class ReaderPagedView extends ConsumerStatefulWidget {
     required this.palette,
     required this.onTurn,
     required this.onToggleChrome,
+    this.halfAt,
+    this.physicalIndexAt,
     this.fit = FitMode.contain,
     this.doublePage = false,
     this.nextSpread,
     this.previousSpread,
-    this.pageHalf = PageHalf.full,
-    this.nextPageHalf = PageHalf.full,
-    this.previousPageHalf = PageHalf.full,
     this.style = const PageTurnStyle(),
     this.lockZoom = false,
     this.trimBorders = false,
@@ -59,11 +61,17 @@ class ReaderPagedView extends ConsumerStatefulWidget {
   /// 全书页元数据（尺寸未知时按 [kFallbackPageWidth] × [kFallbackPageHeight] 处理）。
   final List<PageInfo> pages;
 
-  /// 当前跨页包含的 **0 基**页索引，1–2 个。
+  /// 当前跨页包含的 **0 基虚拟页**下标，1–2 个。
   final List<int> spread;
 
   final bool rightToLeft;
   final ReaderPalette palette;
+
+  /// 虚拟页下标 → 显示半幅（宽幅合扫页拆开后只画一半）。
+  final PageHalf Function(int virtualIndex)? halfAt;
+
+  /// 虚拟页下标 → 0 基物理页下标（取图与尺寸嗅探用；未提供时按恒等处理）。
+  final int Function(int virtualIndex)? physicalIndexAt;
 
   /// 单页适配方式（UI-P1-3）。双页模式下一律按 `contain`，见引擎注释。
   final FitMode fit;
@@ -79,11 +87,6 @@ class ReaderPagedView extends ConsumerStatefulWidget {
   /// 相邻的跨页：拖动时先画在下面，翻过去才真正换页。
   final List<int>? nextSpread;
   final List<int>? previousSpread;
-
-  /// 宽页自动切分时当前/相邻帧的半幅裁切（LMB-01）。
-  final PageHalf pageHalf;
-  final PageHalf nextPageHalf;
-  final PageHalf previousPageHalf;
 
   final PageTurnStyle style;
 
@@ -113,6 +116,14 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   ReadingMode get _engineMode =>
       widget.doublePage ? ReadingMode.doublePage : ReadingMode.paged;
+
+  PageHalf _halfOf(int virtualIndex) =>
+      widget.halfAt?.call(virtualIndex) ?? PageHalf.full;
+
+  /// 虚拟页 → 0 基物理页下标。取图、嗅探尺寸、卷页位图都以物理页为准，
+  /// 宽图的左右两半读的是同一张图。
+  int _physicalIndexOf(int virtualIndex) =>
+      widget.physicalIndexAt?.call(virtualIndex) ?? virtualIndex;
 
   @override
   void initState() {
@@ -190,12 +201,14 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     final bookChanged = oldWidget.bookId != widget.bookId;
     final spreadChanged =
         !_sameSpread(oldWidget.spread, widget.spread) ||
-        oldWidget.pageHalf != widget.pageHalf;
+        _halfSignature(oldWidget) != _halfSignature(widget);
     final neighboursChanged =
         !_sameOptionalSpread(oldWidget.nextSpread, widget.nextSpread) ||
         !_sameOptionalSpread(oldWidget.previousSpread, widget.previousSpread) ||
-        oldWidget.nextPageHalf != widget.nextPageHalf ||
-        oldWidget.previousPageHalf != widget.previousPageHalf;
+        _halfSignatureOf(oldWidget, oldWidget.nextSpread) !=
+            _halfSignatureOf(widget, widget.nextSpread) ||
+        _halfSignatureOf(oldWidget, oldWidget.previousSpread) !=
+            _halfSignatureOf(widget, widget.previousSpread);
     final layoutChanged =
         oldWidget.fit != widget.fit ||
         oldWidget.doublePage != widget.doublePage;
@@ -231,22 +244,35 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     }
   }
 
+  /// 「半幅变化」签名：半幅本身不参与 spread 数组，必须单独比较，
+  /// 否则宽图翻到另一半时不会重置缩放/重排卷页位图。
+  String _halfSignature(ReaderPagedView view) =>
+      _halfSignatureOf(view, view.spread);
+
+  String _halfSignatureOf(ReaderPagedView view, List<int>? screen) {
+    if (screen == null || screen.isEmpty) return '';
+    return <String>[
+      for (final index in screen)
+        '${view.halfAt?.call(index) ?? PageHalf.full}',
+    ].join(',');
+  }
+
   // ---- 数据桥接与预解码 ----
 
-  Uint8List? _lookupCachedPageBytes(int pageIndex) {
+  Uint8List? _lookupCachedPageBytes(int virtualIndex) {
     if (!mounted) return null;
     return ref.read(readerCachedPageLookupProvider(widget.sourceKey))(
       widget.bookId,
-      pageIndex + 1,
+      _physicalIndexOf(virtualIndex) + 1,
     );
   }
 
-  Future<Uint8List?> _loadPageBytes(String bookId, int pageIndex) {
+  Future<Uint8List?> _loadPageBytes(String bookId, int virtualIndex) {
     if (!mounted) return Future<Uint8List?>.value();
     return loadReaderPageBytesOrNull(ref, (
       sourceKey: widget.sourceKey,
       bookId: bookId,
-      page: pageIndex + 1,
+      page: _physicalIndexOf(virtualIndex) + 1,
     ));
   }
 
@@ -269,19 +295,20 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   // ---- 几何与卷页规划 ----
 
-  ({int width, int height}) _pageDimensions(int index) =>
-      _metricsCache.dimensionsFor(
-        index,
-        widget.pages[index],
-        decodedImage: _turnController.sheets.imageFor(index),
-        trimBorders: widget.trimBorders,
-      );
+  ({int width, int height}) _pageDimensions(int virtualIndex) {
+    final physical = _physicalIndexOf(virtualIndex);
+    return _metricsCache.dimensionsFor(
+      virtualIndex,
+      widget.pages[physical],
+      decodedImage: _turnController.sheets.imageFor(virtualIndex),
+      trimBorders: widget.trimBorders,
+    );
+  }
 
   SpreadFrame _frameFor(
     List<int> spread,
     SizeD viewport, {
     bool applyZoom = true,
-    PageHalf half = PageHalf.full,
   }) {
     final frame = buildSpreadFrame(
       spread: spread,
@@ -294,7 +321,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       zoomFactor: applyZoom ? _zoomController.zoom : 1,
       panX: applyZoom ? _zoomController.pan.dx : 0,
       panY: applyZoom ? _zoomController.pan.dy : 0,
-      half: half,
+      halfAt: _halfOf,
     );
     if (applyZoom) {
       _zoomController.syncLayout(frame, viewport);
@@ -308,11 +335,9 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     final before = forward ? widget.spread : widget.previousSpread;
     final after = forward ? widget.nextSpread : widget.spread;
     if (before == null || after == null) return null;
-    final beforeHalf = forward ? widget.pageHalf : widget.previousPageHalf;
-    final afterHalf = forward ? widget.nextPageHalf : widget.pageHalf;
     return CurlPlan.between(
-      before: _frameFor(before, _viewport, applyZoom: false, half: beforeHalf),
-      after: _frameFor(after, _viewport, applyZoom: false, half: afterHalf),
+      before: _frameFor(before, _viewport, applyZoom: false),
+      after: _frameFor(after, _viewport, applyZoom: false),
       forward: forward,
       rightToLeft: widget.rightToLeft,
       viewportWidth: _viewport.width,
@@ -371,7 +396,10 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       sourceKey: widget.sourceKey,
       bookId: widget.bookId,
       pages: widget.pages,
-      indices: <int>[...widget.spread, ...?neighbour],
+      indices: <int>{
+        for (final index in <int>[...widget.spread, ...?neighbour])
+          _physicalIndexOf(index),
+      },
       trimBorders: widget.trimBorders,
     );
 
@@ -379,18 +407,10 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       builder: (BuildContext context, BoxConstraints constraints) {
         final viewport = SizeD(constraints.maxWidth, constraints.maxHeight);
         _viewport = viewport;
-        final frame = _frameFor(widget.spread, viewport, half: widget.pageHalf);
-        final neighbourHalf = _turnController.forward
-            ? widget.nextPageHalf
-            : widget.previousPageHalf;
+        final frame = _frameFor(widget.spread, viewport);
         final neighbourFrame = neighbour == null
             ? null
-            : _frameFor(
-                neighbour,
-                viewport,
-                applyZoom: false,
-                half: neighbourHalf,
-              );
+            : _frameFor(neighbour, viewport, applyZoom: false);
 
         return Listener(
           key: const Key('reader-tap-layer'),
@@ -418,6 +438,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
               ),
               frame: frame,
               neighbourFrame: neighbourFrame,
+              physicalIndexAt: _physicalIndexOf,
               turn: _turnController.frameState,
             ),
           ),

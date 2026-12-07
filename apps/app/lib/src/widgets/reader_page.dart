@@ -7,8 +7,8 @@ import 'package:yomu/src/providers/reader_providers.dart';
 import 'package:yomu/src/providers/source_scoped_providers.dart';
 import 'package:yomu/src/widgets/reader_chrome.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
-import 'package:yomu_reader/yomu_reader.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yomu_reader/yomu_reader.dart';
 
 /// 服务端没返回尺寸时的兜底页面尺寸（比例接近实体漫画单页）。
 const int kFallbackPageWidth = 1000;
@@ -29,6 +29,7 @@ class ReaderPage extends ConsumerWidget {
     required this.bookId,
     required this.pageIndex,
     required this.palette,
+    this.virtualIndex,
     this.decodedImage,
     this.trimBorders = false,
     this.half = PageHalf.full,
@@ -41,8 +42,12 @@ class ReaderPage extends ConsumerWidget {
 
   final String bookId;
 
-  /// 0 基页索引。
+  /// 0 基**物理**页索引：决定取哪张图（宽图的两半取的是同一张）。
   final int pageIndex;
+
+  /// 0 基虚拟页索引：只用于组件 key 与测试定位，让同一张宽图的左右两半
+  /// 能各自拥有独立 key（贴纸动画与断言都需要区分它们）。
+  final int? virtualIndex;
 
   final ReaderPalette palette;
 
@@ -81,6 +86,9 @@ class ReaderPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final page = pageIndex + 1;
+    // 组件 key 由「物理页下标 + 半幅」决定：同一张宽图的左右两半是两条独立的帧，
+    // 半幅后缀让它们各有各的 key；`full` 时沿用裸 key，既有断言与黄金图保持不变。
+    final keyIndex = pageIndex;
     final request = (sourceKey: sourceKey, bookId: bookId, page: page);
     final repo = ref.watch(readerRepositoryForSourceProvider(sourceKey));
     final async = ref.watch(readerPageImageProvider(request));
@@ -105,8 +113,8 @@ class ReaderPage extends ConsumerWidget {
       if (half.isSplit || (crop != null && !crop.isEmpty)) {
         return _CroppedPage(
           key: half.isSplit
-              ? Key('reader-image-$pageIndex-${half.name}')
-              : Key('reader-image-$pageIndex'),
+              ? Key('reader-image-$keyIndex-${half.name}')
+              : Key('reader-image-$keyIndex'),
           bytes: bytes,
           crop: crop ?? BorderCrop.none,
           half: half,
@@ -117,7 +125,7 @@ class ReaderPage extends ConsumerWidget {
       }
       return Image.memory(
         bytes,
-        key: Key('reader-image-$pageIndex'),
+        key: Key('reader-image-$keyIndex'),
         fit: fit,
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
@@ -143,14 +151,14 @@ class ReaderPage extends ConsumerWidget {
     final image = decodedImage;
     if (image != null) {
       return KeyedSubtree(
-        key: Key('reader-image-$pageIndex'),
+        key: Key('reader-image-$keyIndex'),
         child: _decoded(image),
       );
     }
     if (thumbBytes != null && error == null) {
       return Image.memory(
         thumbBytes,
-        key: Key('reader-thumb-preview-$pageIndex'),
+        key: Key('reader-thumb-preview-$keyIndex'),
         fit: fit,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
@@ -168,7 +176,7 @@ class ReaderPage extends ConsumerWidget {
     }
     return Center(
       child: CircularProgressIndicator(
-        key: Key('reader-page-loading-$pageIndex'),
+        key: Key('reader-page-loading-$keyIndex'),
         color: palette.onBackgroundMuted,
       ),
     );

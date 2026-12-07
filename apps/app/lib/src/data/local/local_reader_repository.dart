@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:yomu/src/data/logging/app_logger.dart';
 import 'package:yomu/src/data/byte_cache.dart';
+import 'package:yomu/src/data/local/archive_page_dimension_sniffer.dart';
 import 'package:yomu/src/data/local/archive_password_store.dart';
 import 'package:yomu/src/data/local/comic_reader_factory.dart';
 import 'package:yomu/src/data/local/local_catalog_database.dart';
@@ -150,7 +151,10 @@ final class LocalReaderRepository implements ReaderRepository {
 
     try {
       final reader = await _acquireReader(bookId, bookRow);
-      return archiveEntriesToPageInfos(reader.pages);
+      final entries = await ArchivePageDimensionSniffer(
+        readPageBytes: (int page) => pageImage(bookId, page),
+      ).fill(reader.pages);
+      return archiveEntriesToPageInfos(entries);
     } on ArchiveException catch (e) {
       _openReaders.remove(bookId)?.ignore();
       throw _shelfFailureForArchive(e, bookRow);

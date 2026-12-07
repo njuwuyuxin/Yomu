@@ -19,6 +19,7 @@ class ReaderBottomChrome extends StatelessWidget {
     required this.palette,
     required this.rightToLeft,
     required this.onJump,
+    required this.onJumpVirtual,
     required this.onBack,
     this.onGroupFrom,
     this.onSharePage,
@@ -34,8 +35,11 @@ class ReaderBottomChrome extends StatelessWidget {
   final ReaderPalette palette;
   final bool rightToLeft;
 
-  /// 点缩略图 / 书末卡片的"继续阅读"。
+  /// 点缩略图 / 书末卡片的"继续阅读"：参数是 **1 基虚拟页**。
   final ValueChanged<int> onJump;
+
+  /// 页码滑杆跳转：参数是 **1 基虚拟页**（与滑杆刻度一致）。
+  final ValueChanged<int> onJumpVirtual;
 
   /// 双页模式长按缩略图："从这一页开始分组"（UI-P3-5）；其他模式为空。
   final ValueChanged<int>? onGroupFrom;
@@ -77,12 +81,13 @@ class ReaderBottomChrome extends StatelessWidget {
           onSharePage: onSharePage,
         ),
         // 页码滑杆（RDR-01）：拖到任意位置；RTL 时方向跟着阅读方向翻。
+        // 刻度是**虚拟页**：和翻页粒度一致，宽幅合扫页被拆开后一拖就是一页。
         ReaderPageSlider(
-          page: layout.page,
-          total: layout.total,
+          page: layout.virtualPage,
+          total: layout.virtualTotal,
           palette: palette,
           rightToLeft: rightToLeft,
-          onJump: onJump,
+          onJump: onJumpVirtual,
         ),
         ReaderControls(
           // 底栏不再重复"第 x 页"（顶栏已经有 `x / y`），改成"还剩多少页"。

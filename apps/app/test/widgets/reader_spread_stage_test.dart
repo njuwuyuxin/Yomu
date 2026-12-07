@@ -31,7 +31,6 @@ void main() {
       zoomFactor: 1,
       panX: 0,
       panY: 0,
-      half: PageHalf.full,
     );
     final neighbour = buildSpreadFrame(
       spread: const <int>[1],
@@ -44,7 +43,6 @@ void main() {
       zoomFactor: 1,
       panX: 0,
       panY: 0,
-      half: PageHalf.full,
     );
     const appearance = ReaderSpreadAppearance(
       sourceKey: kTestKomgaSourceKey,

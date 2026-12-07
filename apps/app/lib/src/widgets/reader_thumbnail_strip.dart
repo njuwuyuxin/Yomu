@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:yomu/l10n/app_localizations.dart';
-import 'package:yomu/src/widgets/page_thumbnail.dart';
 import 'package:yomu/src/features/reader/reader_layout.dart';
+import 'package:yomu/src/widgets/page_thumbnail.dart';
 import 'package:yomu/src/widgets/reader_palette.dart';
+import 'package:yomu/src/widgets/thumb_strip_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'reader_thumbnail_strip_item.dart';
@@ -20,6 +20,8 @@ part 'reader_thumbnail_strip_item.dart';
 /// - **按屏分组**：双页模式下一条缩略图代表一跨页，和翻页粒度一致（见 [ReaderLayout.screenAt]）；
 /// - **懒加载**：`ListView.builder` + 固定 `itemExtent`，只有可见范围内的实例会被构建；
 /// - **方向镜像**：RTL 用 `reverse: true`，起点在右侧，和翻页方向一致。
+///
+/// 几何计算全部交给 [ThumbStripMetrics]（纯值对象，可脱离 Widget 树单测）。
 class ReaderThumbnailStrip extends StatefulWidget {
   const ReaderThumbnailStrip({
     required this.bookId,
@@ -36,7 +38,7 @@ class ReaderThumbnailStrip extends StatefulWidget {
   final ReaderLayout layout;
   final ReaderPalette palette;
 
-  /// 点了某一屏：回调 1 基页码。
+  /// 点了某一屏：回调 1 基**虚拟页**（和翻页/滑杆同一口径）。
   final ValueChanged<int> onJump;
 
   /// 双页模式长按某一屏："从这一页开始重新配对"（UI-P3-5）。
@@ -71,24 +73,16 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
   /// 当前是否处于放大档（供松手判定是否切换档位并触发触感）。
   bool _expanded = false;
 
-  /// 缩放过程中锁定的逻辑位置锚点（条目下标 + 视口内相对位置），
-  /// 避免 `itemExtent` 变化时列表横向漂移（首尾贴边、中部居中）。
+  /// 缩放过程中锁定的逻辑位置锚点，避免 `itemExtent` 变化时列表横向漂移。
   ({double item, double screenFraction})? _resizeAnchor;
 
   static const double _kFlingVelocity = 250;
 
-  double get _t => _expand.value.clamp(0.0, 1.0);
-  double _thumbWidth(double t) =>
-      lerpDouble(AppSizes.thumb.width, AppSizes.thumbExpanded.width, t)!;
-  double _thumbHeight(double t) =>
-      lerpDouble(AppSizes.thumb.height, AppSizes.thumbExpanded.height, t)!;
-  double _gap(double t) => lerpDouble(AppSpacing.xs, AppSpacing.sm, t)!;
-  double _extentAt(double t) => _thumbWidth(t) + _gap(t);
-  double _stripHeight(double t) => lerpDouble(
-    AppSizes.thumbStripHeight,
-    AppSizes.thumbStripExpandedHeight,
-    t,
-  )!;
+  ThumbStripMetrics get _metrics => ThumbStripMetrics(
+    screenCount: widget.layout.screenCount,
+    viewport: _viewport,
+    progress: _expand.value,
+  );
 
   @override
   void initState() {
@@ -121,7 +115,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
   void _syncAnchor() {
     final anchor = _resizeAnchor;
     if (anchor == null || !_controller.hasClients || _viewport <= 0) return;
-    final target = _offsetForAnchor(anchor, _t);
+    final target = _metrics.offsetForAnchor(anchor);
     if (target <= _controller.position.maxScrollExtent) {
       _controller.jumpTo(target);
       return;
@@ -129,43 +123,19 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
       final current = _resizeAnchor;
-      if (current != null) _controller.jumpTo(_offsetForAnchor(current, _t));
+      if (current != null) {
+        _controller.jumpTo(_metrics.offsetForAnchor(current));
+      }
     });
   }
 
-  ({double item, double screenFraction}) _captureAnchor(double t) {
-    if (!_controller.hasClients || _viewport <= 0) {
-      return (item: _centered.toDouble(), screenFraction: 0.5);
-    }
-    final max = _controller.position.maxScrollExtent;
-    final offset = _controller.offset;
-    final half = _viewport / 2;
-    final double fraction;
-    if (max <= 0) {
-      fraction = 0.0;
-    } else if (offset < half) {
-      fraction = (offset / half) * 0.5;
-    } else if (max - offset < half) {
-      fraction = 1.0 - ((max - offset) / half) * 0.5;
-    } else {
-      fraction = 0.5;
-    }
-    final item = (offset + fraction * _viewport) / _extentAt(t);
-    return (item: item, screenFraction: fraction);
-  }
-
-  double _offsetForAnchor(
-    ({double item, double screenFraction}) anchor,
-    double t,
-  ) {
-    final extent = _extentAt(t);
-    final limit = (widget.layout.screenCount * extent - _viewport).clamp(
-      0.0,
-      double.infinity,
-    );
-    final target = anchor.item * extent - anchor.screenFraction * _viewport;
-    return target.clamp(0.0, limit);
-  }
+  ({double item, double screenFraction}) _captureAnchor() => _metrics.anchorAt(
+    offset: _controller.hasClients ? _controller.offset : 0,
+    maxExtent: _controller.hasClients
+        ? _controller.position.maxScrollExtent
+        : 0,
+    centeredIndex: _centered,
+  );
 
   void _scheduleCenter() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -173,19 +143,9 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
     });
   }
 
-  double _offsetForFraction(double index, double t) {
-    final extent = _extentAt(t);
-    final limit = (widget.layout.screenCount * extent - _viewport).clamp(
-      0.0,
-      double.infinity,
-    );
-    final target = index * extent - (_viewport - _thumbWidth(t)) / 2;
-    return target.clamp(0.0, limit);
-  }
-
   void _centerTo(int index, {required bool animate}) {
     if (!_controller.hasClients || _viewport <= 0) return;
-    final target = _offsetForFraction(index.toDouble(), _t);
+    final target = _metrics.offsetForCentered(index.toDouble());
     final motion = AppMotion.of(context);
     if (!animate || !motion.enabled) {
       _controller.jumpTo(target);
@@ -202,7 +162,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
 
   void _onVerticalDragStart(DragStartDetails _) {
     _expand.stop();
-    _resizeAnchor = _captureAnchor(_t);
+    _resizeAnchor = _captureAnchor();
   }
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
@@ -222,7 +182,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
   void _onVerticalDragCancel() => _settleExpand(_expand.value >= 0.5);
 
   void _toggleExpanded() {
-    _resizeAnchor = _captureAnchor(_t);
+    _resizeAnchor = _captureAnchor();
     _settleExpand(!_expanded);
   }
 
@@ -256,17 +216,16 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
   bool _onScroll(ScrollNotification notification) {
     if (notification is! ScrollUpdateNotification) return false;
     if (notification.dragDetails == null || _viewport <= 0) return false;
-    final t = _t;
-    final center =
-        (notification.metrics.pixels + (_viewport - _thumbWidth(t)) / 2) /
-        _extentAt(t);
-    final index = center.round().clamp(0, widget.layout.screenCount - 1);
+    final index = _metrics.centeredIndexAt(notification.metrics.pixels);
     if (index == _haptic) return false;
     _haptic = index;
     unawaited(AppHaptics.selection());
     return false;
   }
 
+  /// 缩略图角标：这一屏覆盖的 1 基**虚拟页**区间。
+  ///
+  /// 与翻页粒度一致：宽幅合扫页拆开后同一张物理页会出现两条缩略图，角标要能区分左右。
   String _label(List<int> pages) => pages.length > 1
       ? '${pages.first + 1}–${pages.last + 1}'
       : '${pages.first + 1}';
@@ -274,10 +233,10 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout;
-    final t = _t;
-    final thumbW = _thumbWidth(t);
-    final thumbH = _thumbHeight(t);
-    final gap = _gap(t);
+    final metrics = _metrics;
+    final thumbW = metrics.thumbWidth;
+    final thumbH = metrics.thumbHeight;
+    final gap = metrics.gap;
     final cacheWidth =
         (AppSizes.thumbExpanded.width * MediaQuery.devicePixelRatioOf(context))
             .round();
@@ -289,7 +248,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
       onVerticalDragEnd: _onVerticalDragEnd,
       onVerticalDragCancel: _onVerticalDragCancel,
       child: SizedBox(
-        height: _stripHeight(t),
+        height: metrics.stripHeight,
         child: Column(
           children: <Widget>[
             _StripGrabber(palette: widget.palette, onTap: _toggleExpanded),
@@ -309,10 +268,15 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
                       itemCount: layout.screenCount,
                       itemBuilder: (BuildContext context, int index) {
                         final pages = layout.screenAt(index);
+                        // 缩略图画这一屏首张物理页；跳转用**虚拟页**下标，才能落到这一屏。
+                        final first = pages.first;
+                        final physicalPage = layout.sequence.physicalPageAt(
+                          first,
+                        );
                         return _StripThumb(
-                          key: Key('reader-thumb-${pages.first + 1}'),
+                          key: Key('reader-thumb-$physicalPage'),
                           bookId: widget.bookId,
-                          page: pages.first + 1,
+                          page: physicalPage,
                           label: _label(pages),
                           current: index == layout.screenIndex,
                           palette: widget.palette,
@@ -320,7 +284,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
                           height: thumbH,
                           horizontalPadding: gap / 2,
                           cacheWidth: cacheWidth,
-                          onTap: () => widget.onJump(pages.first + 1),
+                          onTap: () => widget.onJump(first + 1),
                           onLongPress:
                               widget.onSharePage == null &&
                                   widget.onGroupFrom == null
@@ -328,7 +292,7 @@ class _ReaderThumbnailStripState extends State<ReaderThumbnailStrip>
                               : () => _showThumbnailPageActions(
                                   context,
                                   palette: widget.palette,
-                                  page: pages.first + 1,
+                                  page: physicalPage,
                                   onSharePage: widget.onSharePage,
                                   onGroupFrom: widget.onGroupFrom,
                                 ),

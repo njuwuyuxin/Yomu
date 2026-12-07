@@ -22,7 +22,6 @@ void main() {
         zoomFactor: 1,
         panX: 0,
         panY: 0,
-        half: PageHalf.full,
       );
       final wideSolo = buildSpreadFrame(
         spread: const <int>[2],
@@ -35,7 +34,6 @@ void main() {
         zoomFactor: 1,
         panX: 0,
         panY: 0,
-        half: PageHalf.full,
       );
       final coverSolo = buildSpreadFrame(
         spread: const <int>[0],
@@ -48,7 +46,6 @@ void main() {
         zoomFactor: 1,
         panX: 0,
         panY: 0,
-        half: PageHalf.full,
       );
 
       expect(doubleSpread.openBookHalves, isNotNull);

@@ -57,7 +57,10 @@ final class ReaderTurnNone extends ReaderTurnOutcome {
 final class ReaderTurnMoved extends ReaderTurnOutcome {
   const ReaderTurnMoved({required this.page, this.half});
 
+  /// 1 基物理页码（进度落盘口径）。
   final int page;
+
+  /// 落在该物理页的哪一半；非宽页或临时合页为 null。
   final PageHalf? half;
 }
 
@@ -65,14 +68,18 @@ final class ReaderTurnOpenNextBook extends ReaderTurnOutcome {
   const ReaderTurnOpenNextBook();
 }
 
-/// 阅读器页码、视口形态、方向、宽页切分半幅、临时合页与 Chrome 可见性的内聚状态机（P3-1）。
+/// 阅读器页码、视口形态、方向、虚拟页半幅、临时合页与 Chrome 可见性的内聚状态机（P3-1）。
 ///
 /// 纯状态对象（无 `BuildContext` / `Widget` 依赖），便于直接单元测试翻页、模式推导与键盘映射。
+///
+/// 位置的唯一表示是「1 基物理页 + 半幅」：物理页决定对外语义（进度、书签、分享），
+/// 半幅决定落在该页的第几个虚拟页。宽幅合扫页拆开与否只改变虚拟页数量，
+/// 不改变这个表示，因此切换设置、转屏与重进阅读器都能稳定复原位置。
 class ReaderNavigationState {
-  /// 1 基当前页；0 表示尚未主动翻页，此时使用已保存的阅读进度恢复位置。
+  /// 1 基当前物理页；0 表示尚未主动翻页，此时使用已保存的阅读进度恢复位置。
   int page = 0;
 
-  /// 宽页自动切分时的当前半幅；null 表示进入该物理页的首个阅读半幅。
+  /// 当前物理页内的半幅；null 表示该物理页只有一条虚拟页（普通页 / 临时合页）。
   PageHalf? pageHalf;
 
   /// 用户点击「合页查看」后临时合并展示整张宽图的 0 基物理页索引；翻离该页自动清空。
@@ -113,7 +120,7 @@ class ReaderNavigationState {
     return tallStrip ? ReadingDirection.webtoon : raw;
   }
 
-  /// 计算当前有效 1 基页码。
+  /// 计算当前有效 1 基**物理**页码。
   int resolvePage({required int total, required int? resumedPage}) {
     if (total <= 0) return 1;
     if (page > 0) return page.clamp(1, total);
@@ -171,18 +178,18 @@ class ReaderNavigationState {
         rightToLeft: config.direction.resolveRightToLeft(direction),
       );
 
-  /// 切换当前页码与半幅；返回是否真正发生变化。
+  /// 切换当前物理页码与半幅；返回是否真正发生变化。
+  ///
+  /// 离开原物理页时自动清空临时合页状态，翻回来是正常切分视图。
   bool setPage(int nextPage, {PageHalf? half}) {
     if (nextPage == page && half == pageHalf) return false;
-    if (nextPage != page && mergedWidePageIndex != nextPage - 1) {
-      mergedWidePageIndex = null;
-    }
+    if (nextPage != page) mergedWidePageIndex = null;
     page = nextPage;
     pageHalf = half;
     return true;
   }
 
-  /// 跳到指定页（同步递增纵向滚动用的 [jumpToken]），返回钳制后的 1 基目标页码。
+  /// 跳到指定 1 基物理页（目录章节 / 书签 / 恢复进度都走这里），落在该页首个虚拟页。
   int jumpTo(int targetPage, int total) {
     final target = targetPage.clamp(1, total);
     page = target;
@@ -191,6 +198,22 @@ class ReaderNavigationState {
     jumpPage = target;
     jumpToken++;
     return target;
+  }
+
+  /// 跳到指定 0 基虚拟页（滑杆 / 缩略图 / 页码跳转都走这里）。
+  ///
+  /// 同步递增纵向滚动用的 [jumpToken]；返回落点对应的 1 基物理页码。
+  int jumpToVirtual(int virtualIndex, ReaderLayout layout) {
+    if (layout.sequence.isEmpty) return page;
+    final index = virtualIndex.clamp(0, layout.virtualTotal - 1);
+    final targetPage = layout.sequence.physicalPageAt(index);
+    page = targetPage;
+    final half = layout.sequence.halfAt(index);
+    pageHalf = half.isSplit ? half : null;
+    mergedWidePageIndex = null;
+    jumpPage = targetPage;
+    jumpToken++;
+    return targetPage;
   }
 
   /// 切换指定物理页（0 基）的临时合页状态。
@@ -204,28 +227,23 @@ class ReaderNavigationState {
     chromeVisible = !chromeVisible;
   }
 
-  /// 计算单页/双页/宽页切分模式下翻页 [delta] 后的结果并就地更新导航状态。
+  /// 计算单页/双页/宽幅切分模式下翻页 [delta] 后的结果并就地更新导航状态。
+  ///
+  /// 翻页粒度恒为**一个虚拟页**：普通页即一整页，宽幅合扫页拆开后是半页。
   ReaderTurnOutcome handlePagedTurn({
     required ReaderLayout layout,
     required int delta,
     required bool hasNextBook,
   }) {
-    if (layout.isWideSplitActive) {
-      final split = layout.turnSplitTarget(delta);
-      if (split != null) {
-        final changed = setPage(split.pageNumber, half: split.half);
-        return changed
-            ? ReaderTurnMoved(page: split.pageNumber, half: split.half)
-            : const ReaderTurnNone();
-      }
-      return delta > 0 && hasNextBook
-          ? const ReaderTurnOpenNextBook()
-          : const ReaderTurnNone();
-    }
-    final target = layout.turnTarget(delta);
+    final target = layout.turnVirtualTarget(delta);
     if (target != null) {
-      final changed = setPage(target);
-      return changed ? ReaderTurnMoved(page: target) : const ReaderTurnNone();
+      final targetPage = layout.sequence.physicalPageAt(target);
+      final half = layout.sequence.halfAt(target);
+      final resolvedHalf = half.isSplit ? half : null;
+      final changed = setPage(targetPage, half: resolvedHalf);
+      return changed
+          ? ReaderTurnMoved(page: targetPage, half: resolvedHalf)
+          : const ReaderTurnNone();
     }
     return delta > 0 && hasNextBook
         ? const ReaderTurnOpenNextBook()

@@ -31,6 +31,7 @@ class ReaderSpreadStage extends StatelessWidget {
     required this.frame,
     required this.turn,
     this.neighbourFrame,
+    this.physicalIndexAt,
     super.key,
   });
 
@@ -38,6 +39,9 @@ class ReaderSpreadStage extends StatelessWidget {
   final SpreadFrame frame;
   final SpreadFrame? neighbourFrame;
   final PageTurnFrameState turn;
+
+  /// 虚拟页下标 → 0 基物理页下标；未提供时按恒等处理（不拆分的情形）。
+  final int Function(int virtualIndex)? physicalIndexAt;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +51,9 @@ class ReaderSpreadStage extends StatelessWidget {
           : <Widget>[_positionFrame(frame, _buildSpreadRow(frame))],
     );
   }
+
+  int _physical(int virtualIndex) =>
+      physicalIndexAt?.call(virtualIndex) ?? virtualIndex;
 
   List<Widget> _buildTurningLayers() {
     final plan = turn.plan;
@@ -84,11 +91,12 @@ class ReaderSpreadStage extends StatelessWidget {
           child: ReaderPage(
             sourceKey: appearance.sourceKey,
             bookId: appearance.bookId,
-            pageIndex: index,
+            pageIndex: _physical(index),
+            virtualIndex: index,
             palette: appearance.palette,
             decodedImage: turn.sheets.imageFor(index),
             trimBorders: appearance.trimBorders,
-            half: targetFrame.half,
+            half: targetFrame.halfOf(index),
           ),
         ),
     ],
@@ -144,14 +152,18 @@ class ReaderSpreadStage extends StatelessWidget {
     );
   }
 
+  /// 垫在卷页下面的页：`slot.clip` 是它露出的矩形，`slot.image` 是它的整张纹理
+  /// （半幅页时是整张宽图的两倍宽），因此定位到 `clip` 并交给内层按纹理宽高铺开。
   Widget _underSlotWidget(HalfSheet slot) {
     final page = ReaderPage(
       sourceKey: appearance.sourceKey,
       bookId: appearance.bookId,
-      pageIndex: slot.page,
+      pageIndex: _physical(slot.page),
+      virtualIndex: slot.page,
       palette: appearance.palette,
       decodedImage: turn.sheets.imageFor(slot.page),
       trimBorders: appearance.trimBorders,
+      half: slot.half,
     );
     if (slot.clip == slot.image) {
       return Positioned.fromRect(rect: slot.clip, child: page);

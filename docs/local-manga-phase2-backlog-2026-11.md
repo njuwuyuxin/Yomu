@@ -36,6 +36,14 @@
 ## 1. Phase A 详细规格（优先实施）
 
 ### `LMB-01` 宽幅合扫页自动切分（Split Wide Pages）+ 竖屏「临时合页」
+- **已交付实现（虚拟页切分）**：宽图从中间拆成两个**虚拟页**，虚拟页即翻页与进度条刻度，
+  物理页仍是对外语义（进度/书签/分享/同步）。纯逻辑在 `packages/yomu_reader/lib/src/wide_split.dart`
+  （`buildVirtualPageMap` / `buildVirtualSpreads` / `PageHalf.effectiveWidth`），
+  应用层在 `features/reader/reader_page_sequence.dart` + `reader_layout.dart`，
+  保存/分享的半幅裁切在 `features/reader/reader_screen_capture.dart`。
+  详见 [reader.md](reader.md#宽幅合扫页虚拟切分split-wide-pages)。
+- **历史规格（已被上述实现取代）**：早期版本只在单页模式下按"帧内半幅"切换（物理页数不变、
+  双页模式不生效、页码始终是物理页），无法解决"双页模式一屏四页"与"翻一次翻走两页"。
 - **纯逻辑层（`packages/yomu_reader`）**：
   - 定义 `WidePageSplitMode { off, autoPortrait, always }`（与 `ReaderConfig` 值对象同步序列化/恢复/预设快照/按系列覆盖）；
   - 定义 `PageHalf { full, left, right }` 与单页/纵向切分后的帧项 `SplitPageFrame(pageIndex, pageNumber, half)`；

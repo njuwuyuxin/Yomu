@@ -10,6 +10,16 @@ List<PageInfo> portrait(int count) => <PageInfo>[
     PageInfo(number: i, width: 1000, height: 1500),
 ];
 
+/// 把宽幅合扫页插到指定位置（1 基页码）。
+List<PageInfo> withWidePages(int count, Set<int> widePageNumbers) => <PageInfo>[
+  for (var i = 1; i <= count; i++)
+    PageInfo(
+      number: i,
+      width: widePageNumbers.contains(i) ? 2000 : 1000,
+      height: 1500,
+    ),
+];
+
 void main() {
   group('ReaderLayout', () {
     test('单页：首末页翻页边界', () {
@@ -20,8 +30,8 @@ void main() {
       );
       expect(first.canGoBack, isFalse);
       expect(first.canGoForward, isTrue);
-      expect(first.turnTarget(-1), isNull);
-      expect(first.turnTarget(1), 2);
+      expect(first.turnVirtualTarget(-1), isNull);
+      expect(first.turnVirtualTarget(1), 1);
       expect(first.neighbour(-1), isNull);
       expect(first.neighbour(1), <int>[1]);
       expect(first.spread, <int>[0]);
@@ -32,7 +42,7 @@ void main() {
         page: 3,
       );
       expect(last.canGoForward, isFalse);
-      expect(last.turnTarget(1), isNull);
+      expect(last.turnVirtualTarget(1), isNull);
       expect(last.completed, isTrue);
     });
 
@@ -52,9 +62,11 @@ void main() {
       // page 4 ≠ total 5，但这一屏已含末页。
       expect(layout.completed, isTrue);
       expect(layout.canGoForward, isFalse);
-      expect(layout.turnTarget(-1), 2);
+      expect(layout.isCompletedAt(1), isFalse);
+      // 第 4 页与第 5 页同一屏，翻到这一屏即两页都算读完。
+      expect(layout.isCompletedAt(4), isTrue);
+      expect(layout.isCompletedAt(5), isTrue);
       expect(layout.neighbour(-1), <int>[1, 2]);
-      expect(layout.isCompletedAt(2), isFalse);
     });
 
     test('纵向：不走翻页', () {
@@ -66,7 +78,7 @@ void main() {
       expect(layout.spreads, isEmpty);
       expect(layout.canGoBack, isFalse);
       expect(layout.canGoForward, isFalse);
-      expect(layout.turnTarget(1), isNull);
+      expect(layout.turnVirtualTarget(1), isNull);
     });
 
     test('只有一页：单页与双页都直接读完、两边都翻不动', () {
@@ -79,6 +91,120 @@ void main() {
         expect(layout.canGoBack, isFalse, reason: mode.name);
         expect(layout.canGoForward, isFalse, reason: mode.name);
       }
+    });
+  });
+
+  group('ReaderLayout 宽幅合扫页虚拟切分', () {
+    test('关闭时虚拟页等于物理页，页码口径不变', () {
+      final layout = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 1,
+      );
+      expect(layout.virtualTotal, 3);
+      expect(layout.total, 3);
+      expect(layout.isWideSplitActive, isFalse);
+      expect(layout.canToggleTempMerge, isFalse);
+    });
+
+    test('开启后宽页拆成两页：虚拟页多一，翻一次只前进半页', () {
+      final layout = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 2,
+        splitWidePages: true,
+      );
+      expect(layout.total, 3);
+      expect(layout.virtualTotal, 4);
+      expect(layout.isWideSplitActive, isTrue);
+      // 未指定半幅 → 落在该物理页首个虚拟页（LTR 先左）。
+      expect(layout.virtualPage, 2);
+      expect(layout.map.physicalIndexOf(layout.virtualIndex), 1);
+      expect(layout.currentFrameHalf, PageHalf.left);
+      expect(layout.canToggleTempMerge, isTrue);
+
+      // 再翻一次仍是同一页的另一半。
+      final next = layout.turnVirtualTarget(1);
+      expect(next, 2);
+      expect(layout.sequence.physicalPageAt(next!), 2);
+      expect(layout.sequence.halfAt(next), PageHalf.right);
+
+      // 再下一拍才离开到第 3 页。
+      final third = layout.turnVirtualTarget(2);
+      expect(layout.sequence.physicalPageAt(third!), 3);
+      expect(layout.sequence.halfAt(third), PageHalf.full);
+      expect(layout.page, 2);
+    });
+
+    test('RTL 先右后左', () {
+      final layout = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 2,
+        splitWidePages: true,
+        rightToLeft: true,
+      );
+      expect(layout.currentFrameHalf, PageHalf.right);
+      final next = layout.turnVirtualTarget(1)!;
+      expect(layout.sequence.halfAt(next), PageHalf.left);
+    });
+
+    test('临时合页让该页回到单条记录，翻离自动恢复', () {
+      final merged = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 2,
+        splitWidePages: true,
+        mergedWidePageIndex: 1,
+      );
+      expect(merged.virtualTotal, 3);
+      expect(merged.currentFrameHalf, PageHalf.full);
+      expect(merged.isTempMerged, isTrue);
+      expect(merged.canToggleTempMerge, isTrue);
+
+      final restored = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 2,
+        splitWidePages: true,
+      );
+      expect(restored.virtualTotal, 4);
+      expect(restored.isTempMerged, isFalse);
+    });
+
+    test('双页模式：两张合扫宽图各自拆半后两两配对，不会四页挤一屏', () {
+      // 物理 4 页：2、3 都是合扫宽图 → 虚拟 6 页：0 | 1,2 | 3,4 | 5
+      final layout = ReaderLayout(
+        pages: withWidePages(4, <int>{2, 3}),
+        mode: ReadingMode.doublePage,
+        page: 3,
+        splitWidePages: true,
+      );
+      expect(layout.virtualTotal, 6);
+      expect(layout.spreads, <List<int>>[
+        <int>[0],
+        <int>[1, 2],
+        <int>[3, 4],
+        <int>[5],
+      ]);
+      for (final spread in layout.spreads) {
+        expect(spread.length, lessThanOrEqualTo(2));
+      }
+      // 第 3 页（物理）首个虚拟页是屏 [1,2]... 之一。
+      expect(layout.spread, <int>[3, 4]);
+    });
+
+    test('页码文案在拆分时标注虚拟总数', () {
+      final layout = ReaderLayout(
+        pages: withWidePages(3, <int>{2}),
+        mode: ReadingMode.paged,
+        page: 2,
+        splitWidePages: true,
+      );
+      expect(layout.virtualPage, 2);
+      expect(layout.virtualTotal, 4);
+      expect(layout.page, 2);
+      expect(layout.total, 3);
     });
   });
 

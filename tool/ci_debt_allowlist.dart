@@ -33,7 +33,7 @@ const Set<String> kLegacyStateMixinAllowlist = <String>{
 const Map<String, int> kLegacyLogicalUnitLineCaps = <String, int>{
   'apps/app/lib/src/data/cache/http_cache_database.dart': 570,
   'apps/app/lib/src/data/local/local_catalog_database.dart': 1853,
-  'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 511,
+  'apps/app/lib/src/widgets/reader_thumbnail_strip.dart': 475,
   'apps/app/lib/src/widgets/shelf_header_bar.dart': 571,
   'packages/komga_api/lib/src/session.dart': 746,
 };

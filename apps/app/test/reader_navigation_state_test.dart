@@ -43,7 +43,7 @@ void main() {
       expect(nav.jumpToken, 1);
     });
 
-    test('宽页自动切分半幅翻页与临时合页翻离自动清空', () {
+    test('宽页自动切分：翻页推进半个虚拟页，临时合页开关与翻离自动清空', () {
       final nav = ReaderNavigationState()
         ..direction = ReadingDirection.rightToLeft
         ..setPage(2);
@@ -60,8 +60,10 @@ void main() {
         groupFrom: null,
       );
       expect(splitLayout.isWideSplitActive, isTrue);
+      // RTL 先读右半。
+      expect(splitLayout.currentFrameHalf, PageHalf.right);
 
-      // 在宽页第一半幅向前翻页应先切到另一半幅，页码保持 2。
+      // 在宽页第一半幅向前翻页应先切到另一半幅，物理页码保持 2。
       final halfTurn = nav.handlePagedTurn(
         layout: splitLayout,
         delta: 1,
@@ -69,14 +71,91 @@ void main() {
       );
       expect(halfTurn, isA<ReaderTurnMoved>());
       expect((halfTurn as ReaderTurnMoved).page, 2);
-      expect(halfTurn.half, isNotNull);
+      expect(halfTurn.half, PageHalf.left);
+      expect(nav.pageHalf, PageHalf.left);
 
-      // 临时合页开关切换并在翻离物理页时自动清空。
+      // 再翻一次才离开到第 3 页，半幅清空。
+      final nextLayout = nav.buildLayout(
+        pages: pages,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: config,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      final nextTurn = nav.handlePagedTurn(
+        layout: nextLayout,
+        delta: 1,
+        hasNextBook: true,
+      );
+      expect(nextTurn, isA<ReaderTurnMoved>());
+      expect((nextTurn as ReaderTurnMoved).page, 3);
+      expect(nav.pageHalf, isNull);
+
+      // 临时合页开关切换；翻离该物理页时自动清空。
+      nav.setPage(2, half: PageHalf.left);
       nav.toggleTempMerge(1);
       expect(nav.mergedWidePageIndex, 1);
       expect(nav.pageHalf, isNull);
       nav.setPage(3);
       expect(nav.mergedWidePageIndex, isNull);
+    });
+
+    test('滑杆跳转按虚拟页定位，落盘仍是物理页', () {
+      final nav = ReaderNavigationState();
+      const config = ReaderConfig(
+        mode: ReaderModeChoice.single,
+        splitWidePages: WidePageSplitMode.always,
+      );
+      final layout = nav.buildLayout(
+        pages: pages,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: config,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      expect(layout.virtualTotal, 4);
+
+      // 第 4 个虚拟页 = 第 3 页（最后一张竖页）。
+      final jumped = nav.jumpToVirtual(3, layout);
+      expect(jumped, 3);
+      expect(nav.page, 3);
+      expect(nav.pageHalf, isNull);
+      expect(nav.jumpPage, 3);
+      expect(nav.jumpToken, 1);
+
+      // 第 3 个虚拟页 = 第 2 页的右半（页序 1、2 左、2 右、3）。
+      final halfJumped = nav.jumpToVirtual(2, layout);
+      expect(halfJumped, 2);
+      expect(nav.page, 2);
+      expect(nav.pageHalf, PageHalf.right);
+    });
+
+    test('设置切换后位置保持：关闭切分仍停在同一物理页', () {
+      final nav = ReaderNavigationState()..setPage(2, half: PageHalf.right);
+      const split = ReaderConfig(
+        mode: ReaderModeChoice.single,
+        splitWidePages: WidePageSplitMode.always,
+      );
+      const plain = ReaderConfig(mode: ReaderModeChoice.single);
+      final splitLayout = nav.buildLayout(
+        pages: pages,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: split,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      // 第 2 页右半 = 第 3 个虚拟页（页序 1、2 左、2 右、3）。
+      expect(splitLayout.virtualPage, 3);
+      final plainLayout = nav.buildLayout(
+        pages: pages,
+        tabletLayout: TabletLayoutChoice.auto,
+        config: plain,
+        resumedPage: 1,
+        groupFrom: null,
+      );
+      expect(plainLayout.page, 2);
+      expect(plainLayout.virtualTotal, 3);
+      expect(plainLayout.isWideSplitActive, isFalse);
     });
 
     test('末页继续向后翻页在存在下一本时触发 ReaderTurnOpenNextBook', () {

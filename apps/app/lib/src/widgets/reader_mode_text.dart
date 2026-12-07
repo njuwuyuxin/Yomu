@@ -19,7 +19,10 @@ String readerModeHint(AppLocalizations l10n, ReaderModeChoice choice) =>
       ReaderModeChoice.vertical => l10n.readerModeVerticalHint,
     };
 
-/// 宽页自动切分的界面文案（LMB-01）。
+/// 宽幅合扫页切分的界面文案。
+///
+/// 开启后的说明会追加一句"切分后页数变多、保存的进度仍按文件页数"：
+/// 这是用户唯一会困惑的点（顶栏从 `3 / 200` 变成 `4 / 240`）。
 String readerSplitWideLabel(AppLocalizations l10n, WidePageSplitMode mode) =>
     switch (mode) {
       WidePageSplitMode.off => l10n.readerSplitWideOff,
@@ -30,8 +33,10 @@ String readerSplitWideLabel(AppLocalizations l10n, WidePageSplitMode mode) =>
 String readerSplitWideHint(AppLocalizations l10n, WidePageSplitMode mode) =>
     switch (mode) {
       WidePageSplitMode.off => l10n.readerSplitWideOffHint,
-      WidePageSplitMode.autoPortrait => l10n.readerSplitWideAutoHint,
-      WidePageSplitMode.always => l10n.readerSplitWideAlwaysHint,
+      WidePageSplitMode.autoPortrait =>
+        '${l10n.readerSplitWideAutoHint} ${l10n.readerSplitWideSheetHint}',
+      WidePageSplitMode.always =>
+        '${l10n.readerSplitWideAlwaysHint} ${l10n.readerSplitWideSheetHint}',
     };
 
 /// 画面增强滤镜预设的界面文案（LMB-03）。

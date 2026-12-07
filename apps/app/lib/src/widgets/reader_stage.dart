@@ -123,6 +123,13 @@ class ReaderStage extends ConsumerWidget {
       session.scheduleProgress(target);
     }
 
+    /// 滑杆 / 缩略图跳转：参数是 1 基**虚拟页**（与翻页粒度一致）。
+    void jumpToVirtualPage(int virtualPage) {
+      final target = nav.jumpToVirtual(virtualPage - 1, layout);
+      onMutated();
+      session.scheduleProgress(target);
+    }
+
     void groupFromPage(int targetPage) {
       final result = exporter.toggleGroupFrom(
         bookId: bookId,
@@ -264,6 +271,7 @@ class ReaderStage extends ConsumerWidget {
               rightToLeft: rightToLeft,
               nextBook: nextBook,
               onJump: jumpToPage,
+              onJumpVirtual: jumpToVirtualPage,
               onGroupFrom: mode == ReadingMode.doublePage
                   ? groupFromPage
                   : null,

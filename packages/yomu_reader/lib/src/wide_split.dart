@@ -1,31 +1,40 @@
-/// 宽幅合扫页自动切分（Split Wide Pages）与临时合页纯逻辑（LMB-01）。
+/// 宽幅合扫页虚拟切分（Split Wide Pages）与临时合页的纯逻辑。
 ///
-/// 本地单行本扫图常把左右两页合扫成一张宽幅单图（`w / h > 1.2`）。
-/// 在单页翻页模式下开启切分后，每张宽图无损展开为两个连续阅读帧：
-/// - `RTL`（日漫）先读右半页，下一拍读左半页；
-/// - `LTR`（欧美漫）先读左半页，下一拍读右半页；
-/// - 遇到真正跨页插画时，可按 [mergedPageIndex] 对当前物理页临时合页查看整图。
+/// 本地单行本扫图常把左右两页合扫进一张宽幅单图（横向 `w / h > 1.2`）。若按物理页
+/// 阅读：单页模式一次翻走的是两页；双页模式会在同一屏里摊开四页（两张合扫图并排）；
+/// 进度条也永远对不上"翻了几次"。因此开启该功能后，把这类宽图沿中线拆成两个
+/// **虚拟页**（左半 / 右半，绘制时按源矩形裁切，不重编码像素）：
+///
+/// - 每张虚拟页就是一次翻页、一个进度条刻度，读起来和普通单页漫画一致；
+/// - 虚拟页仍记得自己的物理页（[VirtualPage.physicalIndex]），进度落盘、书签、
+///   封面与分享等对外语义一律回写到物理页；
+/// - 双页模式按虚拟页两两配对，合扫宽图的左右两半自然落在同一屏，视觉上仍是
+///   一整幅跨页，不会出现四页挤在一起；
+/// - 需要整幅欣赏跨页插画时，用 [VirtualPageMap.mergedPhysicalIndex] 让当前物理页
+///   临时合页（该页只剩一条 [PageHalf.full] 记录）。
 library;
 
 import 'package:yomu_reader/src/layout.dart';
 import 'package:yomu_reader/src/spreads.dart';
 
-/// 宽页自动切分策略。
+/// 宽幅合扫页自动切分策略。
 enum WidePageSplitMode {
-  /// 关闭：宽页保持整张缩放显示。
+  /// 关闭：宽页保持整张缩放显示，虚拟页与物理页一一对应。
   off,
 
-  /// 竖屏自动：仅竖屏单页模式下自动切分宽图，横屏保持完整跨页。
+  /// 竖屏自动：仅竖屏时拆分，横屏保留完整跨页（横屏本来就有地方摊开）。
   autoPortrait,
 
-  /// 始终切分：无论横竖屏，只要处于单页翻页模式都切分宽图。
+  /// 始终切分：无论横竖屏都拆分。
   always,
 }
 
 extension WidePageSplitModeX on WidePageSplitMode {
-  /// 当前模式与屏幕方向下是否应激活宽页切分。
+  /// 当前模式与屏幕方向下是否激活拆分。
+  ///
+  /// 纵向滚动模式永不拆分：条漫没有"一次翻一页"的粒度，拆开只会打断连续阅读。
   bool isActive({required ReadingMode mode, required bool landscape}) {
-    if (mode != ReadingMode.paged) return false;
+    if (mode == ReadingMode.verticalScroll) return false;
     return switch (this) {
       WidePageSplitMode.off => false,
       WidePageSplitMode.autoPortrait => !landscape,
@@ -48,95 +57,233 @@ extension PageHalfX on PageHalf {
   };
 
   /// 计算切分后的逻辑宽度（用于布局与缩放计算）。
+  ///
+  /// 奇数宽度按"左半向上取整、右半向下取整"分配，两半之和严格等于原宽：
+  /// 双页模式下同一张宽图的两半并排时不会因取整多出 1px 接缝。
   int effectiveWidth(int rawWidth) {
     if (this == PageHalf.full || rawWidth <= 1) return rawWidth;
-    return (rawWidth / 2).round().clamp(1, rawWidth);
+    final right = rawWidth ~/ 2;
+    return this == PageHalf.left ? rawWidth - right : right;
   }
+
+  /// 同一张宽图的另一半。
+  PageHalf get opposite => switch (this) {
+    PageHalf.full => PageHalf.full,
+    PageHalf.left => PageHalf.right,
+    PageHalf.right => PageHalf.left,
+  };
 }
 
-/// 单页切分后的逻辑阅读帧。
-final class SplitFrame {
-  const SplitFrame({required this.pageIndex, required this.half});
+/// 一个虚拟阅读页：宽图被拆开时同一个物理页会出现两条（左右各一）。
+final class VirtualPage {
+  const VirtualPage({required this.physicalIndex, required this.half});
 
   /// 0 基物理页索引。
-  final int pageIndex;
+  final int physicalIndex;
 
-  /// 水平裁切半幅。
+  /// 水平裁切半幅；未拆分的普通页为 [PageHalf.full]。
   final PageHalf half;
 
-  /// 1 基物理页码（进度上报与滑杆始终回写物理页码）。
-  int get pageNumber => pageIndex + 1;
+  /// 1 基物理页码（进度落盘、书签与同步始终回写这个值）。
+  int get physicalNumber => physicalIndex + 1;
 
   bool get isSplit => half.isSplit;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is SplitFrame &&
-          other.pageIndex == pageIndex &&
+      (other is VirtualPage &&
+          other.physicalIndex == physicalIndex &&
           other.half == half);
 
   @override
-  int get hashCode => Object.hash(pageIndex, half);
+  int get hashCode => Object.hash(physicalIndex, half);
 
   @override
-  String toString() => 'SplitFrame(page: $pageNumber, half: ${half.name})';
+  String toString() =>
+      'VirtualPage(physical: $physicalNumber, half: ${half.name})';
 }
 
-/// 将 [pageCount] 张物理页展开为有序的阅读帧序列。
+/// 物理页 ↔ 虚拟页的双向映射表。
 ///
-/// - 普通竖页与未知尺寸页输出 1 帧 [PageHalf.full]；
-/// - 宽页（`w / h > wideThreshold`）输出 2 帧：RTL 为 `[right, left]`，LTR 为 `[left, right]`；
-/// - 当物理页索引等于 [mergedPageIndex]（用户点击了「临时合页」）时，该页保持 1 帧 [PageHalf.full]。
-List<SplitFrame> buildSplitFrames({
-  required int pageCount,
-  required PageAspect Function(int index) aspectAt,
-  required bool rightToLeft,
+/// 不变量：
+/// - [pages] 按阅读顺序排列，每个物理页至少一条记录；
+/// - 未拆分 / 临时合页的物理页恰好 1 条 [PageHalf.full]；
+/// - 拆分的物理页恰好 2 条：`RTL` 先右后左，`LTR` 先左后右。
+final class VirtualPageMap {
+  VirtualPageMap._({
+    required List<VirtualPage> pages,
+    required this.widePhysicalIndexes,
+    required this.mergedPhysicalIndex,
+    required this.physicalCount,
+  }) : pages = List<VirtualPage>.unmodifiable(pages);
+
+  /// 恒等映射（不拆分时虚拟页 == 物理页）。
+  factory VirtualPageMap.identity(int physicalCount) {
+    final count = physicalCount < 0 ? 0 : physicalCount;
+    return VirtualPageMap._(
+      pages: <VirtualPage>[
+        for (var i = 0; i < count; i++)
+          VirtualPage(physicalIndex: i, half: PageHalf.full),
+      ],
+      widePhysicalIndexes: const <int>{},
+      mergedPhysicalIndex: null,
+      physicalCount: count,
+    );
+  }
+
+  /// 按阅读顺序排列的虚拟页。
+  final List<VirtualPage> pages;
+
+  /// 被判为"两页合扫"的物理页（0 基）；临时合页后仍保留原判定。
+  final Set<int> widePhysicalIndexes;
+
+  /// 用户临时合页查看的物理页（0 基）；未合页为 null。
+  final int? mergedPhysicalIndex;
+
+  /// 物理页总数。
+  final int physicalCount;
+
+  int get length => pages.length;
+
+  bool get isEmpty => pages.isEmpty;
+
+  bool get isNotEmpty => pages.isNotEmpty;
+
+  /// 是否真的发生了拆分（虚拟页数多于物理页数）。
+  bool get hasSplits => pages.length > physicalCount;
+
+  VirtualPage operator [](int virtualIndex) => pages[virtualIndex];
+
+  /// 虚拟页下标（0 基）→ 物理页下标；越界返回 -1。
+  int physicalIndexOf(int virtualIndex) =>
+      virtualIndex < 0 || virtualIndex >= pages.length
+      ? -1
+      : pages[virtualIndex].physicalIndex;
+
+  /// 虚拟页下标（0 基）→ 半幅；越界返回 [PageHalf.full]。
+  PageHalf halfOf(int virtualIndex) =>
+      virtualIndex < 0 || virtualIndex >= pages.length
+      ? PageHalf.full
+      : pages[virtualIndex].half;
+
+  /// 物理页下标（0 基）的首个虚拟页下标；未找到返回 -1。
+  int firstVirtualIndexOf(int physicalIndex) {
+    for (var i = 0; i < pages.length; i++) {
+      final current = pages[i].physicalIndex;
+      if (current == physicalIndex) return i;
+      if (current > physicalIndex) return -1;
+    }
+    return -1;
+  }
+
+  /// 物理页下标（0 基）的全部虚拟页下标（可能为空）。
+  List<int> virtualIndexesOf(int physicalIndex) => <int>[
+    for (var i = 0; i < pages.length; i++)
+      if (pages[i].physicalIndex == physicalIndex) i,
+  ];
+
+  /// 该物理页是否被判为宽幅合扫页。
+  bool isWide(int physicalIndex) => widePhysicalIndexes.contains(physicalIndex);
+
+  /// 按物理页与期望半幅定位虚拟页下标（0 基）。
+  ///
+  /// 找不到期望半幅（如临时合页、或该页并非宽页）时回落到该物理页首条；
+  /// 物理页也找不到时钳制到合法范围。空表返回 -1。
+  int resolveVirtualIndex({
+    required int physicalIndex,
+    PageHalf? preferredHalf,
+  }) {
+    if (pages.isEmpty) return -1;
+    if (preferredHalf != null && preferredHalf.isSplit) {
+      for (var i = 0; i < pages.length; i++) {
+        if (pages[i].physicalIndex == physicalIndex &&
+            pages[i].half == preferredHalf) {
+          return i;
+        }
+      }
+    }
+    final first = firstVirtualIndexOf(physicalIndex);
+    if (first >= 0) return first;
+    return physicalIndex.clamp(0, pages.length - 1);
+  }
+
+  @override
+  String toString() =>
+      'VirtualPageMap(physical: $physicalCount, virtual: ${pages.length}, '
+      'wide: ${widePhysicalIndexes.length}, merged: $mergedPhysicalIndex)';
+}
+
+/// 构建物理页 → 虚拟页映射。
+///
+/// [splitEnabled] 为 false（开关关闭 / 当前形态不需要拆分）时返回恒等映射；
+/// [mergedPhysicalIndex] 指定的物理页即使被判为宽页也保持整幅。
+VirtualPageMap buildVirtualPageMap({
+  required int physicalCount,
+  required PageAspect Function(int physicalIndex) aspectAt,
+  bool splitEnabled = true,
+  bool rightToLeft = false,
   double wideThreshold = kDefaultWideAspectThreshold,
-  int? mergedPageIndex,
+  int? mergedPhysicalIndex,
 }) {
-  if (pageCount <= 0) return const <SplitFrame>[];
-  final frames = <SplitFrame>[];
-  for (var i = 0; i < pageCount; i++) {
-    final isWide = i != mergedPageIndex && aspectAt(i).isWide(wideThreshold);
-    if (!isWide) {
-      frames.add(SplitFrame(pageIndex: i, half: PageHalf.full));
+  if (physicalCount <= 0 || !splitEnabled) {
+    return VirtualPageMap.identity(physicalCount);
+  }
+
+  final pages = <VirtualPage>[];
+  final wide = <int>{};
+  for (var i = 0; i < physicalCount; i++) {
+    if (!aspectAt(i).isWide(wideThreshold)) {
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.full));
+      continue;
+    }
+    wide.add(i);
+    if (i == mergedPhysicalIndex) {
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.full));
       continue;
     }
     if (rightToLeft) {
-      frames.add(SplitFrame(pageIndex: i, half: PageHalf.right));
-      frames.add(SplitFrame(pageIndex: i, half: PageHalf.left));
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.right));
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.left));
     } else {
-      frames.add(SplitFrame(pageIndex: i, half: PageHalf.left));
-      frames.add(SplitFrame(pageIndex: i, half: PageHalf.right));
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.left));
+      pages.add(VirtualPage(physicalIndex: i, half: PageHalf.right));
     }
   }
-  return List<SplitFrame>.unmodifiable(frames);
+  return VirtualPageMap._(
+    pages: pages,
+    widePhysicalIndexes: Set<int>.unmodifiable(wide),
+    mergedPhysicalIndex: mergedPhysicalIndex,
+    physicalCount: physicalCount,
+  );
 }
 
-/// 查找物理页 [pageIndex] 在 [frames] 中首次出现的帧下标；未找到返回 -1。
-int firstSplitFrameIndex(List<SplitFrame> frames, int pageIndex) {
-  for (var i = 0; i < frames.length; i++) {
-    if (frames[i].pageIndex == pageIndex) return i;
-  }
-  return -1;
-}
-
-/// 根据物理页与期望半幅定位当前帧下标（供切方向、临时合页或外部跳页稳定回落）。
-int resolveSplitFrameIndex(
-  List<SplitFrame> frames, {
-  required int pageIndex,
-  PageHalf? preferredHalf,
+/// 把每屏要显示的虚拟页分组（元素为 0 基虚拟页下标）。
+///
+/// - 非双页模式：一屏一虚拟页（宽图拆开后自然就是"翻半页"）；
+/// - 双页模式：直接对虚拟页套用宽页规则。拆开的半页是普通竖版比例，会与相邻页
+///   两两配对，于是"两张合扫图"变成两屏、每屏两页，而不是四页挤在一屏；
+///   真正没被拆分的宽页（开关关闭 / 临时合页）仍单独成屏。
+///
+/// [aspectAt] 接收**虚拟页下标**，返回该虚拟页的比例：拆分的半页必须返回半幅比例
+/// （宽度取 `half.effectiveWidth(physicalWidth)`），否则半页会被当成宽页而单屏独占。
+List<List<int>> buildVirtualSpreads({
+  required VirtualPageMap map,
+  required ReadingMode mode,
+  required PageAspect Function(int virtualIndex) aspectAt,
+  int? groupFrom,
+  bool coverSolo = true,
 }) {
-  if (frames.isEmpty) return -1;
-  if (preferredHalf != null) {
-    for (var i = 0; i < frames.length; i++) {
-      if (frames[i].pageIndex == pageIndex && frames[i].half == preferredHalf) {
-        return i;
-      }
-    }
+  if (map.isEmpty) return const <List<int>>[];
+  if (mode != ReadingMode.doublePage) {
+    return List<List<int>>.unmodifiable(<List<int>>[
+      for (var i = 0; i < map.length; i++) <int>[i],
+    ]);
   }
-  final first = firstSplitFrameIndex(frames, pageIndex);
-  if (first >= 0) return first;
-  return pageIndex.clamp(0, frames.length - 1);
+  return buildSpreads(
+    pageCount: map.length,
+    aspectAt: aspectAt,
+    coverSolo: coverSolo,
+    groupFrom: groupFrom,
+  );
 }

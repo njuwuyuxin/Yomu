@@ -5,7 +5,11 @@ import 'package:yomu/src/widgets/reader_page.dart'
 import 'package:yomu_reader/yomu_reader.dart';
 
 /// 双页展开时半边书页的几何与源图矩形（宽页跨页图时 `clip` 为半页、`image` 为整张宽页）。
-typedef HalfSheet = ({int page, Rect clip, Rect image});
+///
+/// [half] 是这一格只画整张图的哪一半：宽幅合扫页拆开后，同一张物理图会出现在
+/// 两个相邻格子里，各画一半；这时 `image` 是整张原图的两倍宽（见
+/// [SpreadFrame.halfTextureRect]）。
+typedef HalfSheet = ({int page, Rect clip, Rect image, PageHalf half});
 
 /// 一屏（1–2 页）的绘制矩形、页序与聚合逻辑像素尺寸。
 final class SpreadFrame {
@@ -17,8 +21,8 @@ final class SpreadFrame {
     required this.layout,
     required this.content,
     required this.slots,
+    required this.halves,
     this.wideSolo = false,
-    this.half = PageHalf.full,
   });
 
   final List<int> order;
@@ -31,11 +35,31 @@ final class SpreadFrame {
   /// 每一页在画布上的矩形（按宽度比例切分 [content]）。
   final Map<int, Rect> slots;
 
+  /// 每一页的显示半幅（宽幅合扫页拆开后只画一半）。
+  final Map<int, PageHalf> halves;
+
   /// 双页模式下单独占满整屏的一张宽页跨页图：翻页时按书脊对半铰接卷曲，不退化为平移。
   final bool wideSolo;
 
-  /// 单页宽图自动切分时的当前半幅。
-  final PageHalf half;
+  /// 该页在这一屏里的显示半幅。
+  PageHalf halfOf(int index) => halves[index] ?? PageHalf.full;
+
+  /// 半幅页在"整张原图"坐标系里的纹理矩形：画布矩形 ×2 并向左/右展开。
+  static Rect halfTextureRect(Rect rect, PageHalf half) => switch (half) {
+    PageHalf.full => rect,
+    PageHalf.left => Rect.fromLTWH(
+      rect.left,
+      rect.top,
+      rect.width * 2,
+      rect.height,
+    ),
+    PageHalf.right => Rect.fromLTWH(
+      rect.left - rect.width,
+      rect.top,
+      rect.width * 2,
+      rect.height,
+    ),
+  };
 
   /// 若这一屏对应摊开的双页书本（两张单页，或双页模式下的一张宽页跨页图），
   /// 返回（左半页, 右半页）；单独居中页（如封面）返回 null。
@@ -46,9 +70,21 @@ final class SpreadFrame {
       final leftRect = slots[left]!;
       final rightRect = slots[right]!;
       if (leftRect.isEmpty || rightRect.isEmpty) return null;
+      final leftHalf = halfOf(left);
+      final rightHalf = halfOf(right);
       return (
-        (page: left, clip: leftRect, image: leftRect),
-        (page: right, clip: rightRect, image: rightRect),
+        (
+          page: left,
+          clip: leftRect,
+          image: halfTextureRect(leftRect, leftHalf),
+          half: leftHalf,
+        ),
+        (
+          page: right,
+          clip: rightRect,
+          image: halfTextureRect(rightRect, rightHalf),
+          half: rightHalf,
+        ),
       );
     }
     if (wideSolo && order.length == 1) {
@@ -61,11 +97,13 @@ final class SpreadFrame {
           page: page,
           clip: Rect.fromLTRB(full.left, full.top, midX, full.bottom),
           image: full,
+          half: PageHalf.left,
         ),
         (
           page: page,
           clip: Rect.fromLTRB(midX, full.top, full.right, full.bottom),
           image: full,
+          half: PageHalf.right,
         ),
       );
     }
@@ -74,6 +112,10 @@ final class SpreadFrame {
 }
 
 /// 根据跨页每页的有效像素尺寸，纯计算外接内容框与各页 slot 矩形。
+///
+/// [halfAt] 按**虚拟页下标**返回该页的显示半幅：宽幅合扫页被拆开后，一屏里可能
+/// 左边是某张宽图的右半、右边是下一张独立页；因此半幅必须逐页解析，
+/// 不能"整屏共用一个半幅"。
 SpreadFrame buildSpreadFrame({
   required List<int> spread,
   required SizeD viewport,
@@ -85,16 +127,18 @@ SpreadFrame buildSpreadFrame({
   required double zoomFactor,
   required double panX,
   required double panY,
-  required PageHalf half,
+  PageHalf Function(int index)? halfAt,
 }) {
   final order = visualOrder(spread, rightToLeft: rightToLeft);
-  final effectiveHalf = order.length == 1 ? half : PageHalf.full;
+  final halves = <int, PageHalf>{};
   final sizes = <int, int>{};
   var totalWidth = 0;
   var maxHeight = 0;
   for (final index in order) {
+    final half = halfAt?.call(index) ?? PageHalf.full;
+    halves[index] = half;
     final dims = dimensionsAt(index);
-    final w = effectiveHalf.effectiveWidth(dims.width);
+    final w = half.effectiveWidth(dims.width);
     sizes[index] = w;
     totalWidth += w;
     if (dims.height > maxHeight) maxHeight = dims.height;
@@ -130,9 +174,12 @@ SpreadFrame buildSpreadFrame({
     left += w;
   }
   final soloDims = order.length == 1 ? dimensionsAt(order.first) : null;
+  final soloHalf = order.isEmpty ? PageHalf.full : halves[order.first]!;
+  // 已经被拆开的半页不再算"宽页跨页图"：它的单屏原因就是拆分本身。
   final wideSolo =
       doublePage &&
       soloDims != null &&
+      !soloHalf.isSplit &&
       PageAspect(
         width: soloDims.width.toDouble(),
         height: soloDims.height.toDouble(),
@@ -146,7 +193,7 @@ SpreadFrame buildSpreadFrame({
     content: content,
     slots: slots,
     wideSolo: wideSolo,
-    half: effectiveHalf,
+    halves: halves,
   );
 }
 
@@ -249,8 +296,8 @@ final class CurlPlan {
       if (rect.isEmpty) return null;
       final nextPage = b.order.first;
       final nextRect = b.slots[nextPage]!;
-      final sheetUv = _uvRectForHalf(rect, a.half);
-      final nextUv = _uvRectForHalf(nextRect, b.half);
+      final sheetUv = SpreadFrame.halfTextureRect(rect, a.halfOf(page));
+      final nextUv = SpreadFrame.halfTextureRect(nextRect, b.halfOf(nextPage));
       final exitX = mirrored ? rect.right : viewportWidth - rect.left;
       return CurlPlan(
         sheetPage: page,
@@ -266,25 +313,16 @@ final class CurlPlan {
           height: rect.height,
           exitX: exitX,
         ),
-        under: <HalfSheet>[(page: nextPage, clip: nextRect, image: nextUv)],
+        under: <HalfSheet>[
+          (
+            page: nextPage,
+            clip: nextRect,
+            image: nextUv,
+            half: b.halfOf(nextPage),
+          ),
+        ],
       );
     }
     return null;
   }
-
-  static Rect _uvRectForHalf(Rect rect, PageHalf half) => switch (half) {
-    PageHalf.full => rect,
-    PageHalf.left => Rect.fromLTWH(
-      rect.left,
-      rect.top,
-      rect.width * 2,
-      rect.height,
-    ),
-    PageHalf.right => Rect.fromLTWH(
-      rect.left - rect.width,
-      rect.top,
-      rect.width * 2,
-      rect.height,
-    ),
-  };
 }

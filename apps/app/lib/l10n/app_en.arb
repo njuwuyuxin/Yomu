@@ -345,6 +345,22 @@
       "page": {"type": "int"}
     }
   },
+  "readerVirtualPageOf": "{page} / {total}",
+  "@readerVirtualPageOf": {
+    "placeholders": {
+      "page": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "readerVirtualSpreadOf": "{from}–{to} / {total}",
+  "@readerVirtualSpreadOf": {
+    "placeholders": {
+      "from": {"type": "int"},
+      "to": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "readerSplitWideSheetHint": "Split scans show more pages than the file has; saved progress still uses the file's page numbers.",
   "currentSpread": "Pages {from}–{to}",
   "@currentSpread": {
     "placeholders": {
@@ -1099,9 +1115,9 @@
   "readerSplitWideOff": "Off",
   "readerSplitWideOffHint": "Show wide double-page scans as a single scaled image.",
   "readerSplitWideAuto": "Portrait only",
-  "readerSplitWideAutoHint": "Automatically split wide scans into two halves in portrait mode.",
+  "readerSplitWideAutoHint": "In portrait, wide double-page scans are cut down the middle into two pages, so one swipe advances one page.",
   "readerSplitWideAlways": "Always",
-  "readerSplitWideAlwaysHint": "Always split wide scans into two sequential halves in single-page mode.",
+  "readerSplitWideAlwaysHint": "Wide double-page scans are always cut down the middle into two pages, so one swipe advances one page.",
   "readerTempMergeSpread": "Full spread",
   "readerTempSplitSpread": "Split view",
   "readerImageFilter": "Image enhancement",

@@ -426,6 +426,34 @@ chrome 打开时，底栏上方还有一条横向缩略图滑条（`widgets/read
 - 占位**不转圈**：一屏十几个转圈既吵又会让 `pumpAndSettle` 永不静止（踩过，
   整组测试挂住），所以未就绪时是一个静态的小方块。
 - 网格面板**保留**：滑条用于邻页微调，网格用于跳到远处。
+- 滑条的几何（两档用插值、居中偏移、缩放锚点守恒）在 `widgets/thumb_strip_metrics.dart`
+  的 `ThumbStripMetrics` 里：纯值对象，可脱离 Widget 树单测。
+
+### 宽幅合扫页虚拟切分（Split Wide Pages）
+
+本地单行本扫图常把左右两页合扫进一张宽图（`w / h > 1.2`）。按物理页读会出两个问题：
+单页模式一次翻走两页；双页模式把两张合扫图并排，同一屏里摊开四页。开启「宽页自动切分」
+后，这类宽图被**虚拟拆成两个阅读页**：
+
+- **虚拟页即翻页粒度**：一次翻页（点击/音量键/滑杆/缩略图）走一个虚拟页；
+  宽图先看的那一半由阅读方向决定（RTL 先右后左，LTR 先左后右）；
+- **双页模式自动正确**：拆分后的半页是普通竖版比例，会和相邻页正常两两配对，
+  所以"N 张合扫图"变成 N 屏、每屏两页，而不是 N/2 屏、每屏四页；
+- **页码两个口径**：顶栏与底栏滑杆用**虚拟页**（`4 / 240`，拆分时总数比文件页数多），
+  进度落盘、书签、分享与 Komga 同步仍用**物理页**——远端书不会收到超额的 `page`；
+- **恢复位置**：位置的唯一表示是「1 基物理页 + 半幅」（`ReaderNavigationState.page` /
+  `pageHalf`），所以切设置、转屏、重进阅读器都停在原处（同页的同一半）；
+- **临时合页**：当前物理页被判为宽页时，右下角有「合页查看 / 恢复切分」胶囊
+  （`layout.canToggleTempMerge` / `isTempMerged`），合页后该页回到 1 条 `full` 记录，
+  翻离自动恢复；合页状态随翻页清空（`setPage` 里判物理页变化）；
+- **保存/分享**：保存当前屏时按半幅裁切（`features/reader/reader_screen_capture.dart`，
+  `cropPageHalfPng`），分享单页同样带上半幅，不会给用户一张包含两页的宽图；
+- **尺寸未知的页不参与**（`PageAspect.unknown()` 按普通页），扫描期没有宽高时宁可不错拆。
+
+纯逻辑都在 `packages/yomu_reader/lib/src/wide_split.dart`：`buildVirtualPageMap`（物理→虚拟映射）、
+`buildVirtualSpreads`（按虚拟页分屏）、`PageHalf.effectiveWidth`（"左半向上取整"，
+保证两半之和等于原宽，双页并排时没有 1px 接缝）。应用层由
+`features/reader/reader_page_sequence.dart` 把页元数据接到这层，`ReaderLayout` 只读结果。
 
 ## chrome 显隐与沉浸模式（UI-P1-1）
 
