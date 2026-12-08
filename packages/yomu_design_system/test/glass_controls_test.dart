@@ -121,6 +121,29 @@ void main() {
       // 让转圈的 ticker 在测试结束前停掉。
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets('compact 与 chrome 材质：高度缩小且不走液态玻璃色散档', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          GlassPillButton(
+            label: 'Merge',
+            icon: Icons.auto_stories_outlined,
+            compact: true,
+            materialKind: AppMaterialKind.chrome,
+            foregroundColor: Colors.white,
+            onPressed: () {},
+          ),
+        ),
+      );
+
+      final size = tester.getSize(find.byType(GlassPillButton));
+      expect(size.height, AppSizes.compactPillHeight);
+      expect(size.height, lessThan(AppSizes.minTouch));
+      final surface = tester.widget<GlassSurface>(find.byType(GlassSurface));
+      expect(surface.kind, AppMaterialKind.chrome);
+    });
   });
 
   group('GlassSegmentedControl', () {

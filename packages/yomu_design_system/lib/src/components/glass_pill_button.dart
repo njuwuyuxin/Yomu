@@ -22,6 +22,10 @@ class GlassPillButton extends StatelessWidget {
     this.icon,
     this.expanded = false,
     this.busy = false,
+    this.compact = false,
+    this.materialKind = AppMaterialKind.bar,
+    this.foregroundColor,
+    this.borderSide,
     super.key,
   });
 
@@ -37,13 +41,45 @@ class GlassPillButton extends StatelessWidget {
   /// true = 显示转圈并屏蔽点击（提交中）。
   final bool busy;
 
+  /// true = 紧凑轻浮微胶囊尺寸（压在内容画面上时减少遮挡）。
+  final bool compact;
+
+  /// 玻璃材质档位；默认 [AppMaterialKind.bar]（液态玻璃），
+  /// 压在高反差漫画画面上的浮层可切 [AppMaterialKind.chrome] 避免边缘色散。
+  final AppMaterialKind materialKind;
+
+  /// 可选自定义前景（文字与图标）颜色。
+  final Color? foregroundColor;
+
+  /// 可选外轮廓细描边（如深色磨砂胶囊压在纯黑背景上时托出边界）。
+  final BorderSide? borderSide;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final eink = AppTheme.isEink(theme);
-    final shape = AppShapes.of(context, AppShapes.bar);
-    final foreground = eink ? AppTheme.einkPaper : theme.colorScheme.primary;
-    final fill = eink ? AppTheme.einkInk : null;
+    final baseShape = AppShapes.of(context, AppShapes.bar);
+    final shape = borderSide != null && baseShape is OutlinedBorder
+        ? baseShape.copyWith(side: borderSide)
+        : baseShape;
+    final useEinkInvertedFill = eink && materialKind == AppMaterialKind.bar;
+    final foreground =
+        foregroundColor ??
+        (useEinkInvertedFill ? AppTheme.einkPaper : theme.colorScheme.primary);
+    final fill = useEinkInvertedFill ? AppTheme.einkInk : null;
+    final height = compact ? AppSizes.compactPillHeight : AppSizes.minTouch;
+    final horizontalPadding = compact
+        ? AppSpacing.sm + AppSpacing.xs
+        : AppSpacing.lg;
+    final iconSize = compact ? AppSizes.iconXs : AppSizes.iconMd;
+    final iconGap = compact ? AppSpacing.xs : AppSpacing.sm;
+    final typography = AppTypography.of(context);
+    final labelStyle = compact
+        ? typography.label.copyWith(color: foreground)
+        : typography.label.copyWith(
+            color: foreground,
+            fontSize: typography.body.fontSize,
+          );
 
     void handleTap() {
       if (busy) return;
@@ -54,14 +90,14 @@ class GlassPillButton extends StatelessWidget {
     }
 
     final child = SizedBox(
-      height: AppSizes.minTouch,
+      height: height,
       child: DecoratedBox(
         decoration: ShapeDecoration(
           shape: shape,
           color: fill ?? Colors.transparent,
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
           child: Row(
             mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -77,18 +113,15 @@ class GlassPillButton extends StatelessWidget {
                 )
               else ...<Widget>[
                 if (icon != null) ...<Widget>[
-                  Icon(icon, size: AppSizes.iconMd, color: foreground),
-                  const SizedBox(width: AppSpacing.sm),
+                  Icon(icon, size: iconSize, color: foreground),
+                  SizedBox(width: iconGap),
                 ],
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.of(context).label.copyWith(
-                      color: foreground,
-                      fontSize: AppTypography.of(context).body.fontSize,
-                    ),
+                    style: labelStyle,
                   ),
                 ),
               ],
@@ -111,7 +144,8 @@ class GlassPillButton extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onPressed == null || busy ? null : handleTap,
             child: GlassSurface(
-              shape: shape,
+              shape: baseShape,
+              kind: materialKind,
               shadows: AppShadows.card,
               child: child,
             ),

@@ -90,6 +90,9 @@ abstract final class AppSizes {
   /// 玻璃搜索框的高度。
   static const double glassSearchHeight = 44;
 
+  /// 紧凑轻浮胶囊按钮的高度（如阅读器右上角「合页查看 / 恢复切分」微胶囊）。
+  static const double compactPillHeight = 32;
+
   /// 玻璃分段控件整条的高度（含四周 4 的内缩）。
   static const double glassSegmentHeight = 48;
 

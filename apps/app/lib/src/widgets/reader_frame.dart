@@ -161,6 +161,10 @@ class ReaderTempMergePill extends StatelessWidget {
           ? Icons.vertical_split_outlined
           : Icons.auto_stories_outlined,
       label: label,
+      compact: true,
+      materialKind: AppMaterialKind.chrome,
+      foregroundColor: palette.foreground,
+      borderSide: palette.isEink ? null : BorderSide(color: palette.outline),
       onPressed: onPressed,
     );
   }
