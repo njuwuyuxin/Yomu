@@ -1,12 +1,12 @@
 {
-  "tag": "v0.2.9",
-  "version": "0.2.9",
-  "publishedAt": "2026-12-08T02:59:58Z",
-  "downloadUrl": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.9/Yomu-v0.2.9-android-arm64-v8a.apk",
+  "tag": "v0.2.10",
+  "version": "0.2.10",
+  "publishedAt": "2026-12-08T05:38:45Z",
+  "downloadUrl": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.10/Yomu-v0.2.10-android-arm64-v8a.apk",
   "android": {
-    "arm64-v8a": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.9/Yomu-v0.2.9-android-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.9/Yomu-v0.2.9-android-armeabi-v7a.apk",
-    "x86_64": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.9/Yomu-v0.2.9-android-x86_64.apk",
-    "universal": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.9/Yomu-v0.2.9-android-universal.apk"
+    "arm64-v8a": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.10/Yomu-v0.2.10-android-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.10/Yomu-v0.2.10-android-armeabi-v7a.apk",
+    "x86_64": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.10/Yomu-v0.2.10-android-x86_64.apk",
+    "universal": "https://github.com/njuwuyuxin/Yomu/releases/download/v0.2.10/Yomu-v0.2.10-android-universal.apk"
   }
 }
