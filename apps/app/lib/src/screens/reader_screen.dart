@@ -77,6 +77,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   final GlobalKey<ReaderPagedViewState> _pagedKey = GlobalKey();
   final FocusNode _keyboardFocus = FocusNode(debugLabel: 'reader-keyboard');
   bool _measuredRefreshScheduled = false;
+  bool _measuredRefreshPendingAfterTurn = false;
   late final ReaderSessionCoordinator _session;
   late final ReaderPreloader _preloader = ReaderPreloader(
     fetch: (int page) => ref
@@ -247,6 +248,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     Book? book,
     ReadingDirection direction,
   ) {
+    _measuredRefreshPendingAfterTurn = false;
     final effectivePages = _measuredDimensions.applyTo(pages);
     final layout = _buildLayout(
       effectivePages,
@@ -283,6 +285,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       onMutated: () => setState(() {}),
       onRequestTurn: (int d) => _requestTurn(d, layout.mode),
       onPageDimensionsMeasured: _recordMeasuredDimensions,
+      onTurnIdle: _onTurnIdle,
       onOpenNext: widget.onOpenNext,
       onSharePage: widget.onSharePage,
     );
@@ -303,12 +306,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   void _recordMeasuredDimensions(int physicalIndex, int width, int height) {
     if (!_measuredDimensions.record(physicalIndex, width, height)) return;
+    if (_pagedKey.currentState?.isTurning ?? false) {
+      _measuredRefreshPendingAfterTurn = true;
+      return;
+    }
+    _scheduleMeasuredRefresh();
+  }
+
+  void _scheduleMeasuredRefresh() {
     if (_measuredRefreshScheduled) return;
     _measuredRefreshScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measuredRefreshScheduled = false;
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      if (_pagedKey.currentState?.isTurning ?? false) {
+        _measuredRefreshPendingAfterTurn = true;
+        return;
+      }
+      _measuredRefreshPendingAfterTurn = false;
+      setState(() {});
     });
+  }
+
+  void _onTurnIdle() {
+    if (!_measuredRefreshPendingAfterTurn) return;
+    _measuredRefreshPendingAfterTurn = false;
+    _scheduleMeasuredRefresh();
   }
 
   ReadingDirection _resolveDirection(Book? book) {

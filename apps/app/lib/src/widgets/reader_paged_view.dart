@@ -51,6 +51,7 @@ class ReaderPagedView extends ConsumerStatefulWidget {
     this.tapZone = TapZonePreset.automatic,
     this.doubleTapZoom = true,
     this.onPageDimensionsMeasured,
+    this.onTurnIdle,
     super.key,
   });
 
@@ -103,6 +104,9 @@ class ReaderPagedView extends ConsumerStatefulWidget {
 
   final PageDimensionsCallback? onPageDimensionsMeasured;
 
+  /// 翻页动画结束或回弹回到静止态时的通知（用于冲洗期间暂缓的尺寸重排）。
+  final VoidCallback? onTurnIdle;
+
   @override
   ReaderPagedViewState createState() => ReaderPagedViewState();
 }
@@ -140,6 +144,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       lookupCachedPageBytes: _lookupCachedPageBytes,
       loadPageBytes: _loadPageBytes,
       onSheetsChanged: _scheduleSheets,
+      onTurnIdle: () => widget.onTurnIdle?.call(),
     )..addListener(_onControllerTick);
     _gestureArbiter = ReaderGestureArbiter(
       zoom: _zoomController,
@@ -187,6 +192,9 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     );
   }
 
+  /// 当前是否正处于跟手拖动或补完翻页动画中。
+  bool get isTurning => _turnController.isTurning;
+
   @visibleForTesting
   double get debugProgress => _turnController.progress;
 
@@ -203,15 +211,13 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     super.didUpdateWidget(oldWidget);
     final bookChanged = oldWidget.bookId != widget.bookId;
     final spreadChanged =
-        !_sameSpread(oldWidget.spread, widget.spread) ||
-        _halfSignature(oldWidget) != _halfSignature(widget);
+        _screenSignature(oldWidget, oldWidget.spread) !=
+        _screenSignature(widget, widget.spread);
     final neighboursChanged =
-        !_sameOptionalSpread(oldWidget.nextSpread, widget.nextSpread) ||
-        !_sameOptionalSpread(oldWidget.previousSpread, widget.previousSpread) ||
-        _halfSignatureOf(oldWidget, oldWidget.nextSpread) !=
-            _halfSignatureOf(widget, widget.nextSpread) ||
-        _halfSignatureOf(oldWidget, oldWidget.previousSpread) !=
-            _halfSignatureOf(widget, widget.previousSpread);
+        _screenSignature(oldWidget, oldWidget.nextSpread) !=
+            _screenSignature(widget, widget.nextSpread) ||
+        _screenSignature(oldWidget, oldWidget.previousSpread) !=
+            _screenSignature(widget, widget.previousSpread);
     final layoutChanged =
         oldWidget.fit != widget.fit ||
         oldWidget.doublePage != widget.doublePage;
@@ -246,35 +252,22 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     }
   }
 
-  /// 「半幅变化」签名：半幅本身不参与 spread 数组，必须单独比较，
-  /// 否则宽图翻到另一半时不会重置缩放/重排卷页位图。
-  String _halfSignature(ReaderPagedView view) =>
-      _halfSignatureOf(view, view.spread);
+  // ---- 数据桥接与预解码（统一按 0 基物理页索引 `CurlSheets`） ----
 
-  String _halfSignatureOf(ReaderPagedView view, List<int>? screen) {
-    if (screen == null || screen.isEmpty) return '';
-    return <String>[
-      for (final index in screen)
-        '${view.halfAt?.call(index) ?? PageHalf.full}',
-    ].join(',');
-  }
-
-  // ---- 数据桥接与预解码 ----
-
-  Uint8List? _lookupCachedPageBytes(int virtualIndex) {
+  Uint8List? _lookupCachedPageBytes(int physicalIndex) {
     if (!mounted) return null;
     return ref.read(readerCachedPageLookupProvider(widget.sourceKey))(
       widget.bookId,
-      _physicalIndexOf(virtualIndex) + 1,
+      physicalIndex + 1,
     );
   }
 
-  Future<Uint8List?> _loadPageBytes(String bookId, int virtualIndex) {
+  Future<Uint8List?> _loadPageBytes(String bookId, int physicalIndex) {
     if (!mounted) return Future<Uint8List?>.value();
     return loadReaderPageBytesOrNull(ref, (
       sourceKey: widget.sourceKey,
       bookId: bookId,
-      page: _physicalIndexOf(virtualIndex) + 1,
+      page: physicalIndex + 1,
     ));
   }
 
@@ -284,9 +277,12 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       bookId: bookId,
       effect: widget.style.effect,
       collectPages: () => <int>{
-        ...widget.spread,
-        ...?widget.nextSpread,
-        ...?widget.previousSpread,
+        for (final index in <int>[
+          ...widget.spread,
+          ...?widget.nextSpread,
+          ...?widget.previousSpread,
+        ])
+          _physicalIndexOf(index),
       },
       isWanted: () =>
           mounted &&
@@ -306,7 +302,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     return _metricsCache.dimensionsFor(
       physical,
       widget.pages[physical],
-      decodedImage: _turnController.sheets.imageFor(virtualIndex),
+      decodedImage: _turnController.sheets.imageFor(physical),
       trimBorders: widget.trimBorders,
     );
   }
@@ -328,6 +324,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       panX: applyZoom ? _zoomController.pan.dx : 0,
       panY: applyZoom ? _zoomController.pan.dy : 0,
       halfAt: _halfOf,
+      physicalIndexAt: _physicalIndexOf,
     );
     if (applyZoom) {
       _zoomController.syncLayout(frame, viewport);
@@ -397,16 +394,17 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     final neighbour = turning
         ? (_turnController.forward ? widget.nextSpread : widget.previousSpread)
         : null;
-    _turnController.protectSheets(<int>{...widget.spread, ...?neighbour});
+    final visiblePhysical = <int>{
+      for (final index in <int>[...widget.spread, ...?neighbour])
+        _physicalIndexOf(index),
+    };
+    _turnController.protectSheets(visiblePhysical);
     _metricsCache.probe(
       ref: ref,
       sourceKey: widget.sourceKey,
       bookId: widget.bookId,
       pages: widget.pages,
-      indices: <int>{
-        for (final index in <int>[...widget.spread, ...?neighbour])
-          _physicalIndexOf(index),
-      },
+      indices: visiblePhysical,
       trimBorders: widget.trimBorders,
       onMeasured: widget.onPageDimensionsMeasured,
     );
@@ -456,15 +454,13 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
   }
 }
 
-bool _sameOptionalSpread(List<int>? a, List<int>? b) {
-  if (a == null || b == null) return a == b;
-  return _sameSpread(a, b);
-}
-
-bool _sameSpread(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
+/// 「物理页 + 半幅」逻辑签名：前序页补测宽页尺寸导致虚拟下标顺移时签名不变，
+/// 避免无端打断进行中的翻页动画或误重置缩放。
+String _screenSignature(ReaderPagedView view, List<int>? screen) {
+  if (screen == null || screen.isEmpty) return '';
+  return <String>[
+    for (final index in screen)
+      '${view.physicalIndexAt?.call(index) ?? index}:'
+          '${(view.halfAt?.call(index) ?? PageHalf.full).name}',
+  ].join(',');
 }

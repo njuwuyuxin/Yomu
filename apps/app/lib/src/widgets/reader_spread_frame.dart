@@ -9,7 +9,13 @@ import 'package:yomu_reader/yomu_reader.dart';
 /// [half] 是这一格只画整张图的哪一半：宽幅合扫页拆开后，同一张物理图会出现在
 /// 两个相邻格子里，各画一半；这时 `image` 是整张原图的两倍宽（见
 /// [SpreadFrame.halfTextureRect]）。
-typedef HalfSheet = ({int page, Rect clip, Rect image, PageHalf half});
+typedef HalfSheet = ({
+  int page,
+  int physicalPage,
+  Rect clip,
+  Rect image,
+  PageHalf half,
+});
 
 /// 一屏（1–2 页）的绘制矩形、页序与聚合逻辑像素尺寸。
 final class SpreadFrame {
@@ -22,6 +28,7 @@ final class SpreadFrame {
     required this.content,
     required this.slots,
     required this.halves,
+    this.physicalIndices = const <int, int>{},
     this.wideSolo = false,
   });
 
@@ -38,11 +45,17 @@ final class SpreadFrame {
   /// 每一页的显示半幅（宽幅合扫页拆开后只画一半）。
   final Map<int, PageHalf> halves;
 
+  /// 每一页（虚拟页下标）对应的 0 基物理页下标。
+  final Map<int, int> physicalIndices;
+
   /// 双页模式下单独占满整屏的一张宽页跨页图：翻页时按书脊对半铰接卷曲，不退化为平移。
   final bool wideSolo;
 
   /// 该页在这一屏里的显示半幅。
   PageHalf halfOf(int index) => halves[index] ?? PageHalf.full;
+
+  /// 该页（虚拟页下标）对应的 0 基物理页下标。
+  int physicalOf(int index) => physicalIndices[index] ?? index;
 
   /// 半幅页在"整张原图"坐标系里的纹理矩形：画布矩形 ×2 并向左/右展开。
   static Rect halfTextureRect(Rect rect, PageHalf half) => switch (half) {
@@ -75,12 +88,14 @@ final class SpreadFrame {
       return (
         (
           page: left,
+          physicalPage: physicalOf(left),
           clip: leftRect,
           image: halfTextureRect(leftRect, leftHalf),
           half: leftHalf,
         ),
         (
           page: right,
+          physicalPage: physicalOf(right),
           clip: rightRect,
           image: halfTextureRect(rightRect, rightHalf),
           half: rightHalf,
@@ -92,15 +107,18 @@ final class SpreadFrame {
       final full = slots[page]!;
       if (full.isEmpty) return null;
       final midX = full.center.dx;
+      final physical = physicalOf(page);
       return (
         (
           page: page,
+          physicalPage: physical,
           clip: Rect.fromLTRB(full.left, full.top, midX, full.bottom),
           image: full,
           half: PageHalf.left,
         ),
         (
           page: page,
+          physicalPage: physical,
           clip: Rect.fromLTRB(midX, full.top, full.right, full.bottom),
           image: full,
           half: PageHalf.right,
@@ -128,15 +146,18 @@ SpreadFrame buildSpreadFrame({
   required double panX,
   required double panY,
   PageHalf Function(int index)? halfAt,
+  int Function(int index)? physicalIndexAt,
 }) {
   final order = visualOrder(spread, rightToLeft: rightToLeft);
   final halves = <int, PageHalf>{};
+  final physicalIndices = <int, int>{};
   final sizes = <int, int>{};
   var totalWidth = 0;
   var maxHeight = 0;
   for (final index in order) {
     final half = halfAt?.call(index) ?? PageHalf.full;
     halves[index] = half;
+    physicalIndices[index] = physicalIndexAt?.call(index) ?? index;
     final dims = dimensionsAt(index);
     final w = half.effectiveWidth(dims.width);
     sizes[index] = w;
@@ -194,6 +215,7 @@ SpreadFrame buildSpreadFrame({
     slots: slots,
     wideSolo: wideSolo,
     halves: halves,
+    physicalIndices: physicalIndices,
   );
 }
 
@@ -207,22 +229,33 @@ SpreadFrame buildSpreadFrame({
 final class CurlPlan {
   const CurlPlan({
     required this.sheetPage,
+    int? sheetPhysicalPage,
     required this.sheetRect,
     required this.sheetUvRect,
     required this.backPage,
+    int? backPhysicalPage,
     required this.backRect,
     required this.backUvRect,
     required this.spineX,
     required this.motion,
     required this.under,
-  });
+  }) : sheetPhysicalPage = sheetPhysicalPage ?? sheetPage,
+       backPhysicalPage = backPhysicalPage ?? backPage;
 
   final int sheetPage;
+
+  /// [sheetPage] 对应的 0 基物理页下标（用于稳定索引 `CurlSheets` 位图池，不受虚拟页重排影响）。
+  final int sheetPhysicalPage;
+
   final Rect sheetRect;
   final Rect sheetUvRect;
 
   /// 纸背那页（双页），单页为 null。
   final int? backPage;
+
+  /// [backPage] 对应的 0 基物理页下标；单页为 null。
+  final int? backPhysicalPage;
+
   final Rect backRect;
   final Rect backUvRect;
 
@@ -234,18 +267,25 @@ final class CurlPlan {
   /// 垫在卷页下面的页与它们的裁剪/纹理矩形。
   final List<HalfSheet> under;
 
-  /// 涉及到的全部页：纸面 + 纸背 + 露出的底层。
+  /// 涉及到的全部虚拟页：纸面 + 纸背 + 露出的底层。
   Set<int> get pages => <int>{
     sheetPage,
     ?backPage,
     for (final slot in under) slot.page,
   };
 
-  /// 起手判定"这次能不能卷"至少要有的位图：只要求当前屏幕上被掀起的那一页/半页就绪。
-  Set<int> get requiredPages {
-    final back = backPage;
-    if (back == null) return <int>{sheetPage};
-    return <int>{motion.forward ? sheetPage : back};
+  /// 涉及到的全部 0 基物理页（卷页位图缓存池的唯一索引口径）。
+  Set<int> get physicalPages => <int>{
+    sheetPhysicalPage,
+    ?backPhysicalPage,
+    for (final slot in under) slot.physicalPage,
+  };
+
+  /// 起手判定"这次能不能卷"至少要有的物理页位图：只要求当前屏幕上被掀起的那一页就绪。
+  Set<int> get requiredPhysicalPages {
+    final back = backPhysicalPage;
+    if (back == null) return <int>{sheetPhysicalPage};
+    return <int>{motion.forward ? sheetPhysicalPage : back};
   }
 
   /// 从屏 [before] 翻到屏 [after] 的卷页计划；封面等单双页宽度变化边界返回 null。
@@ -273,9 +313,11 @@ final class CurlPlan {
       if (lift.clip.isEmpty) return null;
       return CurlPlan(
         sheetPage: lift.page,
+        sheetPhysicalPage: lift.physicalPage,
         sheetRect: lift.clip,
         sheetUvRect: lift.image,
         backPage: back.page,
+        backPhysicalPage: back.physicalPage,
         backRect: back.clip,
         backUvRect: back.image,
         spineX: mirrored ? lift.clip.left : lift.clip.right,
@@ -301,9 +343,11 @@ final class CurlPlan {
       final exitX = mirrored ? rect.right : viewportWidth - rect.left;
       return CurlPlan(
         sheetPage: page,
+        sheetPhysicalPage: a.physicalOf(page),
         sheetRect: rect,
         sheetUvRect: sheetUv,
         backPage: null,
+        backPhysicalPage: null,
         backRect: rect,
         backUvRect: sheetUv,
         spineX: mirrored ? rect.left : rect.right,
@@ -316,6 +360,7 @@ final class CurlPlan {
         under: <HalfSheet>[
           (
             page: nextPage,
+            physicalPage: b.physicalOf(nextPage),
             clip: nextRect,
             image: nextUv,
             half: b.halfOf(nextPage),

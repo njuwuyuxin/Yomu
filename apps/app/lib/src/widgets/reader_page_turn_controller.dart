@@ -40,10 +40,11 @@ final class ReaderPageTurnController extends ChangeNotifier {
     required TickerProvider vsync,
     required Duration initialDuration,
     required this.onCommitTurn,
-    required Uint8List? Function(int pageIndex) lookupCachedPageBytes,
-    required Future<Uint8List?> Function(String bookId, int pageIndex)
+    required Uint8List? Function(int physicalIndex) lookupCachedPageBytes,
+    required Future<Uint8List?> Function(String bookId, int physicalIndex)
     loadPageBytes,
     required this.onSheetsChanged,
+    this.onTurnIdle,
   }) {
     _turnController = AnimationController(
       vsync: vsync,
@@ -65,6 +66,7 @@ final class ReaderPageTurnController extends ChangeNotifier {
 
   final ValueChanged<int> onCommitTurn;
   final VoidCallback onSheetsChanged;
+  final VoidCallback? onTurnIdle;
 
   late final AnimationController _turnController;
   late final ReaderCurlFaceFade _faceFade;
@@ -213,13 +215,15 @@ final class ReaderPageTurnController extends ChangeNotifier {
     _faceFade.stop();
     notifyListeners();
     onSheetsChanged();
+    onTurnIdle?.call();
   }
 
   void clearSheets() => _sheetLoader.clear();
 
-  void protectSheets(Set<int> pages) => _sheetLoader.protect(pages);
+  void protectSheets(Set<int> physicalPages) =>
+      _sheetLoader.protect(physicalPages);
 
-  /// 并发预解码当前屏、前后相邻屏及进行中翻页涉及的位图。
+  /// 并发预解码当前屏、前后相邻屏及进行中翻页涉及的物理页位图。
   void scheduleSheets({
     required String bookId,
     required PageTurnEffect effect,
@@ -229,7 +233,7 @@ final class ReaderPageTurnController extends ChangeNotifier {
     bookId: bookId,
     effect: effect,
     collectPages: collectPages,
-    pinnedPages: () => _plan?.pages ?? const <int>{},
+    pinnedPages: () => _plan?.physicalPages ?? const <int>{},
     isWanted: isWanted,
   );
 
@@ -242,21 +246,24 @@ final class ReaderPageTurnController extends ChangeNotifier {
     _forward = forward;
     _progress = 0;
     if (plan != null) {
-      for (final page in plan.pages) {
+      for (final page in plan.physicalPages) {
         _sheetLoader.imageOrAdoptSync(page);
       }
     }
     final ready =
         plan != null &&
         PageCurlProgram.program != null &&
-        plan.requiredPages.every((int p) => _sheetLoader.imageFor(p) != null);
+        plan.requiredPhysicalPages.every(
+          (int p) => _sheetLoader.imageFor(p) != null,
+        );
     _plan = ready ? plan : null;
     _finger = _plan?.motion.fingerAt(0) ?? (x: 0, y: 0);
 
     final active = _plan;
     if (active != null) {
-      final sheetReady = _sheetLoader.imageFor(active.sheetPage) != null;
-      final backPage = active.backPage;
+      final sheetReady =
+          _sheetLoader.imageFor(active.sheetPhysicalPage) != null;
+      final backPage = active.backPhysicalPage;
       final backReady =
           backPage == null || _sheetLoader.imageFor(backPage) != null;
       _faceFade.begin(
@@ -270,10 +277,10 @@ final class ReaderPageTurnController extends ChangeNotifier {
     }
   }
 
-  void _onSheetDecoded(int page) {
+  void _onSheetDecoded(int physicalPage) {
     if (_disposed || _phase == PageTurnPhase.idle) return;
     final plan = _plan;
-    if (plan == null || !plan.pages.contains(page)) return;
+    if (plan == null || !plan.physicalPages.contains(physicalPage)) return;
     _checkLateFaces(plan);
     notifyListeners();
   }
@@ -281,11 +288,11 @@ final class ReaderPageTurnController extends ChangeNotifier {
   void _checkLateFaces(CurlPlan plan) {
     _faceFade.checkLate(
       hasSheetImage: () =>
-          _sheetLoader.imageOrAdoptSync(plan.sheetPage) != null,
-      hasBackPage: plan.backPage != null,
+          _sheetLoader.imageOrAdoptSync(plan.sheetPhysicalPage) != null,
+      hasBackPage: plan.backPhysicalPage != null,
       hasBackImage: () =>
-          plan.backPage != null &&
-          _sheetLoader.imageOrAdoptSync(plan.backPage!) != null,
+          plan.backPhysicalPage != null &&
+          _sheetLoader.imageOrAdoptSync(plan.backPhysicalPage!) != null,
     );
   }
 
@@ -321,6 +328,7 @@ final class ReaderPageTurnController extends ChangeNotifier {
     notifyListeners();
     if (commit) onCommitTurn(delta);
     onSheetsChanged();
+    onTurnIdle?.call();
   }
 
   void _startSettle(double target, Duration duration, Curve curve) {

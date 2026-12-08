@@ -447,7 +447,8 @@ chrome 打开时，底栏上方还有一条横向缩略图滑条（`widgets/read
   翻离自动恢复；合页状态随翻页清空（`setPage` 里判物理页变化）；
 - **保存/分享**：保存当前屏时按半幅裁切（`features/reader/reader_screen_capture.dart`，
   `cropPageHalfPng`），分享单页同样带上半幅，不会给用户一张包含两页的宽图；
-- **尺寸未知的页分层补齐**：头部嗅探支持 PNG / JPEG（含 EXIF Orientation 旋转校正）/ WebP / AVIF / HEIC / HEIF（`ispe` + `irot`）/ GIF / BMP；本地文件夹 / TAR / 未压缩 Stored CBZ 经 `FastPageDimensionSniffer` 仅读 ≤32 KB 文件头即可毫秒级覆盖全书（突破 64 页上限），压缩归档与远程挂载（WebDAV / SMB）按当前续读页为中心做“前 2 后 1”窗口嗅探并配会话级 `BookPageDimensionCache`；超出初始窗口或服务端缺尺寸的页在预取/加载时经 `ReaderMeasuredDimensions`（加 `ImageDescriptor` 原生头回退）实时回流重建虚拟页映射，同时按「物理页 + 半幅」保持当前位置不跳动。
+- **尺寸未知的页分层补齐**：头部嗅探支持 PNG / JPEG（含 EXIF Orientation 旋转校正）/ WebP / AVIF / HEIC / HEIF（`ispe` + `irot`）/ GIF / BMP；本地文件夹 / TAR / 未压缩 Stored CBZ 经 `FastPageDimensionSniffer` 仅读 ≤32 KB 文件头即可毫秒级覆盖全书（突破 64 页上限），压缩归档与远程挂载（WebDAV / SMB）按当前续读页为中心做“前 2 后 1”窗口嗅探并配会话级 `BookPageDimensionCache`；超出初始窗口或服务端缺尺寸的页在预取/加载时经 `ReaderMeasuredDimensions`（加 `ImageDescriptor` 原生头回退）实时回流重建虚拟页映射，同时按「物理页 + 半幅」保持当前位置不跳动；翻页动画进行中暂缓尺寸重排并在动画回到静止态后冲洗，且 `ReaderPagedView` 按「物理页 + 半幅」逻辑签名判定换页，避免前序页补测尺寸打断进行中的翻页动画。
+- **卷页渲染与位图缓存一致性**：`CurlSheets` 统一按 0 基**物理页**索引（`CurlPlan` 在起手时即冻结 `sheetPhysicalPage` / `backPhysicalPage` / `HalfSheet.physicalPage`），避免虚拟页顺移引发错页或左右两半重复占位；底层 `_underSlotWidget` 直接按 `slot.clip` 放置已按 `slot.half` 裁切的 `ReaderPage`（`slot.image` 仅用于着色器 UV 采样），与静止态像素严丝合缝。
 
 纯逻辑都在 `packages/yomu_reader/lib/src/wide_split.dart`：`buildVirtualPageMap`（物理→虚拟映射）、
 `buildVirtualSpreads`（按虚拟页分屏）、`PageHalf.effectiveWidth`（"左半向上取整"，

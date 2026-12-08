@@ -94,7 +94,7 @@ class ReaderSpreadStage extends StatelessWidget {
             pageIndex: _physical(index),
             virtualIndex: index,
             palette: appearance.palette,
-            decodedImage: turn.sheets.imageFor(index),
+            decodedImage: turn.sheets.imageFor(_physical(index)),
             trimBorders: appearance.trimBorders,
             half: targetFrame.halfOf(index),
           ),
@@ -112,8 +112,8 @@ class ReaderSpreadStage extends StatelessWidget {
       );
 
   Widget _curlLayer(CurlPlan plan) {
-    final sheet = turn.sheets.imageFor(plan.sheetPage);
-    final backPage = plan.backPage;
+    final sheet = turn.sheets.imageFor(plan.sheetPhysicalPage);
+    final backPage = plan.backPhysicalPage;
     final back = backPage == null ? null : turn.sheets.imageFor(backPage);
     if (sheet == null && back == null) return const SizedBox.shrink();
     final hasColdHingedFace =
@@ -152,36 +152,19 @@ class ReaderSpreadStage extends StatelessWidget {
     );
   }
 
-  /// 垫在卷页下面的页：`slot.clip` 是它露出的矩形，`slot.image` 是它的整张纹理
-  /// （半幅页时是整张宽图的两倍宽），因此定位到 `clip` 并交给内层按纹理宽高铺开。
-  Widget _underSlotWidget(HalfSheet slot) {
-    final page = ReaderPage(
+  /// 垫在卷页下面的页：`ReaderPage` 已按 `slot.half` 在内部裁切源图并适配容器，
+  /// 因此直接定位到 `slot.clip` 即可与静止帧像素对齐（`slot.image` 仅用于着色器纹理 UV 映射）。
+  Widget _underSlotWidget(HalfSheet slot) => Positioned.fromRect(
+    rect: slot.clip,
+    child: ReaderPage(
       sourceKey: appearance.sourceKey,
       bookId: appearance.bookId,
-      pageIndex: _physical(slot.page),
+      pageIndex: slot.physicalPage,
       virtualIndex: slot.page,
       palette: appearance.palette,
-      decodedImage: turn.sheets.imageFor(slot.page),
+      decodedImage: turn.sheets.imageFor(slot.physicalPage),
       trimBorders: appearance.trimBorders,
       half: slot.half,
-    );
-    if (slot.clip == slot.image) {
-      return Positioned.fromRect(rect: slot.clip, child: page);
-    }
-    return Positioned.fromRect(
-      rect: slot.clip,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: <Widget>[
-          Positioned(
-            left: slot.image.left - slot.clip.left,
-            top: slot.image.top - slot.clip.top,
-            width: slot.image.width,
-            height: slot.image.height,
-            child: page,
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }

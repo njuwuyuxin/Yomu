@@ -28,6 +28,7 @@ class ReaderContentViewport extends StatelessWidget {
     required this.onPagedTurn,
     required this.onToggleChrome,
     this.onPageDimensionsMeasured,
+    this.onTurnIdle,
     super.key,
   });
 
@@ -46,6 +47,7 @@ class ReaderContentViewport extends StatelessWidget {
   final ValueChanged<int> onPagedTurn;
   final VoidCallback onToggleChrome;
   final PageDimensionsCallback? onPageDimensionsMeasured;
+  final VoidCallback? onTurnIdle;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +97,7 @@ class ReaderContentViewport extends StatelessWidget {
         onTurn: onPagedTurn,
         onToggleChrome: onToggleChrome,
         onPageDimensionsMeasured: onPageDimensionsMeasured,
+        onTurnIdle: onTurnIdle,
       );
     }
 

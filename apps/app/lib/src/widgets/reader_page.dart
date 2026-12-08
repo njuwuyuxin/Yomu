@@ -116,6 +116,9 @@ class ReaderPage extends ConsumerWidget {
               ? Key('reader-image-$keyIndex-${half.name}')
               : Key('reader-image-$keyIndex'),
           bytes: bytes,
+          thumbBytes: thumbBytes != null && !identical(thumbBytes, bytes)
+              ? thumbBytes
+              : null,
           crop: crop ?? BorderCrop.none,
           half: half,
           decodedImage: decodedImage,
@@ -158,6 +161,16 @@ class ReaderPage extends ConsumerWidget {
       );
     }
     if (thumbBytes != null && error == null) {
+      if (half.isSplit) {
+        return _CroppedPage(
+          key: Key('reader-thumb-preview-$keyIndex-${half.name}'),
+          bytes: thumbBytes,
+          crop: BorderCrop.none,
+          half: half,
+          palette: palette,
+          onRetry: () => ref.invalidate(readerPageImageProvider(request)),
+        );
+      }
       return Image.memory(
         thumbBytes,
         key: Key('reader-thumb-preview-$keyIndex'),
@@ -207,12 +220,14 @@ class _CroppedPage extends StatefulWidget {
     required this.crop,
     required this.palette,
     required this.onRetry,
+    this.thumbBytes,
     this.half = PageHalf.full,
     this.decodedImage,
     super.key,
   });
 
   final Uint8List bytes;
+  final Uint8List? thumbBytes;
   final BorderCrop crop;
   final PageHalf half;
   final ui.Image? decodedImage;
@@ -317,6 +332,16 @@ class _CroppedPageState extends State<_CroppedPage> {
             palette: widget.palette,
             onRetry: widget.onRetry,
           ),
+        );
+      }
+      final fallbackThumb = widget.thumbBytes;
+      if (fallbackThumb != null) {
+        return _CroppedPage(
+          bytes: fallbackThumb,
+          crop: widget.crop,
+          half: widget.half,
+          palette: widget.palette,
+          onRetry: widget.onRetry,
         );
       }
       return const SizedBox.shrink();

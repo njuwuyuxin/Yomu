@@ -44,6 +44,7 @@ class ReaderStage extends ConsumerWidget {
     required this.onMutated,
     required this.onRequestTurn,
     this.onPageDimensionsMeasured,
+    this.onTurnIdle,
     this.onOpenNext,
     this.onSharePage,
     super.key,
@@ -65,6 +66,7 @@ class ReaderStage extends ConsumerWidget {
   final VoidCallback onMutated;
   final ValueChanged<int> onRequestTurn;
   final PageDimensionsCallback? onPageDimensionsMeasured;
+  final VoidCallback? onTurnIdle;
   final void Function(Book next)? onOpenNext;
   final Future<void> Function(int page)? onSharePage;
 
@@ -267,6 +269,7 @@ class ReaderStage extends ConsumerWidget {
                 onMutated();
               },
               onPageDimensionsMeasured: onPageDimensionsMeasured,
+              onTurnIdle: onTurnIdle,
             ),
             bottomBar: ReaderBottomChrome(
               bookId: bookId,
