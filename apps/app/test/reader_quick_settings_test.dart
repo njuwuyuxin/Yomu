@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomu/src/data/reader_prefs.dart';
+import 'package:yomu_design_system/yomu_design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_reader.dart';
@@ -79,5 +80,50 @@ void main() {
     expect(find.byKey(const Key('reader-settings-button')), findsNothing);
     expect(find.byKey(const Key('reader-pages-button')), findsNothing);
     expect(find.byKey(const Key('reader-incognito-button')), findsNothing);
+  });
+
+  testWidgets('浅色模式下 ⋯ 菜单仍使用深色下拉框且图标可见', (WidgetTester tester) async {
+    await pumpReader(tester, book: demoReaderBook(), theme: AppTheme.light());
+
+    await openReaderMenu(tester);
+
+    final settingsItem = find.byKey(const Key('reader-settings-button'));
+    expect(settingsItem, findsOneWidget);
+
+    final menuContext = tester.element(settingsItem);
+    final menuTheme = Theme.of(menuContext);
+    expect(menuTheme.brightness, Brightness.dark);
+
+    final menuMaterial = tester.widget<Material>(
+      find.ancestor(of: settingsItem, matching: find.byType(Material)).first,
+    );
+    expect(menuMaterial.color, AppTheme.dark().colorScheme.surfaceContainer);
+
+    final icon = tester.widget<Icon>(
+      find.descendant(of: settingsItem, matching: find.byType(Icon)),
+    );
+    expect(icon.color, const Color(0xFFFFFFFF));
+  });
+
+  testWidgets('墨水屏下 ⋯ 菜单保持纸白底与黑墨图标', (WidgetTester tester) async {
+    await pumpReader(
+      tester,
+      book: demoReaderBook(),
+      forceEink: true,
+      theme: AppTheme.eink(),
+    );
+
+    await openReaderMenu(tester);
+
+    final settingsItem = find.byKey(const Key('reader-settings-button'));
+    expect(settingsItem, findsOneWidget);
+
+    final menuContext = tester.element(settingsItem);
+    expect(AppTheme.isEink(Theme.of(menuContext)), isTrue);
+
+    final icon = tester.widget<Icon>(
+      find.descendant(of: settingsItem, matching: find.byType(Icon)),
+    );
+    expect(icon.color, AppTheme.einkInk);
   });
 }

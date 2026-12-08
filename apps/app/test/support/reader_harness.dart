@@ -39,6 +39,7 @@ Future<InMemoryReaderPrefsStore> pumpReader(
   String bookId = 'b1',
   ReadingDirection direction = ReadingDirection.leftToRight,
   bool forceEink = false,
+  ThemeData? theme,
   ReaderPrefs? initialPrefs,
   FakeWakeLock? wakeLock,
   FakeHardwareKeys? hardwareKeys,
@@ -100,7 +101,7 @@ Future<InMemoryReaderPrefsStore> pumpReader(
         locale: const Locale('en'),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: forceEink ? AppTheme.eink() : AppTheme.dark(),
+        theme: theme ?? (forceEink ? AppTheme.eink() : AppTheme.dark()),
         home: ReaderScreen(
           bookId: bookId,
           book: book,

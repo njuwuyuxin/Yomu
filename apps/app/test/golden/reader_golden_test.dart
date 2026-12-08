@@ -374,4 +374,41 @@ void main() {
       },
     );
   });
+
+  testWidgets('reader_more_menu@phone_light', (WidgetTester tester) async {
+    await pumpReaderGolden(
+      tester,
+      name: 'reader_more_menu@phone_light',
+      size: GoldenSizes.phone,
+      theme: AppTheme.light(),
+      act: (WidgetTester t) async {
+        await t.tap(find.byKey(const Key('reader-more-button')));
+      },
+    );
+  });
+
+  testWidgets('reader_more_menu@tablet_dark', (WidgetTester tester) async {
+    await pumpReaderGolden(
+      tester,
+      name: 'reader_more_menu@tablet_dark',
+      size: GoldenSizes.tablet,
+      theme: AppTheme.dark(),
+      act: (WidgetTester t) async {
+        await t.tap(find.byKey(const Key('reader-more-button')));
+      },
+    );
+  });
+
+  testWidgets('reader_more_menu@eink', (WidgetTester tester) async {
+    await pumpReaderGolden(
+      tester,
+      name: 'reader_more_menu@eink',
+      size: GoldenSizes.eink,
+      theme: AppTheme.eink(),
+      forceEink: true,
+      act: (WidgetTester t) async {
+        await t.tap(find.byKey(const Key('reader-more-button')));
+      },
+    );
+  });
 }

@@ -161,28 +161,37 @@ class ReaderBar extends StatelessWidget {
             color: palette.foreground,
             tooltip: l10n.readerQuickSettings,
           ),
-          IconTheme(
-            data: IconThemeData(color: palette.foreground),
-            child: PopupMenuButton<ReaderBarAction>(
-              key: const Key('reader-more-button'),
-              tooltip: l10n.readerMore,
-              icon: const Icon(Icons.more_horiz),
-              onSelected: (ReaderBarAction action) => _run(context, action),
-              itemBuilder: (BuildContext context) =>
-                  <PopupMenuEntry<ReaderBarAction>>[
-                    for (final action in actions)
-                      PopupMenuItem<ReaderBarAction>(
-                        key: Key(_keyFor(action)),
-                        value: action,
-                        child: Row(
-                          children: <Widget>[
-                            Icon(_iconFor(action), size: AppSizes.iconMd),
-                            const SizedBox(width: AppSpacing.sm),
-                            Flexible(child: Text(_labelFor(l10n, action))),
-                          ],
+          Theme(
+            // 阅读器顶栏在非墨水屏下固定为深色 chrome；当 App 外层为浅色主题时，
+            // PopupMenuButton 必须同步切到暗色主题，避免弹层变成白底并与白色图标撞色。
+            data: _menuTheme(Theme.of(context)),
+            child: IconTheme(
+              data: IconThemeData(color: palette.foreground),
+              child: PopupMenuButton<ReaderBarAction>(
+                key: const Key('reader-more-button'),
+                tooltip: l10n.readerMore,
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (ReaderBarAction action) => _run(context, action),
+                itemBuilder: (BuildContext context) =>
+                    <PopupMenuEntry<ReaderBarAction>>[
+                      for (final action in actions)
+                        PopupMenuItem<ReaderBarAction>(
+                          key: Key(_keyFor(action)),
+                          value: action,
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                _iconFor(action),
+                                size: AppSizes.iconMd,
+                                color: palette.foreground,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Flexible(child: Text(_labelFor(l10n, action))),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+              ),
             ),
           ),
         ],
@@ -245,4 +254,26 @@ class ReaderBar extends StatelessWidget {
         ReaderBarAction.setAsCover => l10n.setPageAsCover,
         ReaderBarAction.share => l10n.sharePage,
       };
+
+  ThemeData _menuTheme(ThemeData ambient) {
+    final target = palette.isEink
+        ? (AppTheme.isEink(ambient) ? ambient : AppTheme.eink())
+        : (ambient.brightness == Brightness.dark && !AppTheme.isEink(ambient)
+              ? ambient
+              : AppTheme.dark());
+    if (identical(target, ambient)) return ambient;
+    final fontFamily = ambient.textTheme.bodyMedium?.fontFamily;
+    final fontFamilyFallback = ambient.textTheme.bodyMedium?.fontFamilyFallback;
+    if (fontFamily == null && fontFamilyFallback == null) return target;
+    return target.copyWith(
+      textTheme: target.textTheme.apply(
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+      primaryTextTheme: target.primaryTextTheme.apply(
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    );
+  }
 }
