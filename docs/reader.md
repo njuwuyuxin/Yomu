@@ -36,8 +36,25 @@
   但开启"锁定缩放"（UI-P3-4）后允许翻页，并保持缩放比例。
   中区的单击（切 chrome）要等双击判定窗口（`kDoubleTapTimeout`）过去才生效，
   左右三分之一的翻页区**不等**——为了双击把翻页拖慢 300ms 不可接受。
-- 手势状态机按职责拆成三份：`reader_page_turn.dart`（翻页动画）、
-  `reader_zoom.dart`（缩放/平移/点击/双击）、`reader_paged_view.dart`（布局与绘制）。
+- **长按放大镜**（单页 / 双页）：按住画面约 0.5s（`kLongPressTimeout`，期间移动不超过 `kTouchSlop`），
+  整屏放大到 2.5 倍，并把**按下的那一点送到视口中心**（手指还停在原处，不会挡住要看的细节；
+  `zoomFocalToCenter` 纯函数，有单测）。按住期间拖动，图片 1:1 跟手；拖到边缘夹住不露白边，
+  往回拖立刻跟手（没有"先退完拖过头的距离"的死区）；松手或被系统取消时回到**按住之前的尺寸与位置**。
+  放大与还原都是 150ms 的缓出过渡（`AppMotion.quick` + `standardCurve`），墨水屏 / "减少动态效果"直接到位。
+  长按松手**不算点击**（不翻页、不切 chrome）；按住期间第二根手指不参与缩放与翻页；
+  已经双击放大时按住则倍数不变、只换中心，松手回到双击后的状态；还原动画没跑完就又按住，
+  松手仍回最初尺寸。条漫纵向模式暂不支持（图片是连续排布的，放大镜只做在翻页模式）。
+  - 长按走**原始指针记账**（`widgets/reader_hold_tracker.dart`），不用 `LongPressGestureRecognizer`：
+    后者与 scale 同处一个 gesture arena 时，"一次移动就越过 slop"的那一下只会让 scale 拿到
+    `onScaleStart`、拿不到对应的 `onScaleUpdate`（arena 要等长按先表态才结算），单次移动的拖拽就丢了
+    ——和"点击当初被 scale 吃掉"是同一类问题。
+  - 手势全部经 `widgets/reader_gesture_arbiter.dart` 一个入口（原始指针的点击区 / 双击 / 长按 +
+    scale 的缩放 / 跟手翻页），视图层只把回调原样接到 `Listener` / `GestureDetector`；
+    布局与配置由 `build` 用 `configure` 同步喂入（与 `ReaderZoomController.syncLayout` 同一套约定）。
+- 手势状态机按职责拆开：`reader_page_turn_controller.dart`（翻页动画）、
+  `reader_zoom_controller.dart`（缩放/平移/双击/长按放大镜的状态）+ `reader_zoom_animator.dart`（过渡的时间驱动）、
+  `reader_gesture_arbiter.dart`（手势归属仲裁）、`reader_tap_dispatch.dart`（点击区与双击窗口）、
+  `reader_hold_tracker.dart`（长按记账）、`reader_paged_view.dart`（布局与绘制）。
 
 ## 动态背景（UI-P1-5）
 
@@ -375,7 +392,8 @@
 > 手指的纵向位置也完全没用上。圆柱模型只有一个状态（手指位置）和一个闭式解，
 > 各层由同一参数化推出，不再需要这些补丁。
 
-**手势与判定**（`widgets/reader_paged_view.dart`，翻页状态机在 `reader_page_turn.dart`）：
+**手势与判定**（`widgets/reader_paged_view.dart`，翻页状态机在 `reader_page_turn_controller.dart`，
+手势归属在 `reader_gesture_arbiter.dart`）：
 
 - 单指、未缩放、`|dx| > 14px` 且横向占优（`|dx| > |dy| * 1.4`）才进入拖拽；
   双指一旦出现就标记为缩放，本次手势不再翻页；

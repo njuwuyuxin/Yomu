@@ -22,8 +22,9 @@ import 'package:yomu_reader/yomu_reader.dart';
 ///
 /// 通过组合以下独立协作者实现（零 `part`、零状态切块 `mixin`）：
 /// - [SpreadFrame] / [CurlPlan]：纯几何跨页与卷页规划；
-/// - [ReaderZoomController]：缩放、溢出平移与弹簧缩放动画；
+/// - [ReaderZoomController]：缩放、溢出平移、双击弹簧缩放与长按放大镜；
 /// - [ReaderPageTurnController]：跟手/自动翻页状态机与卷页位图预解码；
+/// - [ReaderGestureArbiter]：点击区 / 双击、缩放 / 翻页、长按放大镜的手势归属仲裁；
 /// - [ReaderTapDispatcher]：指针点击区与双击窗口判定；
 /// - [ReaderSpreadStage]：无状态黑盒跨页与翻页舞台。
 ///
@@ -116,7 +117,6 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
   late final ReaderZoomController _zoomController;
   late final ReaderPageTurnController _turnController;
   late final ReaderGestureArbiter _gestureArbiter;
-  late final ReaderTapDispatcher _tapDispatcher;
 
   SizeD _viewport = const SizeD(0, 0);
   final ReaderPageMetricsCache _metricsCache = ReaderPageMetricsCache();
@@ -149,14 +149,10 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     _gestureArbiter = ReaderGestureArbiter(
       zoom: _zoomController,
       turn: _turnController,
-    );
-    _tapDispatcher = ReaderTapDispatcher(
-      isIdle: () => _turnController.isIdle,
       onTurn: turn,
       onToggleChrome: () {
         if (mounted) widget.onToggleChrome();
       },
-      onDoubleTapZoom: _handleDoubleTapZoom,
     );
     unawaited(PageCurlProgram.ensureLoaded());
     _scheduleSheets();
@@ -164,7 +160,7 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
 
   @override
   void dispose() {
-    _tapDispatcher.dispose();
+    _gestureArbiter.dispose();
     _turnController
       ..removeListener(_onControllerTick)
       ..dispose();
@@ -228,9 +224,14 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
       _zoomController.reset();
     } else if (spreadChanged) {
       if (_turnController.isTurning) _turnController.cancelDrag();
-      widget.lockZoom
-          ? _zoomController.resetPanOnly()
-          : _zoomController.reset();
+      if (_zoomController.isHolding) {
+        // 长按放大镜跨屏没有意义（按住的那一点已经不是这一屏的画面）：直接收掉。
+        _zoomController.reset();
+      } else {
+        widget.lockZoom
+            ? _zoomController.resetPanOnly()
+            : _zoomController.reset();
+      }
     }
     if (bookChanged) {
       _turnController.clearSheets();
@@ -347,45 +348,6 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
     );
   }
 
-  // ---- 手势仲裁转发 ----
-
-  void _handleDoubleTapZoom(Offset focal) {
-    if (!mounted) return;
-    _zoomController.toggleDoubleTapZoom(
-      focal: focal,
-      viewport: _viewport,
-      fit: widget.fit,
-      mode: _engineMode,
-      motion: AppMotion.of(context),
-    );
-  }
-
-  void _onScaleStart(ScaleStartDetails details) => _gestureArbiter.onScaleStart(
-    details,
-    viewport: _viewport,
-    fit: widget.fit,
-    mode: _engineMode,
-    style: widget.style,
-  );
-
-  void _onScaleUpdate(ScaleUpdateDetails details) =>
-      _gestureArbiter.onScaleUpdate(
-        details,
-        viewport: _viewport,
-        fit: widget.fit,
-        mode: _engineMode,
-        rightToLeft: widget.rightToLeft,
-        hasNeighbour: (bool forward) =>
-            (forward ? widget.nextSpread : widget.previousSpread) != null,
-        planBuilder: _planFor,
-      );
-
-  void _onScaleEnd(ScaleEndDetails details) => _gestureArbiter.onScaleEnd(
-    details,
-    baseDuration: widget.style.duration,
-    rightToLeft: widget.rightToLeft,
-  );
-
   // ---- 构建 ----
 
   @override
@@ -417,23 +379,32 @@ class ReaderPagedViewState extends ConsumerState<ReaderPagedView>
         final neighbourFrame = neighbour == null
             ? null
             : _frameFor(neighbour, viewport, applyZoom: false);
+        // 手势回调拿不到 constraints 与 widget 字段：每次 build 把当前这屏的布局与配置喂给仲裁器。
+        _gestureArbiter.configure(
+          viewport: viewport,
+          fit: widget.fit,
+          mode: _engineMode,
+          style: widget.style,
+          rightToLeft: widget.rightToLeft,
+          motion: AppMotion.of(context),
+          tapZone: widget.tapZone,
+          doubleTapZoom: widget.doubleTapZoom,
+          hasNeighbour: (bool forward) =>
+              (forward ? widget.nextSpread : widget.previousSpread) != null,
+          planBuilder: _planFor,
+        );
 
         return Listener(
           key: const Key('reader-tap-layer'),
-          onPointerDown: _tapDispatcher.onPointerDown,
-          onPointerUp: (PointerUpEvent event) => _tapDispatcher.onPointerUp(
-            event,
-            viewport: _viewport,
-            tapZone: widget.tapZone,
-            rightToLeft: widget.rightToLeft,
-            doubleTapZoom: widget.doubleTapZoom,
-          ),
-          onPointerCancel: _tapDispatcher.onPointerCancel,
+          onPointerDown: _gestureArbiter.onPointerDown,
+          onPointerMove: _gestureArbiter.onPointerMove,
+          onPointerUp: _gestureArbiter.onPointerUp,
+          onPointerCancel: _gestureArbiter.onPointerCancel,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onScaleStart: _onScaleStart,
-            onScaleUpdate: _onScaleUpdate,
-            onScaleEnd: _onScaleEnd,
+            onScaleStart: _gestureArbiter.onScaleStart,
+            onScaleUpdate: _gestureArbiter.onScaleUpdate,
+            onScaleEnd: _gestureArbiter.onScaleEnd,
             child: ReaderSpreadStage(
               appearance: ReaderSpreadAppearance(
                 sourceKey: widget.sourceKey,

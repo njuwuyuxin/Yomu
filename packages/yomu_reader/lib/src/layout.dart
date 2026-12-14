@@ -163,3 +163,30 @@ bool contentOverflows(PagedLayout layout, SizeD viewport) =>
     top: focalY - (focalY - contentTop) * ratio + focalDeltaY,
   );
 }
+
+/// 把焦点下的那一块画面送到视口中心后，内容的新左上角（视口坐标）。
+///
+/// 长按放大镜用：手指还按在原处，把按下的那一点送到视口中心，细节才不会被手指挡住
+/// （[zoomAboutFocal] 让它留在手指下面，正好被手指盖住）。
+/// 推导与 [zoomAboutFocal] 同源：焦点处的内容坐标 `c = (focal - content) / scale`，
+/// 缩放后要让它落在视口中心，于是 `content' = center - c * nextScale`。
+/// 贴近内容边缘时结果可能让内容露白边，由 [computePagedLayout] 的夹紧兜底。
+({double left, double top}) zoomFocalToCenter({
+  required double contentLeft,
+  required double contentTop,
+  required double scale,
+  required double nextScale,
+  required double focalX,
+  required double focalY,
+  required SizeD viewport,
+}) {
+  if (scale <= 0 || nextScale <= 0) {
+    // 尺寸未知/视口为 0 的退化情况：保持原位，不产生 NaN。
+    return (left: contentLeft, top: contentTop);
+  }
+  final ratio = nextScale / scale;
+  return (
+    left: viewport.width / 2 - (focalX - contentLeft) * ratio,
+    top: viewport.height / 2 - (focalY - contentTop) * ratio,
+  );
+}

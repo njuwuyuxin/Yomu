@@ -62,6 +62,10 @@ final class ReaderTapDispatcher {
     _downAt = null;
   }
 
+  /// 这次按压已被别的交互接管（如长按放大镜）：松手不再当作点击，
+  /// 否则长按结束会顺带翻一页或把 chrome 切掉。
+  void suppressCurrentPress() => _downAt = null;
+
   /// 点击分派（RDR-07）：按用户选的点击区预设决定翻页/切 chrome。
   ///
   /// 翻页区**不等**双击窗口（为了双击把翻页拖慢 300ms 不可接受）；

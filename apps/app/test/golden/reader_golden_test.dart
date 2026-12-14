@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -223,6 +224,26 @@ void main() {
       ),
       settleAfterActWithRealTime: true,
     );
+  });
+
+  /// 长按放大镜：按住期间整页放大 2.5 倍，按下的那一点被送到屏幕中央。
+  testWidgets('reader_hold_zoom@phone_dark', (WidgetTester tester) async {
+    late TestGesture hold;
+    await pumpReaderGolden(
+      tester,
+      name: 'reader_hold_zoom@phone_dark',
+      size: GoldenSizes.phone,
+      theme: AppTheme.dark(),
+      act: (WidgetTester t) async {
+        final rect = t.getRect(find.byKey(const Key('reader-tap-layer')));
+        hold = await t.startGesture(
+          Offset(rect.left + rect.width * 0.72, rect.top + rect.height * 0.42),
+        );
+        await t.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      },
+    );
+    // 截完才松手：基线是"按住"期间的画面。
+    await hold.up();
   });
 
   testWidgets('reader_trim@phone_dark', (WidgetTester tester) async {

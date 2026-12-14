@@ -225,6 +225,88 @@ void main() {
     });
   });
 
+  group('zoomFocalToCenter', () {
+    test('按下点落在视口中心（而不是留在手指下面）', () {
+      // 适配后内容左上角在 (0, 129.5)，在右下角 (300, 700) 长按，放大 2.5 倍。
+      final origin = zoomFocalToCenter(
+        contentLeft: 0,
+        contentTop: 129.5,
+        scale: 0.39,
+        nextScale: 0.39 * 2.5,
+        focalX: 300,
+        focalY: 700,
+        viewport: phoneViewport,
+      );
+      // 焦点处的内容坐标缩放后必须落在视口中心。
+      const contentX = (300 - 0) / 0.39;
+      const contentY = (700 - 129.5) / 0.39;
+      expect(origin.left + contentX * 0.39 * 2.5, closeTo(195, 1e-9));
+      expect(origin.top + contentY * 0.39 * 2.5, closeTo(422, 1e-9));
+      // 按点离中心越远，内容被推得越远：左边缘一定在视口外。
+      expect(origin.left, lessThan(0));
+      expect(origin.top, lessThan(0));
+    });
+
+    test('本来就按在中心：与以焦点为锚点放大完全一致', () {
+      final centered = zoomFocalToCenter(
+        contentLeft: 0,
+        contentTop: 129.5,
+        scale: 0.39,
+        nextScale: 0.975,
+        focalX: 195,
+        focalY: 422,
+        viewport: phoneViewport,
+      );
+      final anchored = zoomAboutFocal(
+        contentLeft: 0,
+        contentTop: 129.5,
+        scale: 0.39,
+        nextScale: 0.975,
+        focalX: 195,
+        focalY: 422,
+      );
+      expect(centered.left, closeTo(anchored.left, 1e-9));
+      expect(centered.top, closeTo(anchored.top, 1e-9));
+    });
+
+    test('贴着内容边缘按：算出的位置会露白边，由布局夹紧兜底', () {
+      // 按在内容左边缘：要把这条边送到视口中心，内容左侧会空出半个屏幕。
+      final origin = zoomFocalToCenter(
+        contentLeft: 0,
+        contentTop: 129.5,
+        scale: 0.39,
+        nextScale: 0.975,
+        focalX: 0,
+        focalY: 422,
+        viewport: phoneViewport,
+      );
+      expect(origin.left, greaterThan(0));
+      final layout = computePagedLayout(
+        pageWidth: portraitPage.w,
+        pageHeight: portraitPage.h,
+        viewport: phoneViewport,
+        zoomFactor: 2.5,
+        panX: origin.left,
+        panY: origin.top,
+      );
+      expect(layout.content.left, 0, reason: '夹紧后左边缘贴住视口，不露白边');
+    });
+
+    test('非法比例保持原位，不产生 NaN', () {
+      final origin = zoomFocalToCenter(
+        contentLeft: 10,
+        contentTop: 20,
+        scale: 0,
+        nextScale: 0,
+        focalX: 100,
+        focalY: 100,
+        viewport: phoneViewport,
+      );
+      expect(origin.left, 10);
+      expect(origin.top, 20);
+    });
+  });
+
   group('computePagedLayout', () {
     test('未放大时整页居中', () {
       final layout = computePagedLayout(
